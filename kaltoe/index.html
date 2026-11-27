@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>칼퇴</title>
+<meta name="description" content="부장님 몰래 퇴근하는 병맛 고난도 픽셀 플랫포머">
+<meta name="theme-color" content="#0d0b12">
+<style>
+@font-face { font-family: 'Galmuri11'; src: url('fonts/Galmuri11.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Galmuri11'; font-weight: bold; src: url('fonts/Galmuri11-Bold.woff2') format('woff2'); font-display: swap; }
+/* 퇴근 신청서: 결재 서류 종이 위에 픽셀 글씨, 빨간 반려 도장 */
+:root {
+  --night: #0d0b12; --paper: #f4efe3; --paper2: #e8e0cc; --rule: #d3c9b1; --ink: #1f1d2b; --ink2: #5d5869;
+  --stamp: #d8343a; --pen: #2d55c8; --hl: #ffd94a; --ok: #3fae5a;
+  --f: 'Galmuri11', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--paper); font-family: var(--f); overflow: hidden;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-font-smoothing: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+
+.screen { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; overflow: auto;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.screen.dim { background: rgba(13, 11, 18, 0.6); }
+
+.doc { position: relative; width: min(520px, 100%); margin: auto; background: var(--paper); color: var(--ink); padding: 18px 20px 14px;
+  box-shadow: 6px 6px 0 #000, 0 0 0 2px #16131d;
+  background-image: repeating-linear-gradient(180deg, transparent 0 27px, var(--rule) 27px 28px); }
+.doc.small { width: min(360px, 100%); text-align: center; }
+.doc::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: repeating-linear-gradient(90deg, var(--stamp) 0 18px, var(--ink) 18px 36px); }
+.doc-head { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; margin-top: 4px; }
+.kicker { display: block; font-size: 11px; color: var(--ink2); letter-spacing: 0.04em; }
+h1 { margin: 2px 0 0; font-size: clamp(44px, 12vw, 68px); line-height: 1; font-weight: bold; letter-spacing: 0.08em; color: var(--ink); text-shadow: 3px 3px 0 var(--hl); }
+h2 { margin: 6px 0 12px; font-size: 18px; font-weight: bold; }
+.sub { margin: 6px 0 0; font-size: 13px; font-weight: bold; color: var(--stamp); }
+.stamps { border-collapse: collapse; flex: none; background: #fffdf6; }
+.stamps th, .stamps td { border: 2px solid var(--ink); width: 44px; text-align: center; font-size: 11px; padding: 2px; }
+.stamps td { height: 44px; }
+.stamp { display: inline-block; font-weight: bold; font-size: 11px; padding: 4px 3px; border: 2px solid var(--ink2); color: var(--ink2); border-radius: 50%; }
+.stamp.blue { color: var(--pen); border-color: var(--pen); }
+.stamp.red { color: var(--stamp); border-color: var(--stamp); border-radius: 3px; font-size: 13px; padding: 4px 4px; transform: rotate(-14deg); box-shadow: inset 0 0 0 1px rgba(216,52,58,0.4); }
+.fields { margin: 14px 0 10px; display: grid; gap: 2px; font-size: 12px; }
+.fields div { display: flex; gap: 10px; line-height: 26px; }
+.fields b { flex: 0 0 52px; color: var(--ink2); font-weight: normal; }
+.fields span { color: var(--pen); }
+.menu { display: grid; gap: 8px; margin-top: 8px; }
+.menu.two { grid-template-columns: 1fr 1fr; }
+.btn { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; text-align: left; padding: 10px 14px; font-size: 16px; font-weight: bold;
+  background: #fffdf6; color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); transition: transform 0.12s; }
+.btn small { font-size: 11px; font-weight: normal; color: var(--ink2); }
+.btn:hover:not([disabled]) { background: var(--hl); }
+.btn:active:not([disabled]) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary { background: var(--ink); color: var(--paper); }
+.btn.primary:hover { background: var(--stamp); }
+.btn.ghost { background: transparent; box-shadow: none; border-style: dashed; color: var(--ink2); font-size: 13px; }
+.btn[disabled] { opacity: 0.45; cursor: default; }
+.menu.two .btn { justify-content: center; }
+.msg { min-height: 16px; margin: 4px 0 0; font-size: 12px; color: var(--stamp); font-weight: bold; text-align: center; }
+.shake { animation: shake 0.4s; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px) rotate(-1deg); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+.doc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 12px; padding-top: 8px; border-top: 2px dashed var(--rule); font-size: 11px; color: var(--ink2); }
+.doc-foot .keys { color: var(--ink); }
+
+.set { display: grid; gap: 10px; margin: 10px 0 14px; text-align: left; font-size: 13px; }
+.set label { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; }
+.set input[type=range] { width: 100%; accent-color: var(--stamp); }
+.set input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--stamp); justify-self: start; }
+.set select { font: inherit; padding: 4px; background: #fffdf6; color: var(--ink); border: 2px solid var(--ink); }
+.note { font-size: 11px; color: var(--ink2); grid-column: 2; margin-top: -6px; }
+
+.report { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 13px; text-align: left; background: #fffdf6; }
+.report th, .report td { border: 2px solid var(--ink); padding: 6px 8px; }
+.report th { width: 34%; background: var(--paper2); font-weight: normal; color: var(--ink2); }
+.report td { color: var(--pen); font-weight: bold; }
+.rank { display: inline-block; margin: 6px 0 2px; padding: 6px 12px; border: 3px solid var(--stamp); color: var(--stamp); font-size: 22px; font-weight: bold; transform: rotate(-4deg); }
+.ping { margin: 10px auto 4px; max-width: 300px; text-align: left; background: #fff7cc; border: 2px solid var(--ink); padding: 8px 10px; font-size: 12px; box-shadow: 3px 3px 0 var(--ink); }
+.ping b { display: block; font-size: 11px; color: #7a5a10; margin-bottom: 2px; }
+
+#boot { background: var(--night); flex-direction: column; gap: 10px; color: var(--paper); font-size: 14px; }
+#boot b { font-size: 40px; letter-spacing: 0.1em; }
+
+/* 터치 버튼: 게임 화면 바깥 여백(가로) 또는 아래(세로)에 놓는다 */
+#pad { position: fixed; inset: 0; z-index: 3; display: none; pointer-events: none; }
+body.touch #pad { display: block; pointer-events: auto; }
+#pad .dir, #pad .act { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: flex-end; }
+#pad .dir { left: max(14px, env(safe-area-inset-left)); }
+#pad .act { right: max(14px, env(safe-area-inset-right)); }
+#pad button { pointer-events: none; width: 68px; height: 68px; border-radius: 16px; border: 2px solid rgba(244,239,227,0.5); background: rgba(31,29,43,0.45);
+  color: var(--paper); font-size: 22px; font-weight: bold; }
+#pad button.jump { width: 84px; height: 84px; border-radius: 50%; font-size: 16px; background: rgba(216,52,58,0.45); }
+#pad button.small { width: 52px; height: 52px; font-size: 16px; }
+#pad button.on { background: rgba(255,217,74,0.6); color: var(--ink); }
+#btn-pause { position: fixed; z-index: 4; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); display: none;
+  width: 40px; height: 40px; border: 2px solid rgba(244,239,227,0.5); background: rgba(31,29,43,0.6); color: var(--paper); border-radius: 10px; font-weight: bold; }
+body.touch #btn-pause { display: block; }
+@media (orientation: portrait) {
+  #pad .dir, #pad .act { bottom: max(24px, env(safe-area-inset-bottom)); }
+  #pad button { width: 80px; height: 80px; }
+  #pad button.jump { width: 96px; height: 96px; }
+}
+@media (max-height: 430px) {
+  .doc { padding: 10px 14px 8px; background-image: none; }
+  .doc-head { align-items: center; }
+  h1 { font-size: 38px; }
+  .sub { margin-top: 2px; }
+  .fields { display: none; }
+  .btn { padding: 6px 12px; font-size: 14px; }
+  .stamps th, .stamps td { width: 36px; font-size: 10px; }
+  .stamps td { height: 30px; }
+  .menu { gap: 6px; }
+  .doc-foot { margin-top: 6px; padding-top: 4px; }
+  .doc-foot .keys { display: none; }
+  .report th, .report td { padding: 3px 6px; }
+  .ping { display: none; }
+}
+@media (pointer: coarse) { .doc-foot .keys { display: none; } }
+@media (max-height: 430px) and (orientation: landscape) {
+  #pad button { width: 58px; height: 58px; }
+  #pad button.jump { width: 74px; height: 74px; }
+  #pad button.small { width: 46px; height: 46px; }
+  #pad .dir, #pad .act { gap: 8px; }
+}
+#rotate { position: fixed; z-index: 2; left: 0; right: 0; top: calc(var(--gbot, 50vh) + 10px); text-align: center; font-size: 12px; color: #6d6780; display: none; }
+@media (orientation: portrait) { body.touch #rotate { display: block; } }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } .btn { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="게임 화면"></canvas>
+
+<div id="boot" class="screen"><b>칼퇴</b><span>출근 중... (글꼴 불러오는 중)</span></div>
+
+<div id="title" class="screen" hidden>
+  <div class="doc">
+    <div class="doc-head">
+      <div>
+        <span class="kicker">(주)야근상사 · 서식 제18-00호 · 퇴근 신청서</span>
+        <h1>칼퇴</h1>
+        <p class="sub">부장님 몰래 퇴근하기</p>
+      </div>
+      <table class="stamps" aria-label="결재란">
+        <tr><th>담당</th><th>과장</th><th>부장</th></tr>
+        <tr><td><span class="stamp blue">김</span></td><td><span class="stamp">출장</span></td><td><span class="stamp red">반려</span></td></tr>
+      </table>
+    </div>
+    <div class="fields">
+      <div><b>신청인</b><span>영업2팀 김대리 (사번 1800)</span></div>
+      <div><b>사유</b><span>저녁 7시에 집으로 치킨이 옵니다.</span></div>
+    </div>
+    <div class="menu">
+      <button id="btn-new" class="btn primary">퇴근하기 <small style="color:inherit;opacity:.7">처음부터</small></button>
+      <button id="btn-continue" class="btn">이어서 퇴근하기 <small id="cont-info"></small></button>
+      <button id="btn-settings" class="btn">설정</button>
+      <button id="btn-quit" class="btn ghost">퇴사하기</button>
+      <p id="quit-msg" class="msg" aria-live="polite"></p>
+    </div>
+    <div class="doc-foot">
+      <span id="best"></span>
+      <span class="keys">←→ 이동 · Z/스페이스 점프 · R 다시 · Esc 일시정지</span>
+    </div>
+  </div>
+</div>
+
+<div id="easy" class="screen dim" hidden>
+  <div class="doc small">
+    <h2>난이도를 고르세요</h2>
+    <div class="menu two">
+      <button id="btn-easy" class="btn">쉬움</button>
+      <button id="btn-hard" class="btn primary">어려움</button>
+    </div>
+    <p id="easy-msg" class="msg" aria-live="polite"></p>
+  </div>
+</div>
+
+<div id="settings" class="screen dim" hidden>
+  <div class="doc small">
+    <h2>설정</h2>
+    <div class="set">
+      <label for="o-music">음악 <input id="o-music" type="range" min="0" max="100"></label>
+      <label for="o-sfx">효과음 <input id="o-sfx" type="range" min="0" max="100"></label>
+      <label for="o-tts">부장님 목소리 <input id="o-tts" type="checkbox"></label>
+      <span class="note" id="tts-note"></span>
+      <label for="o-shake">화면 흔들림 <input id="o-shake" type="checkbox"></label>
+      <label for="o-touch">터치 버튼 <select id="o-touch"><option value="auto">자동</option><option value="on">항상</option><option value="off">끄기</option></select></label>
+    </div>
+    <div class="menu">
+      <button id="btn-s-back" class="btn primary">돌아가기</button>
+      <button id="btn-reset" class="btn ghost">저장 기록 지우기</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen dim" hidden>
+  <div class="doc small">
+    <h2>잠깐 쉬는 중</h2>
+    <p style="font-size:12px;color:var(--ink2);margin:0 0 12px">(부장님은 쉬지 않습니다)</p>
+    <div class="menu">
+      <button id="btn-resume" class="btn primary">계속 퇴근하기</button>
+      <button id="btn-retry" class="btn">이 방 처음부터 <small>R</small></button>
+      <button id="btn-demo" class="btn" hidden>인턴의 시범 보기 <small id="demo-info"></small></button>
+      <button id="btn-p-settings" class="btn">설정</button>
+      <button id="btn-totitle" class="btn ghost">타이틀로 (기록은 저장됨)</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen dim" hidden>
+  <div class="doc small">
+    <span class="kicker">(주)야근상사 · 근태 기록부</span>
+    <h2>퇴근 완료</h2>
+    <table class="report">
+      <tr><th>퇴근 시각</th><td id="end-time"></td></tr>
+      <tr><th>야근 (사망)</th><td id="end-deaths"></td></tr>
+      <tr><th>실제 걸린 시간</th><td id="end-play"></td></tr>
+      <tr><th>가장 많이 죽은 곳</th><td id="end-worst"></td></tr>
+    </table>
+    <div>칭호</div>
+    <div class="rank" id="end-rank"></div>
+    <p id="end-desc" style="font-size:12px;color:var(--ink2);margin:6px 0 0"></p>
+    <div class="ping"><b>새 메시지 · 부장님</b><span id="end-kakao"></span></div>
+    <div class="menu two" style="margin-top:12px">
+      <button id="btn-again" class="btn primary">다시 출근하기</button>
+      <button id="btn-end-title" class="btn">타이틀로</button>
+    </div>
+  </div>
+</div>
+
+<div id="pad" aria-hidden="true">
+  <div class="dir"><button data-key="l" tabindex="-1">◀</button><button data-key="r" tabindex="-1">▶</button></div>
+  <div class="act"><button data-key="d" class="small" tabindex="-1">▼</button><button data-key="j" class="jump" tabindex="-1">점프</button></div>
+</div>
+<button id="btn-pause" aria-label="일시정지">II</button>
+<div id="rotate">휴대폰을 가로로 돌리면 더 크게 보여요</div>
+
+<script src="js/core.js"></script>
+<script src="js/ents.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/text.js"></script>
+<script src="js/demos.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

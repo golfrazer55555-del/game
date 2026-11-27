@@ -1,0 +1,13 @@
+{
+  "name": "kaltoe",
+  "private": true,
+  "description": "칼퇴: 부장님 몰래 퇴근하는 병맛 고난도 픽셀 플랫포머",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "verify": "node tools/solve.mjs && node tools/boss.mjs",
+    "demos": "node tools/solve.mjs --save && node tools/boss.mjs --save",
+    "artifact": "node tools/artifact.mjs",
+    "check": "node tools/check-demos.mjs"
+  }
+}

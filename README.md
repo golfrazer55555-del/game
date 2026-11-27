@@ -1,3 +1,13 @@
+# 칼퇴 — 부장님 몰래 퇴근하기 (새 게임)
+
+병맛인데 어려운 픽셀 플랫포머. 김대리가 금요일 18시 칼퇴를 위해 사무실·비상계단·퇴근길·지옥철·우리 집을 지나 침대까지 갑니다.
+[kaltoe/](kaltoe/) 폴더에 있고 빌드 없이 `kaltoe/index.html`을 열면 됩니다. 자세한 설명: [kaltoe/README.md](kaltoe/README.md)
+
+- GitHub Pages: `https://golfrazer55555-del.github.io/game/kaltoe/`
+- 모든 방은 `cd kaltoe && npm run verify` 로 컴퓨터가 직접 깨 보며 확인합니다.
+
+---
+
 # 철거왕 — 픽셀 블록 철거 시뮬레이터
 
 이 저장소 맨 위의 `index.html`이 **철거왕**입니다. 자세한 설명: [demolition/README.md](demolition/README.md)
