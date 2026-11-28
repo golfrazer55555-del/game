@@ -12,6 +12,7 @@ try {
   game.boot().catch(fail);
 } catch (e) { fail(e); }
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// GitHub Pages 에서만 오프라인 캐시를 켠다
+if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 오프라인 캐시 없이 동작 */ }));
 }
