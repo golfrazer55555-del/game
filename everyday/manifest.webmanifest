@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "그게 그렇게 어려워? — 평범한 하루, 극악 난이도",
+  "short_name": "그게 어려워?",
+  "description": "알람 끄기, 치약 짜기, 커피 따르기, 출근길 걷기, 도어락 열기. 당연한 일을 물리 엔진으로 웃기고 어렵게 만든 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#1d2340",
+  "theme_color": "#1d2340",
+  "categories": ["games"],
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

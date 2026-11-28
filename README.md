@@ -5,6 +5,7 @@
 - 바로 해 보기: GitHub Pages 주소(`https://golfrazer55555-del.github.io/game/`) 또는 `npm start` 후 `http://localhost:8090`
 - 소스는 `demolition/` 폴더. 고친 뒤 `cd demolition && npm install && npm run publish` 를 하면 맨 위 파일이 새로 만들어집니다.
 - 예전 게임 「포화의 전선」은 [line-of-fire/](line-of-fire/) 폴더로 옮겼습니다 (`/line-of-fire/` 주소).
+- 새 게임 「그게 그렇게 어려워?」(알람 끄기·치약 짜기·커피 따르기·출근길 걷기·도어락 열기를 물리 엔진으로 극악 난이도로 만든 three.js 게임)는 [everyday/](everyday/README.md) 폴더에 있습니다 (`/everyday/` 주소, 빌드 없이 바로 실행).
 
 ---
 
