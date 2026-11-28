@@ -1,0 +1,12 @@
+{
+  "name": "dubu-mental",
+  "version": "1.0.0",
+  "private": true,
+  "description": "두부멘탈: 두부 한 모가 된장찌개까지 가는 병맛 고난도 플랫포머",
+  "type": "module",
+  "scripts": {
+    "start": "node ../demolition/tools/serve.mjs --repo",
+    "check": "node tools/check.mjs",
+    "bundle": "node tools/bundle.mjs"
+  }
+}
