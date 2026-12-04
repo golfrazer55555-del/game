@@ -1,0 +1,59 @@
+# 구름섬 목장(farm/) 안드로이드 빌드
+# - 언제나: 테스트 → 웹 번들 → 디버그 APK (휴대폰에 바로 설치해 시험)
+# - 서명 키 Secrets가 있으면: 플레이스토어용 서명된 AAB도 만든다
+#   필요한 Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+name: Build Cloud Isle Ranch (Android)
+
+on:
+  push:
+    paths:
+      - 'farm/**'
+      - '.github/workflows/farm-android.yml'
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: farm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: farm/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Debug APK
+        working-directory: farm/android
+        run: ./gradlew assembleDebug -PversionCode=${{ github.run_number }} --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-isle-ranch-debug-apk
+          path: farm/android/app/build/outputs/apk/debug/*.apk
+      - name: Release AAB (서명 키가 있을 때만)
+        working-directory: farm/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "서명 키가 없어 AAB는 건너뜁니다."; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          ./gradlew bundleRelease -PversionCode=${{ github.run_number }} --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('farm/android/app/build/outputs/bundle/release/*.aab') != '' }}
+        with:
+          name: cloud-isle-ranch-release-aab
+          path: farm/android/app/build/outputs/bundle/release/*.aab

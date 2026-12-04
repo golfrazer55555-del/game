@@ -1,0 +1,144 @@
+// 청크 메시 만들기 (three.js 없이 배열만 만든다 → 테스트 가능)
+import { WORLD } from './config.js';
+import { B, BLOCKS, T } from './blocks.js';
+
+const { CHUNK } = WORLD;
+const ATLAS = 16;            // 한 줄 타일 수
+const TS = 1 / ATLAS;
+const INSET = 0.5 / 256;
+
+const SHADE = { px: 0.8, nx: 0.8, pz: 0.68, nz: 0.68, py: 1.0, ny: 0.52 };
+const AO = [0.5, 0.68, 0.84, 1];
+
+// 면 정의: n=법선, u/v=면 위의 두 축, corners=단위 정육면체 꼭짓점
+const FACES = [
+  { k: 'px', n: [1, 0, 0], u: 2, v: 1, corners: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
+  { k: 'nx', n: [-1, 0, 0], u: 2, v: 1, corners: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]] },
+  { k: 'py', n: [0, 1, 0], u: 0, v: 2, corners: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] },
+  { k: 'ny', n: [0, -1, 0], u: 0, v: 2, corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+  { k: 'pz', n: [0, 0, 1], u: 0, v: 1, corners: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]] },
+  { k: 'nz', n: [0, 0, -1], u: 0, v: 1, corners: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] },
+];
+// 감김 방향을 법선에 맞춰 바로잡는다 (실수 방지)
+for (const f of FACES) {
+  const [a, b, c] = f.corners;
+  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  if (cr[0] * f.n[0] + cr[1] * f.n[1] + cr[2] * f.n[2] < 0) f.corners.reverse();
+}
+export { FACES };
+
+const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER };
+
+function tileUV(tile, u, v) {
+  const tx = tile % ATLAS, ty = (tile / ATLAS) | 0;
+  const uu = (tx + u) * TS, vv = 1 - (ty + 1 - v) * TS;
+  return [uu + (u < 0.5 ? INSET : -INSET), vv + (v < 0.5 ? INSET : -INSET)];
+}
+
+class Buf {
+  constructor() { this.pos = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; }
+  quad(p, uv, c, flip) {
+    const b = this.n;
+    for (let i = 0; i < 4; i++) {
+      this.pos.push(p[i][0], p[i][1], p[i][2]);
+      this.uv.push(uv[i][0], uv[i][1]);
+      this.col.push(c[i], c[i], c[i]);
+    }
+    if (flip) this.idx.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
+    else this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    this.n += 4;
+  }
+}
+
+// 반환: { solid: Buf, cross: Buf }  (좌표는 청크 기준)
+export function meshChunk(world, cx, cy, cz) {
+  const solid = new Buf(), cross = new Buf();
+  const ox = cx * CHUNK, oy = cy * CHUNK, oz = cz * CHUNK;
+  const get = (x, y, z) => world.get(x, y, z);
+  const opaq = (x, y, z) => BLOCKS[get(x, y, z)].opaque ? 1 : 0;
+
+  for (let y = 0; y < CHUNK; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
+    const wx = ox + x, wy = oy + y, wz = oz + z;
+    const id = get(wx, wy, wz);
+    if (id === B.AIR) continue;
+    const bd = BLOCKS[id];
+    if (bd.shape === 'cube') cube(solid, world, id, bd, wx, wy, wz, x, y, z, get, opaq);
+    else if (bd.shape === 'cross') plant(cross, world, id, bd, wx, wy, wz, x, y, z);
+    else if (bd.shape === 'fence') fence(solid, get, wx, wy, wz, x, y, z);
+  }
+  return { solid, cross };
+}
+
+function cube(buf, world, id, bd, wx, wy, wz, x, y, z, get, opaq) {
+  for (const f of FACES) {
+    const nx = wx + f.n[0], ny = wy + f.n[1], nz = wz + f.n[2];
+    const nb = get(nx, ny, nz);
+    if (BLOCKS[nb].opaque) continue;
+    if (nb === id && !bd.opaque) continue; // 잎끼리 맞닿은 면
+    const tile = f.k === 'py' ? bd.tiles[0] : f.k === 'ny' ? bd.tiles[2] : bd.tiles[1];
+    const pos = [], uv = [], col = [];
+    const ao = [];
+    for (const c of f.corners) {
+      pos.push([x + c[0], y + c[1], z + c[2]]);
+      const uvp = tileUV(tile, f.u === 2 ? (f.n[0] > 0 ? 1 - c[2] : c[2]) : (f.n[2] < 0 ? 1 - c[0] : c[0]), c[f.v]);
+      uv.push(uvp);
+      // 꼭짓점 그늘(AO)
+      const su = c[f.u] ? 1 : -1, sv = c[f.v] ? 1 : -1;
+      const d = [0, 0, 0], e = [0, 0, 0];
+      d[f.u] = su; e[f.v] = sv;
+      const s1 = opaq(nx + d[0], ny + d[1], nz + d[2]);
+      const s2 = opaq(nx + e[0], ny + e[1], nz + e[2]);
+      const cc = opaq(nx + d[0] + e[0], ny + d[1] + e[1], nz + d[2] + e[2]);
+      const a = s1 && s2 ? 0 : 3 - (s1 + s2 + cc);
+      ao.push(a);
+      col.push(AO[a] * SHADE[f.k]);
+    }
+    buf.quad(pos, uv, col, ao[0] + ao[2] < ao[1] + ao[3]);
+  }
+}
+
+function plant(buf, world, id, bd, wx, wy, wz, x, y, z) {
+  let tile = bd.tiles ? bd.tiles[0] : 0;
+  if (id === B.CROP) {
+    const c = world.crops.get(world.idx(wx, wy, wz));
+    if (!c) return;
+    tile = CROP_TILE[c.kind] + c.stage;
+  }
+  // 위치마다 살짝 흔들어 자연스럽게
+  const j = ((wx * 7 + wz * 13) % 5) * 0.02;
+  const a = 0.15 + j, b = 0.85 - j;
+  const h = 0.98;
+  const col = [0.78, 1, 1, 0.78];
+  const uv = [tileUV(tile, 0, 0), tileUV(tile, 0, 1), tileUV(tile, 1, 1), tileUV(tile, 1, 0)];
+  buf.quad([[x + a, y, z + a], [x + a, y + h, z + a], [x + b, y + h, z + b], [x + b, y, z + b]], uv, col, false);
+  buf.quad([[x + a, y, z + b], [x + a, y + h, z + b], [x + b, y + h, z + a], [x + b, y, z + a]], uv, col, false);
+}
+
+function connects(id) { return id === B.FENCE || BLOCKS[id].opaque; }
+
+function fence(buf, get, wx, wy, wz, x, y, z) {
+  const p = 6 / 16, q = 10 / 16;
+  box(buf, x + p, y, z + p, x + q, y + 1, z + q);
+  const rails = [[0.38, 0.56], [0.75, 0.93]];
+  const r0 = 7 / 16, r1 = 9 / 16;
+  if (connects(get(wx + 1, wy, wz))) for (const [a, b] of rails) box(buf, x + q, y + a, z + r0, x + 1, y + b, z + r1);
+  if (connects(get(wx - 1, wy, wz))) for (const [a, b] of rails) box(buf, x, y + a, z + r0, x + p, y + b, z + r1);
+  if (connects(get(wx, wy, wz + 1))) for (const [a, b] of rails) box(buf, x + r0, y + a, z + q, x + r1, y + b, z + 1);
+  if (connects(get(wx, wy, wz - 1))) for (const [a, b] of rails) box(buf, x + r0, y + a, z, x + r1, y + b, z + p);
+}
+
+function box(buf, x0, y0, z0, x1, y1, z1) {
+  const lo = [x0, y0, z0], hi = [x1, y1, z1];
+  for (const f of FACES) {
+    const pos = [], uv = [];
+    for (const c of f.corners) {
+      const pt = [c[0] ? hi[0] : lo[0], c[1] ? hi[1] : lo[1], c[2] ? hi[2] : lo[2]];
+      pos.push(pt);
+      const fu = pt[f.u] - Math.floor(lo[f.u]), fv = pt[f.v] - Math.floor(lo[f.v]);
+      uv.push(tileUV(T.FENCE, Math.min(1, Math.max(0, fu)), Math.min(1, Math.max(0, fv))));
+    }
+    const s = SHADE[f.k];
+    buf.quad(pos, uv, [s, s, s, s], false);
+  }
+}

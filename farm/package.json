@@ -1,0 +1,24 @@
+{
+  "name": "cloud-isle-ranch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "구름섬 목장: 하늘섬 개척 + 품종 개량 1인칭 복셀 목장 게임",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "build": "node tools/build.mjs",
+    "preview": "node tools/serve.mjs --dist",
+    "icons": "node tools/make-icons.mjs",
+    "test": "node --test test/*.test.mjs",
+    "android": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/core": "9.0.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0",
+    "esbuild": "0.25.10"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "appId": "com.cloudisle.ranch",
+  "appName": "구름섬 목장",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#8fcdf6"
+  }
+}

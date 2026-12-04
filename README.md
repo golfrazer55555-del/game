@@ -4,6 +4,7 @@
 
 - 바로 해 보기: GitHub Pages 주소(`https://golfrazer55555-del.github.io/game/`) 또는 `npm start` 후 `http://localhost:8090`
 - 소스는 `demolition/` 폴더. 고친 뒤 `cd demolition && npm install && npm run publish` 를 하면 맨 위 파일이 새로 만들어집니다.
+- 새 게임 「구름섬 목장」(1인칭 복셀 목장, 안드로이드 앱 목표)은 [farm/](farm/README.md) 폴더에 있습니다.
 - 예전 게임 「포화의 전선」은 [line-of-fire/](line-of-fire/) 폴더로 옮겼습니다 (`/line-of-fire/` 주소).
 
 ---
