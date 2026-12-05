@@ -9,8 +9,21 @@ export function collides(world, x, y, z, hw, h, tallFence) {
   for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
     const id = world.get(xx, yy, zz);
     if (!BLOCKS[id].solid) continue;
-    const top = yy + (id === B.FENCE && tallFence ? 1.5 : 1);
+    const top = yy + (id === B.FENCE && tallFence ? 1.5 : BLOCKS[id].height);
     if (top > y + 1e-6 && yy < y + h - 1e-6) return true;
+  }
+  return false;
+}
+
+// 블록에 아주 조금 파묻힌 몸을 가장 가까운 빈 곳으로 꺼낸다
+export function unstick(b, world) {
+  if (!collides(world, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h, b.tallFence)) return false;
+  for (const d of [0.012, 0.025, 0.05]) {
+    for (const [ax, sg] of [[1, 1], [0, 1], [0, -1], [2, 1], [2, -1], [1, -1]]) {
+      const p = b.pos.slice();
+      p[ax] += d * sg;
+      if (!collides(world, p[0], p[1], p[2], b.hw, b.h, b.tallFence)) { b.pos[0] = p[0]; b.pos[1] = p[1]; b.pos[2] = p[2]; return true; }
+    }
   }
   return false;
 }
@@ -59,7 +72,8 @@ export function moveBody(b, dt, world, sneakGuard = false) {
 // ───── 길찾기 (A*) ─────
 export function standable(world, x, y, z, h) {
   const below = world.get(x, y - 1, z);
-  if (!BLOCKS[below].solid || below === B.FENCE) return false;
+  // 울타리·여물통·침대 위에는 올라서지 않는다
+  if (!BLOCKS[below].solid || below === B.FENCE || below === B.TROUGH || below === B.BED) return false;
   for (let k = 0; k < h; k++) if (BLOCKS[world.get(x, y + k, z)].solid) return false;
   return true;
 }

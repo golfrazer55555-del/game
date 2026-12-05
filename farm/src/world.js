@@ -11,6 +11,7 @@ export class World {
     this.blocks = new Uint8Array(SX * SY * SZ);
     this.crops = new Map();   // idx → { kind, stage, t }
     this.wet = new Map();     // idx → 마르는 시각(게임 초)
+    this.troughs = new Map(); // idx → { 아이템: 개수 }  (여물통에 든 먹이)
     this.dirty = new Set();   // 다시 그려야 할 청크 번호
   }
   idx(x, y, z) { return (y * SZ + z) * SX + x; }
@@ -27,6 +28,8 @@ export class World {
     this.blocks[i] = v;
     if (v !== B.CROP) this.crops.delete(i);
     if (v !== B.FARM_WET) this.wet.delete(i);
+    if (v !== B.TROUGH) this.troughs.delete(i);
+    else if (!this.troughs.has(i)) this.troughs.set(i, {});
     this.markDirty(x, y, z);
     return true;
   }
@@ -57,6 +60,30 @@ export class World {
     this.wet.set(this.idx(x, y, z), now + CROP.WET_TIME);
     return true;
   }
+  // ───── 여물통 ─────
+  trough(x, y, z) { return this.get(x, y, z) === B.TROUGH ? this.troughs.get(this.idx(x, y, z)) : null; }
+  troughTotal(t) { let n = 0; for (const k in t) n += t[k]; return n; }
+  // 넣은 개수를 돌려준다
+  troughAdd(x, y, z, item, n, max) {
+    const t = this.trough(x, y, z);
+    if (!t) return 0;
+    const k = Math.max(0, Math.min(n, max - this.troughTotal(t)));
+    if (k > 0) { t[item] = (t[item] || 0) + k; this.markDirty(x, y, z); }
+    return k;
+  }
+  // 좋아하는 먹이 중 하나를 꺼낸다 (없으면 null)
+  troughTake(i, likes) {
+    const t = this.troughs.get(i);
+    if (!t) return null;
+    for (const item of likes) if (t[item] > 0) {
+      if (--t[item] <= 0) delete t[item];
+      const [x, y, z] = this.xyz(i);
+      this.markDirty(x, y, z);
+      return item;
+    }
+    return null;
+  }
+
   xyz(i) { const x = i % SX, z = ((i / SX) | 0) % SZ, y = (i / (SX * SZ)) | 0; return [x, y, z]; }
 
   // 작물 자라기, 밭 마르기. 바뀐 것이 있으면 true
@@ -105,6 +132,7 @@ export class World {
       blocks: bytesToB64(Uint8Array.from(out)),
       crops: [...this.crops].map(([k, c]) => [k, c.kind, c.stage, Math.round(c.t)]),
       wet: [...this.wet].map(([k, t]) => [k, Math.round(t)]),
+      troughs: [...this.troughs].map(([k, t]) => [k, t]),
     };
   }
   load(o) {
@@ -119,9 +147,11 @@ export class World {
       i += n;
     }
     if (i !== b.length) throw new Error('세계 데이터 길이가 맞지 않습니다');
-    this.crops.clear(); this.wet.clear();
+    this.crops.clear(); this.wet.clear(); this.troughs.clear();
     for (const [k, kind, stage, t] of o.crops || []) if (b[k] === B.CROP && CROP[kind]) this.crops.set(k, { kind, stage, t });
     for (const [k, t] of o.wet || []) if (b[k] === B.FARM_WET) this.wet.set(k, t);
+    for (const [k, t] of o.troughs || []) if (b[k] === B.TROUGH && t && typeof t === 'object') this.troughs.set(k, t);
+    for (let k = 0; k < b.length; k++) if (b[k] === B.TROUGH && !this.troughs.has(k)) this.troughs.set(k, {});
     // 작물 정보가 없는 작물 블록은 지운다
     for (let k = 0; k < b.length; k++) if (b[k] === B.CROP && !this.crops.has(k)) b[k] = B.AIR;
     this.markAllDirty();

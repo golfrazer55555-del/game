@@ -24,6 +24,9 @@ export class Input {
   bind(ui) {
     const c = this.canvas;
     addEventListener('keydown', (e) => {
+      // 글자 입력 칸에서는 게임 단축키를 쓰지 않는다 (Esc만 창 닫기)
+      const tag = e.target && e.target.tagName;
+      if ((tag === 'INPUT' || tag === 'TEXTAREA') && e.code !== 'Escape') return;
       if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) return;
       if (this.onKey && this.onKey(e.code, e)) { e.preventDefault(); return; }
       if (!this.enabled) return;

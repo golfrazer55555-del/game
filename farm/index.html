@@ -119,15 +119,19 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(transparent 60%, rgba(10,20,40,0.35)); }
 
 /* ── 창 ── */
-#sheet-layer { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(10,14,20,0.5);
+#sheet-layer { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(10,14,20,0.5);
   padding: calc(var(--st) + 10px) calc(var(--sr) + 12px) calc(var(--sb) + 10px) calc(var(--sl) + 12px); }
-.sheet { width: min(780px, 100%); max-height: 100%; display: flex; flex-direction: column; }
+/* 창은 화면 높이를 넘지 않고, 안쪽 내용만 스크롤된다 */
+.sheet { width: min(780px, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sheet-head, .tabs { flex: none; }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 2px solid var(--edge); }
 .sheet-head h2 { margin: 0; font-size: 18px; flex: 1; }
 .tabs { display: flex; gap: 4px; padding: 6px 10px 0; }
 .tabs button { background: transparent; border: 2px solid var(--edge); border-bottom: 0; padding: 5px 12px; color: var(--dim); }
 .tabs button.on { background: var(--panel2); color: #fff; font-weight: bold; }
-.sheet-body { overflow: auto; padding: 10px; -webkit-overflow-scrolling: touch; line-height: 1.6; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; line-height: 1.6; }
+.sheet-body * { touch-action: pan-y; }
+@media (min-width: 700px) { .list.two { display: grid; grid-template-columns: 1fr 1fr; } .list.two > .wide { grid-column: 1 / -1; } }
 .grid { display: grid; grid-template-columns: repeat(9, 44px); gap: 3px; }
 .cols { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
 .list { display: grid; gap: 6px; min-width: 240px; flex: 1; }
@@ -144,6 +148,9 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .help td { padding: 2px 10px 2px 0; vertical-align: top; }
 .setting { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .setting input[type=range] { flex: 1; max-width: 240px; }
+#sleep { position: absolute; inset: 0; z-index: 15; background: #05070d; opacity: 0; transition: opacity 0.9s; display: grid; place-items: center; font-size: 24px; color: #fff6d6; text-shadow: 2px 2px 0 #000; }
+#sleep.on { opacity: 1; }
+.name-input { font: inherit; font-size: 18px; padding: 8px 10px; width: min(320px, 100%); background: #fff; color: #222; border: 2px solid var(--edge); user-select: text; -webkit-user-select: text; }
 #rotate { position: absolute; inset: 0; z-index: 50; background: #1b2a3a; display: grid; place-items: center; font-size: 18px; text-align: center; line-height: 1.8; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid !important; } }
 @media (max-height: 420px) {
@@ -187,6 +194,7 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
       <div class="sheet-body" id="sheet-body"></div>
     </div>
   </div>
+  <div id="sleep" hidden><b></b></div>
   <div id="title" class="screen" hidden>
     <div class="logo">구름섬 목장<small>CLOUD ISLE RANCH</small></div>
     <div class="menu-col">
@@ -204,8 +212,7 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
   <div id="rotate" hidden>📱↻<br>휴대폰을 가로로 돌려 주세요</div>
 </div>
 <!-- build:js -->
-<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="dev-bundle.js"></script>
 <!-- /build:js -->
 </body>
 </html>

@@ -1,8 +1,8 @@
 // 동물: 행동, 길들이기, 번식, 생산
-import { ANIMAL, PLAYER } from './config.js';
+import { ANIMAL, PLAYER, TROUGH } from './config.js';
 import { SPECIES, breed, phenotype, wild, randomName, validGenes } from './genetics.js';
 import { ITEMS } from './items.js';
-import { moveBody, findPath, standable } from './physics.js';
+import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
 import { buildAnimal, disposeAnimal } from './models.js';
 import { j } from './util.js';
@@ -186,6 +186,7 @@ export class Animals {
         if (a.age >= 1) ctx.event('grown', a);
       }
       a.cooldown = Math.max(0, a.cooldown - dt);
+      if (a.eatT > 0) a.eatT -= dt;
       if (a.love > 0) { a.love -= dt; a.heartT -= dt; if (a.heartT <= 0) { a.heartT = 1.2; ctx.fx.hearts(a, 1); } }
       if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
 
@@ -201,7 +202,38 @@ export class Animals {
       }
       this.sync(a, dt);
     }
+    this.separate(dt);
     this.breedPairs();
+  }
+
+  // 겹친 동물끼리 살짝 밀어낸다. 벽 안이나 낭떠러지 밖으로는 밀지 않는다.
+  separate(dt) {
+    const L = this.list, k = Math.min(1, dt * 8);
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i];
+      for (let n = i + 1; n < L.length; n++) {
+        const b = L[n];
+        if (Math.abs(a.pos[1] - b.pos[1]) > Math.min(a.body.h, b.body.h)) continue;
+        const dx = b.pos[0] - a.pos[0], dz = b.pos[2] - a.pos[2];
+        const min = (a.body.hw + b.body.hw) * 0.95;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        const push = (min - d) * 0.5 * k;
+        let nx, nz;
+        if (d < 1e-4) { const ang = (a.id * 2.399 + b.id) % 6.283; nx = Math.cos(ang); nz = Math.sin(ang); } // 똑같은 자리면 아무 쪽으로
+        else { nx = dx / d; nz = dz / d; }
+        this.nudge(a, -nx * push, -nz * push);
+        this.nudge(b, nx * push, nz * push);
+      }
+    }
+  }
+  nudge(a, dx, dz) {
+    const b = a.body, w = this.world;
+    const x = a.pos[0] + dx, z = a.pos[2] + dz;
+    if (collides(w, x, a.pos[1], z, b.hw, b.h, true)) return;
+    // 지금 발밑이 있으면 밀린 뒤에도 발밑이 있어야 한다
+    if (b.onGround && !hasSupport(w, x, a.pos[1], z, b.hw)) return;
+    a.pos[0] = x; a.pos[2] = z;
   }
 
   produce(a, dt) {
@@ -224,6 +256,8 @@ export class Animals {
   think(a, dt, ppos, held, night) {
     a.think -= dt;
     a.repath -= dt;
+    a.pathCool = (a.pathCool || 0) - dt;
+    a.troughCool = (a.troughCool || 0) - dt;
     const dP = Math.hypot(ppos[0] - a.pos[0], ppos[2] - a.pos[2]);
     const dy = Math.abs(ppos[1] - a.pos[1]);
     const lured = held && this.likes(a, held) && dP < ANIMAL.LURE_RANGE && dy < 4 && (a.tamed || held === SPECIES[a.species].tame);
@@ -238,6 +272,24 @@ export class Animals {
       else { a.path = []; a.target = null; a.lookAt = ppos; return; }
     }
     a.lookAt = lured ? ppos : null;
+    // 배고프면 여물통으로
+    if (!goal && a.tamed && a.hunger < TROUGH.HUNGRY && !a.follow && a.love <= 0 && a.troughCool <= 0) {
+      const tr = this.findTrough(a);
+      if (tr) {
+        const d = Math.hypot(tr.x + 0.5 - a.pos[0], tr.z + 0.5 - a.pos[2]);
+        if (d < 1.15 + a.body.hw && Math.abs(tr.y - a.pos[1]) < 1.2) {
+          const item = this.world.troughTake(tr.i, SPECIES[a.species].likes);
+          if (item) { a.hunger = 100; a.affection = Math.min(100, a.affection + 1); a.eatT = 1.6; a.troughWait = 0; }
+          a.path = []; a.target = null;
+          a.yawT = Math.atan2(tr.x + 0.5 - a.pos[0], tr.z + 0.5 - a.pos[2]);
+          return;
+        }
+        goal = [tr.x + 0.5, tr.y, tr.z + 0.5]; near = 1.5;
+        // 오래 못 닿으면(울타리에 막힘 등) 잠시 포기
+        a.troughWait = (a.troughWait || 0) + dt;
+        if (a.troughWait > 12) { a.troughWait = 0; a.troughCool = 40; goal = null; }
+      }
+    }
     if (!goal && !a.tamed && dP < 2.6 && !lured && dy < 2) {
       // 야생: 가까이 오면 살짝 피한다
       if (a.think <= 0 || !a.path.length) {
@@ -248,7 +300,8 @@ export class Animals {
     }
     if (goal) {
       const moved = !a.target || Math.hypot(goal[0] - a.target[0], goal[2] - a.target[2]) > 1.5;
-      if (moved || a.repath <= 0 || !a.path.length) this.pathTo(a, goal, near, urgent);
+      // 길 끝까지 왔는데 목표에 못 닿았으면 잠깐 쉬었다 다시 찾는다 (매 프레임 길찾기 방지)
+      if (moved || a.repath <= 0 || (!a.path.length && a.pathCool <= 0)) this.pathTo(a, goal, near, urgent);
       return;
     }
     if (a.think <= 0) {
@@ -270,6 +323,7 @@ export class Animals {
     a.path = findPath(this.world, start, g, c, urgent ? 900 : 300, near);
     a.target = goal.slice();
     a.repath = urgent ? 1.2 : 99;
+    a.pathCool = 0.8;
     a.urgent = urgent;
   }
 
@@ -303,6 +357,38 @@ export class Animals {
       let d = a.yawT - a.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       a.yaw += d * Math.min(1, dt * 8);
+    }
+  }
+
+  // 좋아하는 먹이가 든 가장 가까운 여물통
+  findTrough(a) {
+    const likes = SPECIES[a.species].likes, w = this.world;
+    let best = null, bd = TROUGH.RANGE;
+    for (const [i, t] of w.troughs) {
+      if (!likes.some((k) => t[k] > 0)) continue;
+      const [x, y, z] = w.xyz(i);
+      const d = Math.hypot(x + 0.5 - a.pos[0], z + 0.5 - a.pos[2]);
+      if (d < bd && Math.abs(y - a.pos[1]) < 4) { bd = d; best = { i, x, y, z }; }
+    }
+    return best;
+  }
+
+  // 잠자는 동안 흐른 시간: 배고픔·여물통·성장·생산만 계산한다
+  fastForward(sec) {
+    for (const a of this.list) {
+      a.love = 0; a.path = []; a.target = null;
+      for (let left = sec; left > 0; left -= 5) {
+        const dt = Math.min(5, left);
+        if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
+        if (a.tamed && a.hunger < TROUGH.HUNGRY) {
+          const tr = this.findTrough(a);
+          if (tr && this.world.troughTake(tr.i, SPECIES[a.species].likes)) a.hunger = 100;
+        }
+        if (a.age < 1) a.age = Math.min(1, a.age + dt / ANIMAL.GROW_TIME);
+        a.cooldown = Math.max(0, a.cooldown - dt);
+        if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
+      }
+      this.applyDims(a);
     }
   }
 
@@ -361,7 +447,7 @@ export class Animals {
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;
     // 풀 뜯기
-    m.head.rotation.x = (!a.speedNow || a.speedNow < 0.1) && Math.sin(idle * 0.37) > 0.75 && a.species !== 'chicken' ? 0.7 : 0;
+    m.head.rotation.x = a.eatT > 0 ? 0.7 : (!a.speedNow || a.speedNow < 0.1) && Math.sin(idle * 0.37) > 0.75 && a.species !== 'chicken' ? 0.7 : 0;
   }
 
   // ───── 저장 ─────

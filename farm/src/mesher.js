@@ -66,6 +66,8 @@ export function meshChunk(world, cx, cy, cz) {
     if (bd.shape === 'cube') cube(solid, world, id, bd, wx, wy, wz, x, y, z, get, opaq);
     else if (bd.shape === 'cross') plant(cross, world, id, bd, wx, wy, wz, x, y, z);
     else if (bd.shape === 'fence') fence(solid, get, wx, wy, wz, x, y, z);
+    else if (bd.shape === 'trough') trough(solid, world, wx, wy, wz, x, y, z);
+    else if (bd.shape === 'bed') box(solid, x, y, z, x + 1, y + 9 / 16, z + 1, bd.tiles);
   }
   return { solid, cross };
 }
@@ -128,7 +130,9 @@ function fence(buf, get, wx, wy, wz, x, y, z) {
   if (connects(get(wx, wy, wz - 1))) for (const [a, b] of rails) box(buf, x + r0, y + a, z, x + r1, y + b, z + p);
 }
 
-function box(buf, x0, y0, z0, x1, y1, z1) {
+// tile: 타일 번호 하나, 또는 [윗면, 옆면, 아랫면]
+function box(buf, x0, y0, z0, x1, y1, z1, tile = T.FENCE) {
+  const tiles = Array.isArray(tile) ? tile : [tile, tile, tile];
   const lo = [x0, y0, z0], hi = [x1, y1, z1];
   for (const f of FACES) {
     const pos = [], uv = [];
@@ -136,9 +140,28 @@ function box(buf, x0, y0, z0, x1, y1, z1) {
       const pt = [c[0] ? hi[0] : lo[0], c[1] ? hi[1] : lo[1], c[2] ? hi[2] : lo[2]];
       pos.push(pt);
       const fu = pt[f.u] - Math.floor(lo[f.u]), fv = pt[f.v] - Math.floor(lo[f.v]);
-      uv.push(tileUV(T.FENCE, Math.min(1, Math.max(0, fu)), Math.min(1, Math.max(0, fv))));
+      const t = f.k === 'py' ? tiles[0] : f.k === 'ny' ? tiles[2] : tiles[1];
+      uv.push(tileUV(t, Math.min(1, Math.max(0, fu)), Math.min(1, Math.max(0, fv))));
     }
     const s = SHADE[f.k];
     buf.quad(pos, uv, [s, s, s, s], false);
   }
+}
+
+const PILE = { wheat: T.HAY, seed_wheat: T.HAY, carrot: T.CARROT_PILE, clover: T.CLOVER_PILE };
+
+function trough(buf, world, wx, wy, wz, x, y, z) {
+  const w = 2 / 16, h = 0.5;
+  box(buf, x, y, z, x + 1, y + 2 / 16, z + 1, T.TROUGH);
+  box(buf, x, y, z, x + 1, y + h, z + w, T.TROUGH);
+  box(buf, x, y, z + 1 - w, x + 1, y + h, z + 1, T.TROUGH);
+  box(buf, x, y, z + w, x + w, y + h, z + 1 - w, T.TROUGH);
+  box(buf, x + 1 - w, y, z + w, x + 1, y + h, z + 1 - w, T.TROUGH);
+  const t = world.troughs.get(world.idx(wx, wy, wz));
+  if (!t) return;
+  let total = 0, top = null, topN = 0;
+  for (const k in t) { total += t[k]; if (t[k] > topN) { topN = t[k]; top = k; } }
+  if (!total) return;
+  const lv = 0.24 + 0.2 * Math.min(1, total / 64); // 조금만 들어 있어도 보이게
+  box(buf, x + w, y + 2 / 16, z + w, x + 1 - w, y + lv, z + 1 - w, PILE[top] ?? T.HAY);
 }

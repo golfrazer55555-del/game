@@ -45,10 +45,22 @@ export const SHOP = [
   { id: 'seed_clover', n: 5, price: 14 },
   { id: 'planks', n: 16, price: 20 },
   { id: 'fence', n: 8, price: 18 },
+  { id: 'nametag', n: 1, price: 10 },
+  { id: 'trough', n: 1, price: 15 },
+  { id: 'bed', n: 1, price: 40 },
 ];
+
+export const TROUGH = {
+  MAX: 64,        // 여물통 하나에 넣을 수 있는 먹이 수
+  RANGE: 12,      // 이 거리 안의 동물이 먹으러 온다
+  HUNGRY: 55,     // 배고픔이 이보다 낮으면 먹으러 간다
+};
 
 export const RECIPES = [
   { out: 'planks', n: 4, need: { log: 1 } },
   { out: 'fence', n: 2, need: { planks: 3 } },
   { out: 'stone_brick', n: 4, need: { stone: 4 } },
+  { out: 'trough', n: 1, need: { planks: 5 } },
+  // wool: 아무 색 양털
+  { out: 'bed', n: 1, need: { planks: 3, wool: 3 } },
 ];

@@ -6,6 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = process.argv.includes('--dist');
@@ -20,6 +21,17 @@ const types = {
 
 createServer(async (req, res) => {
   let url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  // 개발용: 요청할 때마다 src/를 한 파일로 묶어서 보낸다 (배포본과 같은 방식)
+  if (!dist && url === '/dev-bundle.js') {
+    try {
+      const r = await build({ entryPoints: [join(root, 'src/main.js')], bundle: true, format: 'esm', target: 'es2020', write: false, sourcemap: 'inline', logLevel: 'silent' });
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(r.outputFiles[0].text);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(String(e.message));
+    }
+    return;
+  }
   if (url.endsWith('/')) url += 'index.html';
   const file = normalize(join(root, url));
   if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }

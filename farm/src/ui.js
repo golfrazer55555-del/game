@@ -175,7 +175,7 @@ export class UI {
 
   // ───── 창 ─────
   get isOpen() { return !!this.sheet; }
-  open(kind, tab) {
+  open(kind, tab, data) {
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
@@ -183,9 +183,10 @@ export class UI {
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물']] },
       menu: { title: '메뉴', tabs: [['menu', '설정'], ['help', '도움말']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
+      name: { title: '이름표', tabs: [['name', '이름 짓기']] },
     };
     const d = defs[kind];
-    this.sheet = { kind, tab: tab || d.tabs[0][0], pick: -1 };
+    this.sheet = { kind, tab: tab || d.tabs[0][0], pick: -1, data };
     this.el.title.textContent = d.title;
     this.el.tabs.innerHTML = '';
     for (const [id, label] of d.tabs) {
@@ -213,7 +214,7 @@ export class UI {
     for (const b of this.el.tabs.children) b.classList.toggle('on', b.dataset.tab === s.tab);
     const body = this.el.body;
     body.innerHTML = '';
-    const fn = { items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine, menu: this.renderMenu, help: this.renderHelp }[s.tab];
+    const fn = { name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine, menu: this.renderMenu, help: this.renderHelp }[s.tab];
     fn.call(this, body);
   }
 
@@ -256,15 +257,14 @@ export class UI {
   }
 
   renderCraft(body) {
-    const inv = this.g.inv;
     const list = document.createElement('div');
-    list.className = 'list';
+    list.className = 'list two';
     for (const r of RECIPES) {
-      const ok = Object.entries(r.need).every(([k, n]) => inv.count(k) >= n);
+      const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n);
       const row = document.createElement('div');
       row.className = 'row';
       row.appendChild(iconCanvas(r.out));
-      const need = Object.entries(r.need).map(([k, n]) => `${ITEMS[k].name} ${n}개 (가진 것 ${inv.count(k)})`).join(', ');
+      const need = Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim">${need}</span></span>`);
       const b = document.createElement('button');
       b.className = 'px-btn small green'; b.textContent = '만들기'; b.disabled = !ok;
@@ -279,12 +279,12 @@ export class UI {
     const inv = this.g.inv;
     const ids = Object.keys(PRICES).filter((k) => inv.count(k) > 0);
     const list = document.createElement('div');
-    list.className = 'list';
-    if (!ids.length) list.innerHTML = '<div class="dim">팔 물건이 없어요. 달걀·우유·양털·작물을 팔 수 있어요. 희귀한 색일수록 비싸요!</div>';
+    list.className = 'list two';
+    if (!ids.length) list.innerHTML = '<div class="dim wide">팔 물건이 없어요. 달걀·우유·양털·작물을 팔 수 있어요. 희귀한 색일수록 비싸요!</div>';
     else {
       const total = ids.reduce((s, k) => s + inv.count(k) * PRICES[k], 0);
       const all = document.createElement('button');
-      all.className = 'px-btn primary'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})`;
+      all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})`;
       all.addEventListener('click', () => { for (const k of ids) this.g.sell(k, inv.count(k)); this.render(); });
       list.appendChild(all);
     }
@@ -308,8 +308,8 @@ export class UI {
 
   renderBuy(body) {
     const list = document.createElement('div');
-    list.className = 'list';
-    list.innerHTML = `<div class="dim">가진 돈: <span class="coin"></span>${this.g.coins}</div>`;
+    list.className = 'list two';
+    list.innerHTML = `<div class="dim wide">가진 돈: <span class="coin"></span>${this.g.coins}</div>`;
     for (const e of SHOP) {
       const row = document.createElement('div');
       row.className = 'row';
@@ -372,6 +372,21 @@ export class UI {
     body.appendChild(list);
   }
 
+  renderName(body) {
+    const a = this.sheet.data && this.sheet.data.animal;
+    if (!a) { this.close(); return; }
+    body.innerHTML = `<div class="dim">${esc(a.ph.label)} 「${esc(a.name)}」에게 새 이름을 지어 주세요. (최대 10글자, 이름표 1개를 써요)</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <input class="name-input" id="n-input" maxlength="10" value="${esc(a.name)}" autocomplete="off" enterkeyhint="done">
+        <button class="px-btn primary" id="n-ok">이름 짓기</button>
+      </div>`;
+    const input = body.querySelector('#n-input');
+    const ok = () => { if (this.g.rename(a, input.value)) this.close(); };
+    body.querySelector('#n-ok').addEventListener('click', ok);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+  }
+
   renderMenu(body) {
     const g = this.g;
     body.innerHTML = `
@@ -408,6 +423,10 @@ export class UI {
       야생 동물은 좋아하는 먹이로 길들여요: <b>닭 → 밀 씨앗 · 양 → 클로버 · 소 → 당근</b>.<br>
       먹이를 들고 있으면 동물이 따라와요. 길들인 동물을 맨손으로 탭하면 따라오기/기다리기가 바뀝니다.<br>
       다 큰 동물 두 마리를 배부르게 하면 ♥가 뜨고, 가까이 있으면 새끼가 태어나요.
+      <h3>여물통 · 침대 · 이름표</h3>
+      <b>여물통</b>(판자 5개로 만들기): 먹이를 들고 탭하면 한 묶음을 통째로 넣어요. 근처(12칸)의 길들인 동물이 배고프면 알아서 와서 먹어요. 여물통으로는 번식하지 않으니, 새끼를 원하면 직접 먹이를 주세요.<br>
+      <b>침대</b>(판자 3 + 아무 색 양털 3): 밤(저녁 7시 이후)에 탭하면 아침까지 자요. 자는 동안에도 작물은 자라고 동물은 여물통에서 먹어요. 마지막으로 쓴 침대가 다시 시작하는 곳이 돼요.<br>
+      <b>이름표</b>(상점): 길들인 동물에게 쓰면 원하는 이름을 지어 줄 수 있어요.
       <h3>유전과 품종 개량</h3>
       동물마다 <b>색·무늬 유전자 두 개</b>와 <b>크기·생산량·온순함</b> 수치가 있어요. 새끼는 부모에게서 하나씩 물려받아요.<br>
       겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 숨은 황금 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 황금 동물이 태어나요.<br>

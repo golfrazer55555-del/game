@@ -137,3 +137,35 @@ test('가방: 쌓기와 빼기', () => {
   assert.equal(inv.add('hoe', 2), 0);
   assert.equal(inv.slots.filter((s) => s && s.id === 'hoe').length, 2);
 });
+
+test('여물통: 넣기·꺼내기·저장, 반 칸 높이 위에 서기', () => {
+  const w = new World();
+  for (let x = 0; x < 6; x++) w.set(x, 4, 0, B.STONE);
+  w.set(2, 5, 0, B.TROUGH);
+  assert.equal(w.troughAdd(2, 5, 0, 'wheat', 50, 64), 50);
+  assert.equal(w.troughAdd(2, 5, 0, 'carrot', 50, 64), 14);
+  const i = w.idx(2, 5, 0);
+  assert.equal(w.troughTake(i, ['clover', 'carrot']), 'carrot');
+  const w2 = new World();
+  w2.load(JSON.parse(JSON.stringify(w.serialize())));
+  assert.deepEqual(w2.trough(2, 5, 0), { wheat: 50, carrot: 13 });
+  // 여물통 위에 떨어지면 반 칸 높이에 선다
+  const b = { pos: [2.5, 7, 0.5], vel: [0, 0, 0], hw: 0.3, h: 1.8 };
+  for (let k = 0; k < 90; k++) { b.vel[1] -= 0.5; moveBody(b, 1 / 60, w); }
+  assert.ok(Math.abs(b.pos[1] - 5.5) < 0.01, String(b.pos[1]));
+  // 블록을 바꾸면 내용물 정보도 사라진다
+  w.set(2, 5, 0, B.AIR);
+  assert.equal(w.troughs.size, 0);
+});
+
+test('조금 파묻힌 몸은 꺼내진다', async () => {
+  const { unstick, collides } = await import('../src/physics.js');
+  const w = new World();
+  for (let x = 0; x < 6; x++) w.set(x, 4, 0, B.STONE);
+  w.set(3, 5, 0, B.STONE);
+  const b = { pos: [2.705, 5, 0.5], vel: [0, 0, 0], hw: 0.3, h: 1.8 };
+  assert.ok(collides(w, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h));
+  assert.ok(unstick(b, w));
+  assert.ok(!collides(w, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h));
+  assert.ok(Math.abs(b.pos[0] - 2.705) < 0.06);
+});

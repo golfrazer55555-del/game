@@ -8,6 +8,7 @@ export const ITEMS = {
   can:        { name: '물뿌리개', kind: 'tool', stack: 1, desc: '밭에 물을 줍니다. 젖은 밭에서만 작물이 자랍니다.' },
   shears:     { name: '가위', kind: 'tool', stack: 1, desc: '털이 자란 양의 털을 깎습니다.' },
   bucket:     { name: '양동이', kind: 'tool', stack: 1, desc: '소의 젖을 짭니다.' },
+  nametag:    { name: '이름표', kind: 'tool', stack: 16, desc: '길들인 동물에게 쓰면 이름을 새로 지어 줄 수 있어요. 한 번 쓰면 없어져요.' },
 
   dirt:       { name: '흙', kind: 'block', block: B.DIRT },
   stone:      { name: '돌', kind: 'block', block: B.STONE },
@@ -16,6 +17,8 @@ export const ITEMS = {
   planks:     { name: '판자', kind: 'block', block: B.PLANKS },
   fence:      { name: '울타리', kind: 'block', block: B.FENCE },
   stone_brick:{ name: '돌벽돌', kind: 'block', block: B.BRICK },
+  trough:     { name: '여물통', kind: 'block', block: B.TROUGH, stack: 16, desc: '먹이를 들고 탭하면 넣을 수 있어요. 근처의 길들인 동물이 배고플 때 와서 먹어요.' },
+  bed:        { name: '침대', kind: 'block', block: B.BED, stack: 1, desc: '밤에 탭하면 아침까지 잡니다. 떨어지면 침대에서 다시 시작해요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true },
   seed_clover:{ name: '클로버 씨앗', kind: 'seed', crop: 'clover' },

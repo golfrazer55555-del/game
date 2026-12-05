@@ -2,6 +2,7 @@
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
   FARM: 8, FARM_WET: 9, FENCE: 10, SHIPBOX: 11, CROP: 12, FLOWER: 13, TALLGRASS: 14, BRICK: 15,
+  TROUGH: 16, BED: 17,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -9,14 +10,16 @@ export const T = {
   GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, STONE: 3, SAND: 4, LOG_SIDE: 5, LOG_TOP: 6, LEAVES: 7, PLANKS: 8,
   FARM: 9, FARM_WET: 10, FENCE: 11, BOX_SIDE: 12, BOX_TOP: 13, FLOWER: 14, TALLGRASS: 15,
   WHEAT: 16, CARROT: 20, CLOVER: 24, BRICK: 28,
+  TROUGH: 29, HAY: 30, BED_TOP: 31, BED_SIDE: 32, CARROT_PILE: 33, CLOVER_PILE: 34,
 };
 
-// shape: cube | cross | fence | none
+// shape: cube | cross | fence | trough | bed | none
+// height: 몸이 부딪히는 높이 (여물통·침대는 반 칸)
 // solid: 몸이 막히는가   opaque: 옆 면을 가리는가
 // hard: 맨손으로 캐는 시간(초)   drop: 캤을 때 얻는 아이템
 export const BLOCKS = [];
 function def(id, o) {
-  BLOCKS[id] = Object.assign({ id, shape: 'cube', solid: true, opaque: true, hard: 0.6, drop: null, name: '' }, o);
+  BLOCKS[id] = Object.assign({ id, shape: 'cube', solid: true, opaque: true, height: 1, hard: 0.6, drop: null, name: '' }, o);
 }
 def(B.AIR, { shape: 'none', solid: false, opaque: false, hard: 0, name: '공기' });
 def(B.GRASS, { tiles: [T.GRASS_TOP, T.GRASS_SIDE, T.DIRT], hard: 0.6, drop: 'dirt', name: '풀' });
@@ -34,6 +37,10 @@ def(B.CROP, { shape: 'cross', solid: false, opaque: false, hard: 0, name: '작�
 def(B.FLOWER, { shape: 'cross', solid: false, opaque: false, tiles: [T.FLOWER], hard: 0, name: '클로버 꽃' });
 def(B.TALLGRASS, { shape: 'cross', solid: false, opaque: false, tiles: [T.TALLGRASS], hard: 0, name: '풀숲' });
 def(B.BRICK, { tiles: [T.BRICK, T.BRICK, T.BRICK], hard: 1.6, drop: 'stone_brick', name: '돌벽돌' });
+// 여물통: 먹이를 넣어 두면 근처의 길들인 동물이 배고플 때 먹으러 온다
+def(B.TROUGH, { shape: 'trough', height: 0.5, opaque: false, tiles: [T.TROUGH, T.TROUGH, T.TROUGH], hard: 0.8, drop: 'trough', name: '여물통' });
+// 침대: 밤에 자면 아침이 되고, 다시 시작하는 곳이 된다
+def(B.BED, { shape: 'bed', height: 9 / 16, opaque: false, tiles: [T.BED_TOP, T.BED_SIDE, T.PLANKS], hard: 0.6, drop: 'bed', name: '침대' });
 
 export const isSolid = (id) => BLOCKS[id].solid;
 export const isOpaque = (id) => BLOCKS[id].opaque;

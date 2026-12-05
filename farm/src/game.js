@@ -1,11 +1,12 @@
 // 게임 본체: 렌더링, 상호작용, 저장
 import * as THREE from 'three';
-import { WORLD, TIME, PLAYER, PRICES, ANIMAL } from './config.js';
+import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH } from './config.js';
 import { B, BLOCKS, isReplaceable } from './blocks.js';
 import { ITEMS, Inventory } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ } from './world.js';
 import { generate, ISLANDS, islandAt } from './terrain.js';
 import { meshChunk } from './mesher.js';
+import { unstick } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
 import { Player } from './player.js';
 import { Input } from './input.js';
@@ -17,8 +18,8 @@ import { Sky } from './sky.js';
 import { Audio } from './audio.js';
 import { UI, starHTML, geneText, hiddenText, esc } from './ui.js';
 import { rng, j } from './util.js';
+import { loadCandidates, writeSave, clearSave, rememberLoaded } from './storage.js';
 
-const SAVE_KEY = 'cloudisle.save.v1';
 const SET_KEY = 'cloudisle.settings.v1';
 const { CHUNK } = WORLD;
 
@@ -67,9 +68,11 @@ export class Game {
     this.dropMats = new Map();
 
     await step(30, '섬을 띄우는 중…');
-    const saved = readJSON(SAVE_KEY);
+    // 멀쩡한 저장본 중 가장 최근 것부터 시도 (본 → 바로 전 저장본 → 웹 저장소)
     let ok = false;
-    if (saved) { try { this.load(saved); ok = true; } catch (e) { console.warn('저장 파일을 읽지 못했습니다', e); } }
+    for (const saved of await loadCandidates()) {
+      try { this.load(saved); rememberLoaded(saved); ok = true; break; } catch (e) { console.warn('저장 파일을 읽지 못했습니다', e); }
+    }
     if (!ok) this.fresh();
     await step(60, '블록을 쌓는 중…');
     this.buildAllChunks();
@@ -142,6 +145,7 @@ export class Game {
     this.world = new World();
     const info = generate(this.world, 20261204);
     this.spawn = info.spawn;
+    this.bed = null;
     this.time = TIME.START * TIME.DAY;
     this.coins = 20;
     this.inv = new Inventory();
@@ -163,6 +167,7 @@ export class Game {
     w.load(s.world);
     this.world = w;
     this.spawn = s.spawn;
+    this.bed = Array.isArray(s.bed) ? s.bed : null;
     this.time = s.time;
     this.coins = s.coins;
     this.inv = Inventory.from(s.inv);
@@ -179,13 +184,13 @@ export class Game {
   save() {
     try {
       const s = {
-        v: 1, savedAt: Date.now(), time: Math.round(this.time), coins: this.coins, spawn: this.spawn,
+        v: 1, savedAt: Date.now(), time: Math.round(this.time), coins: this.coins, spawn: this.spawn, bed: this.bed,
         world: this.world.serialize(), inv: this.inv.toJSON(),
         player: { pos: this.player.body.pos.map((v) => +v.toFixed(2)), yaw: +this.player.yaw.toFixed(3), pitch: +this.player.pitch.toFixed(3) },
         animals: this.animals.toJSON(), quests: this.quests.toJSON(), dex: this.dex, stats: this.stats,
         drops: this.drops.map((d) => ({ id: d.id, pos: d.pos.map((v) => +v.toFixed(2)) })),
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+      writeSave(s);
       this.hasSave = true;
     } catch (e) {
       console.warn(e);
@@ -207,7 +212,7 @@ export class Game {
     document.getElementById('t-new').hidden = !this.hasSave;
     document.getElementById('t-new').onclick = () => {
       if (!confirm('지금까지의 목장이 지워지고 처음부터 시작합니다. 괜찮을까요?')) return;
-      localStorage.removeItem(SAVE_KEY);
+      clearSave();
       for (const [, c] of this.chunks) this.disposeChunk(c);
       this.chunks.clear();
       this.fresh();
@@ -319,7 +324,7 @@ export class Game {
     this.last = now;
     if (dt > 0.1) dt = 0.1;
 
-    if (this.playing && !this.ui.isOpen) this.step(dt);
+    if (this.playing && !this.ui.isOpen && !this.sleeping) this.step(dt);
     else if (!this.playing) this.titleCam(dt);
     else this.fx.update(dt); // 창이 열려 있으면 세계는 멈춘다
 
@@ -389,12 +394,22 @@ export class Game {
     if (this.saveT <= 0) { this.saveT = 30; this.save(); }
   }
 
+  // 침대가 남아 있고 그 위가 비어 있으면 침대 위, 아니면 고향섬
+  spawnPoint() {
+    const b = this.bed, w = this.world;
+    if (b && w.get(b[0], b[1], b[2]) === B.BED && !w.solidAt(b[0], b[1] + 1, b[2]) && !w.solidAt(b[0], b[1] + 2, b[2])) {
+      return { pos: [b[0] + 0.5, b[1] + BLOCKS[B.BED].height + 0.01, b[2] + 0.5], bed: true };
+    }
+    return { pos: this.spawn.slice(), bed: false };
+  }
+
   respawn() {
     const p = this.player;
-    p.body.pos = this.spawn.slice();
+    const sp = this.spawnPoint();
+    p.body.pos = sp.pos;
     p.body.vel = [0, 0, 0];
     for (const a of this.animals.list) if (a.follow) a.path = [];
-    this.ui.toast('구름 아래로 떨어졌어요! 고향섬에서 다시 시작합니다.');
+    this.ui.toast(sp.bed ? '구름 아래로 떨어졌어요! 침대에서 다시 시작합니다.' : '구름 아래로 떨어졌어요! 고향섬에서 다시 시작합니다.');
     this.audio.play('deny');
   }
 
@@ -496,6 +511,15 @@ export class Game {
       if (h.id === B.SHIPBOX) return '<div class="tn">출하 상자</div><div class="dim">탭해서 물건을 팔고 사요</div>';
       if (h.id === B.FARM) return '<div class="tn">밭</div><div class="dim">말라 있어요 · 물뿌리개로 물을 주세요</div>';
       if (h.id === B.FARM_WET) return '<div class="tn">젖은 밭</div><div class="dim">씨앗이 자랄 수 있어요</div>';
+      if (h.id === B.TROUGH) {
+        const t = this.world.trough(h.x, h.y, h.z) || {};
+        const list = Object.keys(t).filter((k) => t[k] > 0).map((k) => `${ITEMS[k].name} ${t[k]}`).join(', ');
+        return `<div class="tn">여물통</div><div class="dim">${list ? esc(list) : '비어 있어요'} · 먹이를 들고 탭하면 넣어요</div>`;
+      }
+      if (h.id === B.BED) {
+        const mine = this.bed && this.bed[0] === h.x && this.bed[1] === h.y && this.bed[2] === h.z;
+        return `<div class="tn">침대</div><div class="dim">${this.isNight() ? '탭해서 아침까지 자기' : '밤에 잘 수 있어요'}${mine ? ' · 다시 시작하는 곳' : ''}</div>`;
+      }
     }
     return null;
   }
@@ -509,6 +533,7 @@ export class Game {
     }
     if (held === 'shears' && a.species === 'sheep') return '탭: 털 깎기';
     if (held === 'bucket' && a.species === 'cow') return '탭: 젖 짜기';
+    if (held === 'nametag') return a.tamed ? '탭: 이름 짓기' : '길들인 동물에게만 이름을 지어 줄 수 있어요';
     if (!a.tamed) return `${j(ITEMS[sp.tame].name, '을/를')} 들면 따라와요`;
     return `탭: ${a.follow ? '기다리게 하기' : '따라오게 하기'} · 먹이: ${sp.likes.map((k) => ITEMS[k].name).join('/')}`;
   }
@@ -520,6 +545,11 @@ export class Game {
     const a = this.targetAnimal;
     if (a) {
       let res = null;
+      if (hid === 'nametag') {
+        if (!a.tamed) { this.ui.toast('길들인 동물에게만 이름을 지어 줄 수 있어요.'); this.audio.play('deny'); return; }
+        this.ui.open('name', null, { animal: a });
+        return;
+      }
       if (hid && (it.food || it.kind === 'seed') && this.animals.likes(a, hid)) {
         res = this.animals.feed(a, hid);
         if (res.ok) { this.inv.useHeld(); this.audio.play('heart'); }
@@ -536,6 +566,18 @@ export class Game {
     const w = this.world;
 
     if (h.id === B.SHIPBOX) { this.ui.open('shop'); return; }
+    if (h.id === B.TROUGH && it && it.food) {
+      // 들고 있는 먹이를 한 묶음 통째로 넣는다
+      const k = w.troughAdd(h.x, h.y, h.z, hid, held.n, TROUGH.MAX);
+      if (k > 0) {
+        this.inv.remove(hid, k);
+        const total = w.troughTotal(w.trough(h.x, h.y, h.z));
+        this.ui.toast(`여물통에 ${ITEMS[hid].name} ${k}개를 넣었어요 (모두 ${total}/${TROUGH.MAX}).`, 'good');
+        this.audio.play('plant'); this.ui.swing();
+      } else { this.ui.toast(`여물통이 가득 찼어요 (${TROUGH.MAX}개).`); this.audio.play('deny'); }
+      return;
+    }
+    if (h.id === B.BED && !(it && it.kind === 'block')) { this.useBed(h.x, h.y, h.z); return; }
     if (h.id === B.CROP) {
       const c = w.crop(h.x, h.y, h.z);
       if (c && c.stage >= 3) { this.harvest(h.x, h.y, h.z); this.ui.swing(); return; }
@@ -576,6 +618,9 @@ export class Game {
       if (!w.inside(x, y, z) || !isReplaceable(w.get(x, y, z))) return;
       if (this.blocked(x, y, z)) return;
       w.set(x, y, z, it.block);
+      // 여유 안에서 살짝 스친 몸은 바깥으로 밀어 낸다 (끼임 방지)
+      unstick(this.player.body, w);
+      for (const a of this.animals.list) unstick(a.body, w);
       this.inv.useHeld();
       this.audio.play('place'); this.ui.swing();
       if (it.block === B.FENCE) this.questEvent('fence');
@@ -584,8 +629,63 @@ export class Game {
     }
   }
 
+  // ───── 침대와 잠 ─────
+  tod() { return (this.time / TIME.DAY) % 1; }
+  isNight() { const t = this.tod(); return t >= 0.79 || t < 0.23; } // 저녁 7시 ~ 새벽 5시 반
+
+  useBed(x, y, z) {
+    const first = !(this.bed && this.bed[0] === x && this.bed[1] === y && this.bed[2] === z);
+    this.bed = [x, y, z];
+    if (!this.isNight()) {
+      this.ui.toast(first ? '여기를 다시 시작하는 곳으로 정했어요. 잠은 밤(저녁 7시 이후)에만 잘 수 있어요.' : '아직 졸리지 않아요. 밤(저녁 7시 이후)에 와 주세요.', first ? 'good' : '');
+      return;
+    }
+    this.sleep();
+  }
+
+  sleep() {
+    if (this.sleeping) return;
+    this.sleeping = true;
+    this.input.breaking = false;
+    const el = document.getElementById('sleep');
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add('on'));
+    this.audio.play('heart');
+    setTimeout(() => {
+      // 다음 날 아침 6시까지 흐른 시간만큼 세계를 앞으로
+      const day = Math.floor(this.time / TIME.DAY) + (this.tod() >= 0.5 ? 1 : 0);
+      const wake = day * TIME.DAY + 0.25 * TIME.DAY;
+      const skip = Math.max(0, wake - this.time);
+      for (let t = 0; t < skip; t += 5) { const dt = Math.min(5, skip - t); this.time += dt; this.world.tick(dt, this.time); }
+      this.time = wake;
+      this.animals.fastForward(skip);
+      el.querySelector('b').textContent = `${Math.floor(this.time / TIME.DAY) + 1}일차 아침`;
+      setTimeout(() => {
+        el.classList.remove('on');
+        setTimeout(() => { el.hidden = true; el.querySelector('b').textContent = ''; this.sleeping = false; }, 900);
+        this.save();
+      }, 1200);
+    }, 1000);
+  }
+
+  // 이름표로 이름 바꾸기 (ui의 이름 창이 부른다)
+  rename(a, name) {
+    name = String(name || '').replace(/[<>&"]/g, '').trim().slice(0, 10);
+    if (!name) return false;
+    if (!this.inv.remove('nametag', 1)) { this.ui.toast('이름표가 없어요.'); return false; }
+    const old = a.name;
+    a.name = name;
+    this.fx.hearts(a, 4);
+    this.audio.play('heart');
+    this.ui.toast(`${j(old, '이가/가')} ${j(name, '이라는/라는')} 새 이름을 얻었어요.`, 'love');
+    return true;
+  }
+
+  // 몸과 놓을 칸이 겹치는가. 0.01칸 이하로 스치는 것은 겹침으로 치지 않는다
+  // (바닥에 선 몸은 계산 오차로 아주 조금 파묻혀 있을 수 있다)
   blocked(x, y, z) {
-    const overlap = (px, py, pz, hw, hh) => px + hw > x && px - hw < x + 1 && pz + hw > z && pz - hw < z + 1 && py + hh > y && py < y + 1;
+    const E = 0.01;
+    const overlap = (px, py, pz, hw, hh) => px + hw > x + E && px - hw < x + 1 - E && pz + hw > z + E && pz - hw < z + 1 - E && py + hh > y + E && py < y + 1 - E;
     const b = this.player.body;
     if (overlap(b.pos[0], b.pos[1], b.pos[2], b.hw, b.h)) return true;
     for (const a of this.animals.list) if (overlap(a.pos[0], a.pos[1], a.pos[2], a.body.hw, a.body.h)) return true;
@@ -608,6 +708,15 @@ export class Game {
       this.fx.burst(x, y, z, 0x5aa040, 5);
       this.audio.play('dig');
       return;
+    }
+    if (id === B.TROUGH) {
+      // 여물통에 든 먹이는 돌려받는다
+      const t = w.trough(x, y, z);
+      if (t) for (const k in t) if (t[k] > 0) this.give(k, t[k]);
+    }
+    if (id === B.BED && this.bed && this.bed[0] === x && this.bed[1] === y && this.bed[2] === z) {
+      this.bed = null;
+      this.ui.toast('침대를 치웠어요. 이제 떨어지면 고향섬에서 다시 시작해요.');
     }
     // 위에 있던 작물·풀은 같이 떨어진다
     const above = w.get(x, y + 1, z);
@@ -695,9 +804,16 @@ export class Game {
     this.coins -= e.price;
     this.audio.play('coin');
   }
+  // 재료 수. 'wool'은 아무 색 양털
+  countNeed(k) { return k === 'wool' ? WOOLS.reduce((s, w) => s + this.inv.count(w), 0) : this.inv.count(k); }
+  removeNeed(k, n) {
+    if (k !== 'wool') return this.inv.remove(k, n);
+    for (const w of WOOLS) { const m = Math.min(n, this.inv.count(w)); if (m) { this.inv.remove(w, m); n -= m; } }
+    return n === 0;
+  }
   craft(r) {
-    for (const [k, n] of Object.entries(r.need)) if (this.inv.count(k) < n) return;
-    for (const [k, n] of Object.entries(r.need)) this.inv.remove(k, n);
+    for (const [k, n] of Object.entries(r.need)) if (this.countNeed(k) < n) return;
+    for (const [k, n] of Object.entries(r.need)) this.removeNeed(k, n);
     this.give(r.out, r.n);
     this.audio.play('place');
   }
@@ -755,6 +871,7 @@ export class Game {
 }
 
 // ───── 도움 함수 ─────
+const WOOLS = ['wool_w', 'wool_k', 'wool_b', 'wool_g', 'wool_r']; // 만들기에 쓸 때 싼 것부터
 const BURST = { [B.GRASS]: 0x6aa84a, [B.DIRT]: 0x86603f, [B.STONE]: 0x8a8c92, [B.SAND]: 0xdccc96, [B.LOG]: 0x6a4e30, [B.LEAVES]: 0x4a9a3a, [B.PLANKS]: 0xb08a54, [B.FARM]: 0x6a4a32, [B.FARM_WET]: 0x4a3222, [B.FENCE]: 0xc29a62, [B.BRICK]: 0x8c8e94 };
 
 function prodBar(animals, a) {
