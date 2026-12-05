@@ -127,6 +127,7 @@ export class Game {
       get fx() { return self.fx; },
       now: () => this.time,
       daylight: () => this.sky.daylight,
+      camPos: () => this.camera.position,
       heldId: () => (this.inv.held ? this.inv.held.id : null),
       give: (id, n) => this.give(id, n),
       drop: (id, pos) => this.spawnDrop(id, pos),
@@ -675,6 +676,7 @@ export class Game {
     if (!this.inv.remove('nametag', 1)) { this.ui.toast('이름표가 없어요.'); return false; }
     const old = a.name;
     a.name = name;
+    a.named = true; // 이름표를 단 동물은 '모두 선택'에서 빠진다
     this.fx.hearts(a, 4);
     this.audio.play('heart');
     this.ui.toast(`${j(old, '이가/가')} ${j(name, '이라는/라는')} 새 이름을 얻었어요.`, 'love');
@@ -798,6 +800,22 @@ export class Game {
     this.audio.play('coin');
     this.questEvent('sell');
   }
+  // 동물 팔기 (출하 상자)
+  sellAnimals(list) {
+    let total = 0, n = 0;
+    for (const a of list) {
+      if (!a.tamed || !this.animals.list.includes(a)) continue;
+      total += this.animals.price(a);
+      this.animals.remove(a);
+      n++;
+    }
+    if (!n) return;
+    this.coins += total;
+    this.audio.play('coin');
+    this.ui.toast(`동물 ${n}마리를 ${total}코인에 팔았어요.`, 'good');
+    this.questEvent('sell');
+  }
+
   buy(e) {
     if (this.coins < e.price) return;
     if (this.inv.add(e.id, e.n) > 0) { this.ui.toast('가방이 가득 찼어요.'); }

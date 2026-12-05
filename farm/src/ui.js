@@ -1,7 +1,7 @@
 // 화면 표시: HUD, 단축바, 창(가방·상점·도감·메뉴·도움말)
 import { ITEMS, HOTBAR, SLOTS } from './items.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, RECIPES, TIME } from './config.js';
+import { PRICES, SHOP, RECIPES, TIME, ANIMAL } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI } from './genetics.js';
 import { ISLANDS } from './terrain.js';
 
@@ -179,7 +179,7 @@ export class UI {
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
-      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['buy', '사기']] },
+      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기']] },
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물']] },
       menu: { title: '메뉴', tabs: [['menu', '설정'], ['help', '도움말']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
@@ -214,7 +214,7 @@ export class UI {
     for (const b of this.el.tabs.children) b.classList.toggle('on', b.dataset.tab === s.tab);
     const body = this.el.body;
     body.innerHTML = '';
-    const fn = { name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine, menu: this.renderMenu, help: this.renderHelp }[s.tab];
+    const fn = { name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine, menu: this.renderMenu, help: this.renderHelp }[s.tab];
     fn.call(this, body);
   }
 
@@ -306,6 +306,80 @@ export class UI {
     body.appendChild(list);
   }
 
+  // 동물 팔기: 종류 거르기, 정렬, 여러 마리 골라 한 번에 팔기
+  renderAnimals(body) {
+    const g = this.g, an = g.animals, s = this.sheet;
+    if (!s.sel) { s.sel = new Set(); s.af = 'all'; s.as = 'low'; }
+    const mine = an.list.filter((a) => a.tamed);
+    for (const id of [...s.sel]) if (!mine.some((a) => a.id === id)) s.sel.delete(id);
+    const shown = mine.filter((a) => s.af === 'all' || a.species === s.af);
+    const sorts = {
+      low: (a, b) => an.score(a) - an.score(b) || an.price(a) - an.price(b),
+      high: (a, b) => an.score(b) - an.score(a) || an.price(b) - an.price(a),
+      price: (a, b) => an.price(b) - an.price(a),
+      kind: (a, b) => a.species.localeCompare(b.species) || an.score(a) - an.score(b),
+    };
+    shown.sort(sorts[s.as]);
+
+    const top = document.createElement('div');
+    top.className = 'sticky';
+    const cnt = (sp) => mine.filter((a) => sp === 'all' || a.species === sp).length;
+    const fbtn = (sp, label) => `<button class="px-btn small${s.af === sp ? ' primary' : ''}" data-f="${sp}">${label} ${cnt(sp)}</button>`;
+    top.innerHTML = `
+      <div class="toolbar">${fbtn('all', '전체')}${fbtn('chicken', '닭')}${fbtn('sheep', '양')}${fbtn('cow', '소')}
+        <select id="a-sort" class="px-select">
+          <option value="low"${s.as === 'low' ? ' selected' : ''}>점수 낮은 순</option>
+          <option value="high"${s.as === 'high' ? ' selected' : ''}>점수 높은 순</option>
+          <option value="price"${s.as === 'price' ? ' selected' : ''}>비싼 순</option>
+          <option value="kind"${s.as === 'kind' ? ' selected' : ''}>종류별</option>
+        </select>
+        <span class="dim push">목장 ${mine.length}/${ANIMAL.MAX}</span></div>
+      <div class="toolbar"><button class="px-btn small" id="a-all">모두 선택</button><button class="px-btn small" id="a-none">해제</button>
+        <b id="a-sum" class="push"></b><button class="px-btn small primary" id="a-sell">팔기</button></div>`;
+    body.appendChild(top);
+
+    const list = document.createElement('div');
+    list.className = 'list two';
+    list.innerHTML = shown.length ? `<div class="dim wide">'모두 선택'은 지금 보이는 동물 중 이름표를 단 동물과 희귀 동물을 빼고 골라요.</div>` : '<div class="dim wide">길들인 동물이 없어요.</div>';
+    const sumEl = top.querySelector('#a-sum'), sellBtn = top.querySelector('#a-sell');
+    const summary = () => {
+      const sel = mine.filter((a) => s.sel.has(a.id));
+      const total = sel.reduce((t, a) => t + an.price(a), 0);
+      sumEl.innerHTML = `선택 ${sel.length}마리 · <span class="coin"></span>${total}`;
+      sellBtn.disabled = !sel.length;
+    };
+    for (const a of shown) {
+      const row = document.createElement('div');
+      row.className = 'row pick-row' + (s.sel.has(a.id) ? ' on' : '');
+      const t = Object.keys(TRAITS).map((k) => `${TRAITS[k].slice(0, 2)}${starHTML(a.genes[k])}`).join(' ');
+      const tags = [a.age < 1 ? '새끼' : '', a.named ? '이름표' : '', a.ph.mutant ? '희귀' : '', a.follow ? '따라오는 중' : ''].filter(Boolean).join(' · ');
+      row.innerHTML = `<span class="ck"></span><span class="grow"><b>${esc(a.name)}</b> · ${esc(a.ph.label)}${tags ? ` <span class="gl">(${tags})</span>` : ''}<br><span style="font-size:11px">${t}</span></span><span class="money"><span class="coin"></span>${an.price(a)}</span>`;
+      row.addEventListener('click', () => {
+        if (s.sel.has(a.id)) s.sel.delete(a.id); else s.sel.add(a.id);
+        row.classList.toggle('on', s.sel.has(a.id));
+        summary();
+      });
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+    summary();
+
+    top.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { s.af = b.dataset.f; this.render(); }));
+    top.querySelector('#a-sort').addEventListener('change', (e) => { s.as = e.target.value; this.render(); });
+    top.querySelector('#a-all').addEventListener('click', () => { for (const a of shown) if (!a.named && !a.ph.mutant) s.sel.add(a.id); this.render(); });
+    top.querySelector('#a-none').addEventListener('click', () => { s.sel.clear(); this.render(); });
+    sellBtn.addEventListener('click', () => {
+      const sel = mine.filter((a) => s.sel.has(a.id));
+      if (!sel.length) return;
+      const total = sel.reduce((t, a) => t + an.price(a), 0);
+      const special = sel.filter((a) => a.named || a.ph.mutant).length;
+      if (!confirm(`${sel.length}마리를 ${total}코인에 팔까요?${special ? `\n이름표·희귀 동물 ${special}마리가 들어 있어요.` : ''}\n판 동물은 되돌릴 수 없어요.`)) return;
+      g.sellAnimals(sel);
+      s.sel.clear();
+      this.render();
+    });
+  }
+
   renderBuy(body) {
     const list = document.createElement('div');
     list.className = 'list two';
@@ -356,7 +430,7 @@ export class UI {
     if (!mine.length) { body.innerHTML = '<div class="dim">아직 길들인 동물이 없어요.</div>'; return; }
     const list = document.createElement('div');
     list.className = 'list';
-    list.innerHTML = '<div class="dim">유전자는 부모에게서 하나씩 물려받아요. 숨은 유전자끼리 만나면 겉으로 드러납니다.</div>';
+    list.innerHTML = `<div class="dim">목장 ${mine.length}/${ANIMAL.MAX}마리 · 유전자는 부모에게서 하나씩 물려받아요. 숨은 유전자끼리 만나면 겉으로 드러납니다. 필요 없는 동물은 출하 상자의 '동물 팔기'에서 팔 수 있어요.</div>`;
     for (const a of mine) {
       const row = document.createElement('div');
       row.className = 'row';
@@ -426,7 +500,8 @@ export class UI {
       <h3>여물통 · 침대 · 이름표</h3>
       <b>여물통</b>(판자 5개로 만들기): 먹이를 들고 탭하면 한 묶음을 통째로 넣어요. 근처(12칸)의 길들인 동물이 배고프면 알아서 와서 먹어요. 여물통으로는 번식하지 않으니, 새끼를 원하면 직접 먹이를 주세요.<br>
       <b>침대</b>(판자 3 + 아무 색 양털 3): 밤(저녁 7시 이후)에 탭하면 아침까지 자요. 자는 동안에도 작물은 자라고 동물은 여물통에서 먹어요. 마지막으로 쓴 침대가 다시 시작하는 곳이 돼요.<br>
-      <b>이름표</b>(상점): 길들인 동물에게 쓰면 원하는 이름을 지어 줄 수 있어요.
+      <b>이름표</b>(상점): 길들인 동물에게 쓰면 원하는 이름을 지어 줄 수 있어요.<br>
+      <b>동물 팔기</b>: 출하 상자의 '동물 팔기'에서 여러 마리를 골라 한 번에 팔 수 있어요. 값은 크기·생산량·온순함과 희귀한 색에 따라 달라요. 목장에는 길들인 동물을 ${ANIMAL.MAX}마리까지 키울 수 있어요.
       <h3>유전과 품종 개량</h3>
       동물마다 <b>색·무늬 유전자 두 개</b>와 <b>크기·생산량·온순함</b> 수치가 있어요. 새끼는 부모에게서 하나씩 물려받아요.<br>
       겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 숨은 황금 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 황금 동물이 태어나요.<br>

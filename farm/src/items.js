@@ -10,7 +10,7 @@ export const ITEMS = {
   bucket:     { name: '양동이', kind: 'tool', stack: 1, desc: '소의 젖을 짭니다.' },
   nametag:    { name: '이름표', kind: 'tool', stack: 16, desc: '길들인 동물에게 쓰면 이름을 새로 지어 줄 수 있어요. 한 번 쓰면 없어져요.' },
 
-  dirt:       { name: '흙', kind: 'block', block: B.DIRT },
+  dirt:       { name: '흙', kind: 'block', block: B.DIRT, desc: '섬을 넓히거나 다리를 놓을 때 써요. 괭이로 갈면 밭이 돼요.' },
   stone:      { name: '돌', kind: 'block', block: B.STONE },
   sand:       { name: '모래', kind: 'block', block: B.SAND },
   log:        { name: '통나무', kind: 'block', block: B.LOG },

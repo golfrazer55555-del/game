@@ -124,15 +124,38 @@ export function buildAnimal(a) {
     }
   }
   inner.add(body, head, ...legs);
+  // 멀리 있을 때 쓰는 한 덩어리 모델 (그리기 1번, 다리·머리 움직임 없음)
+  const parts = [];
+  for (const m of [body, head, ...legs]) {
+    m.updateMatrix();
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    parts.push(g);
+  }
+  const far = new THREE.Mesh(mergeGeometries(parts), animalMat);
+  for (const g of parts) g.dispose();
+  far.visible = false;
+  inner.add(far);
+  let glow = null;
   if (ph.mutant) {
     // 희귀 개체: 은은하게 빛나는 둘레
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: ph.color === 'R' ? 0xff9ad0 : 0xffe066, transparent: true, opacity: 0.12, depthWrite: false }));
+    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: ph.color === 'R' ? 0xff9ad0 : 0xffe066, transparent: true, opacity: 0.12, depthWrite: false }));
     glow.position.y = 0.6;
     inner.add(glow);
   }
-  return { root, inner, head, body, legs, headBase: head.position.clone() };
+  return { root, inner, head, body, legs, far, glow, isFar: false, headBase: head.position.clone() };
 }
 
 export function disposeAnimal(m) {
   m.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== animalMat) o.material.dispose(); });
+}
+
+// 가까움/멀리 모델 바꾸기
+export function setFar(m, far) {
+  if (m.isFar === far) return;
+  m.isFar = far;
+  m.far.visible = far;
+  m.body.visible = m.head.visible = !far;
+  for (const l of m.legs) l.visible = !far;
+  if (m.glow) m.glow.visible = !far;
 }

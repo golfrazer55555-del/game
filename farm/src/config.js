@@ -22,7 +22,8 @@ export const CROP = {
 };
 
 export const ANIMAL = {
-  MAX: 48,                 // 동물 총 마릿수 상한 (휴대폰 성능)
+  MAX: 200,                // 길들인 동물 상한 (야생은 따로 섬마다 몇 마리)
+  FAR: 22,                 // 이보다 멀면 간단한 모델로 그리고 덜 자주 생각한다
   TAME_NEED: 100,          // 길들이기에 필요한 호감도
   LOVE_TIME: 30,           // 사랑 상태 유지 시간
   BREED_COOLDOWN: 240,     // 번식 뒤 다시 번식하기까지
@@ -43,6 +44,7 @@ export const SHOP = [
   { id: 'seed_wheat', n: 5, price: 6 },
   { id: 'carrot', n: 3, price: 12 },
   { id: 'seed_clover', n: 5, price: 14 },
+  { id: 'dirt', n: 16, price: 8 },
   { id: 'planks', n: 16, price: 20 },
   { id: 'fence', n: 8, price: 18 },
   { id: 'nametag', n: 1, price: 10 },

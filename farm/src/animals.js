@@ -1,10 +1,10 @@
 // 동물: 행동, 길들이기, 번식, 생산
 import { ANIMAL, PLAYER, TROUGH } from './config.js';
-import { SPECIES, breed, phenotype, wild, randomName, validGenes } from './genetics.js';
+import { SPECIES, breed, phenotype, wild, randomName, validGenes, stars } from './genetics.js';
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
-import { buildAnimal, disposeAnimal } from './models.js';
+import { buildAnimal, disposeAnimal, setFar } from './models.js';
 import { j } from './util.js';
 
 export const BODY = {
@@ -97,6 +97,7 @@ export class Animals {
     const ctx = this.ctx;
     if (!this.likes(a, item)) return { ok: false, msg: `${j(sp.name, '은/는')} ${j(ITEMS[item].name, '을/를')} 먹지 않아요. 좋아하는 것: ${sp.likes.map((k) => ITEMS[k].name).join(', ')}` };
     if (!a.tamed) {
+      if (this.tamedCount() >= ANIMAL.MAX) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 출하 상자에서 동물을 팔면 자리가 생겨요.` };
       if (item !== sp.tame) return { ok: false, msg: `야생 ${j(sp.name, '은/는')} 경계하고 있어요. ${j(ITEMS[sp.tame].name, '으로/로')} 길들일 수 있어요.` };
       a.affection += 14 + a.genes.temper * 34 + ctx.r() * 10;
       ctx.fx.hearts(a, 2);
@@ -157,6 +158,21 @@ export class Animals {
     return { ok: true, msg: a.follow ? `${j(a.name, '이가/가')} 따라옵니다.` : `${j(a.name, '이가/가')} 여기서 기다립니다.` };
   }
 
+  tamedCount() { let n = 0; for (const a of this.list) if (a.tamed) n++; return n; }
+
+  // 동물 값: 종류 × 수치(크기·생산량·온순함) × 희귀 색 × 무늬 × 나이
+  price(a) {
+    const base = { chicken: 12, sheep: 28, cow: 40 }[a.species];
+    const g = a.genes;
+    const q = 0.6 + g.size * 0.5 + g.yld * 0.7 + g.temper * 0.2;
+    const rare = { G: 6, R: 9 }[a.ph.color] || 1;
+    const pat = a.ph.pattern === 'S' ? 1.15 : 1;
+    const age = a.age < 1 ? 0.4 + 0.6 * a.age : 1;
+    return Math.max(1, Math.round(base * q * rare * pat * age));
+  }
+  // 겉으로 드러난 점수 (별 합, 3~15)
+  score(a) { return stars(a.genes.size) + stars(a.genes.yld) + stars(a.genes.temper); }
+
   prodPct(a) { return Math.min(1, a.prod / this.prodTime(a)); }
   prodTime(a) { return PRODUCE[a.species] / (0.5 + a.genes.yld); }
 
@@ -172,47 +188,70 @@ export class Animals {
       this.respawnT = 45;
       for (const id in WILD) {
         const n = this.list.filter((a) => !a.tamed && a.home === id).length;
-        if (n < WILD[id].min && this.list.length < ANIMAL.MAX) this.spawnWild(id);
+        if (n < WILD[id].min) this.spawnWild(id); // 야생은 섬마다 몇 마리뿐이라 상한과 따로
       }
     }
 
+    this.frameN = (this.frameN || 0) + 1;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const a = this.list[i];
-      // 상태 수치
-      if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
-      if (a.age < 1) {
-        a.age = Math.min(1, a.age + dt / ANIMAL.GROW_TIME);
-        this.applyDims(a);
-        if (a.age >= 1) ctx.event('grown', a);
-      }
-      a.cooldown = Math.max(0, a.cooldown - dt);
-      if (a.eatT > 0) a.eatT -= dt;
-      if (a.love > 0) { a.love -= dt; a.heartT -= dt; if (a.heartT <= 0) { a.heartT = 1.2; ctx.fx.hearts(a, 1); } }
-      if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
-
-      this.think(a, dt, ppos, held, night);
-      this.move(a, dt);
-
-      if (a.pos[1] < PLAYER.VOID_Y) {
-        const is = ISLANDS.find((s) => s.id === (a.tamed ? 'home' : a.home)) || ISLANDS[0];
-        const p = randomSpot(this.world, is, ctx.r);
-        a.pos[0] = p[0]; a.pos[1] = p[1]; a.pos[2] = p[2];
-        a.body.vel = [0, 0, 0]; a.path = []; a.follow = false;
-        if (a.tamed) ctx.toast(`${j(a.name, '이가/가')} 섬 아래로 떨어졌다가 ${j(is.name, '으로/로')} 돌아왔어요.`);
-      }
-      this.sync(a, dt);
+      // 멀리 있고 바쁘지 않은 동물은 3프레임에 한 번, 모아 둔 시간만큼 계산한다 (동물이 많을 때 성능)
+      a.acc = (a.acc || 0) + dt;
+      const dP = Math.hypot(a.pos[0] - ppos[0], a.pos[2] - ppos[2]);
+      if (dP > ANIMAL.FAR * 1.6 && !a.follow && a.love <= 0 && (this.frameN + a.id) % 3 !== 0) continue;
+      this.step(a, Math.min(a.acc, 0.25), ppos, held, night);
+      a.acc = 0;
     }
     this.separate(dt);
     this.breedPairs();
   }
 
+  step(a, dt, ppos, held, night) {
+    const ctx = this.ctx;
+    // 상태 수치
+    if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
+    if (a.age < 1) {
+      a.age = Math.min(1, a.age + dt / ANIMAL.GROW_TIME);
+      this.applyDims(a);
+      if (a.age >= 1) ctx.event('grown', a);
+    }
+    a.cooldown = Math.max(0, a.cooldown - dt);
+    if (a.eatT > 0) a.eatT -= dt;
+    if (a.love > 0) { a.love -= dt; a.heartT -= dt; if (a.heartT <= 0) { a.heartT = 1.2; ctx.fx.hearts(a, 1); } }
+    if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
+
+    this.think(a, dt, ppos, held, night);
+    this.move(a, dt);
+
+    if (a.pos[1] < PLAYER.VOID_Y) {
+      const is = ISLANDS.find((s) => s.id === (a.tamed ? 'home' : a.home)) || ISLANDS[0];
+      const p = randomSpot(this.world, is, ctx.r);
+      a.pos[0] = p[0]; a.pos[1] = p[1]; a.pos[2] = p[2];
+      a.body.vel = [0, 0, 0]; a.path = []; a.follow = false;
+      if (a.tamed) ctx.toast(`${j(a.name, '이가/가')} 섬 아래로 떨어졌다가 ${j(is.name, '으로/로')} 돌아왔어요.`);
+    }
+    this.sync(a, dt);
+  }
+
   // 겹친 동물끼리 살짝 밀어낸다. 벽 안이나 낭떠러지 밖으로는 밀지 않는다.
   separate(dt) {
-    const L = this.list, k = Math.min(1, dt * 8);
-    for (let i = 0; i < L.length; i++) {
-      const a = L[i];
-      for (let n = i + 1; n < L.length; n++) {
-        const b = L[n];
+    // 2칸 격자로 나눠 가까운 동물끼리만 비교한다
+    const L = this.list, k = Math.min(1, dt * 8), C = 2;
+    const cell = (v) => Math.floor(v / C) + 64;
+    const grid = new Map();
+    for (const a of L) {
+      const key = (cell(a.pos[0]) & 0xff) | ((cell(a.pos[2]) & 0xff) << 8);
+      let arr = grid.get(key);
+      if (!arr) grid.set(key, (arr = []));
+      arr.push(a);
+    }
+    for (const a of L) {
+      const cx = cell(a.pos[0]), cz = cell(a.pos[2]);
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      const arr = grid.get(((cx + ox) & 0xff) | (((cz + oz) & 0xff) << 8));
+      if (!arr) continue;
+      for (const b of arr) {
+        if (b.id <= a.id) continue;
         if (Math.abs(a.pos[1] - b.pos[1]) > Math.min(a.body.h, b.body.h)) continue;
         const dx = b.pos[0] - a.pos[0], dz = b.pos[2] - a.pos[2];
         const min = (a.body.hw + b.body.hw) * 0.95;
@@ -224,6 +263,7 @@ export class Animals {
         else { nx = dx / d; nz = dz / d; }
         this.nudge(a, -nx * push, -nz * push);
         this.nudge(b, nx * push, nz * push);
+      }
       }
     }
   }
@@ -416,7 +456,7 @@ export class Animals {
     const ctx = this.ctx;
     a.love = b.love = 0;
     a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN;
-    if (this.list.length >= ANIMAL.MAX) { ctx.toast(`동물이 너무 많아요 (최대 ${ANIMAL.MAX}마리). 새끼가 태어나지 못했어요.`); return; }
+    if (this.tamedCount() >= ANIMAL.MAX) { ctx.toast(`목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 출하 상자에서 동물을 팔면 자리가 생겨요.`); return; }
     const opts = {};
     for (const f of [a.loveFood, b.loveFood]) {
       if (f === 'clover') opts.mutation = (opts.mutation || 1) + 1.5;
@@ -438,6 +478,11 @@ export class Animals {
     m.root.rotation.y = a.yaw;
     const s = this.scale(a);
     if (Math.abs(s - a.builtScale) > 0.001) { m.inner.scale.setScalar(s); a.builtScale = s; }
+    // 멀면 한 덩어리 모델 (움직임 없음)
+    const c = this.ctx.camPos();
+    const dc = Math.hypot(a.pos[0] - c.x, a.pos[1] - c.y, a.pos[2] - c.z);
+    setFar(m, m.isFar ? dc > ANIMAL.FAR - 2 : dc > ANIMAL.FAR);
+    if (m.isFar) return;
     // 새끼는 머리가 커 보이게
     const hs = a.age < 1 ? 1 + (1 - a.age) * 0.45 : 1;
     m.head.scale.setScalar(hs);
@@ -455,7 +500,7 @@ export class Animals {
     return this.list.map((a) => ({
       id: a.id, species: a.species, genes: a.genes, name: a.name, tamed: a.tamed, affection: Math.round(a.affection), hunger: Math.round(a.hunger),
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
-      home: a.home, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
+      home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
     }));
   }
   load(list) {

@@ -151,6 +151,16 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 #sleep { position: absolute; inset: 0; z-index: 15; background: #05070d; opacity: 0; transition: opacity 0.9s; display: grid; place-items: center; font-size: 24px; color: #fff6d6; text-shadow: 2px 2px 0 #000; }
 #sleep.on { opacity: 1; }
 .name-input { font: inherit; font-size: 18px; padding: 8px 10px; width: min(320px, 100%); background: #fff; color: #222; border: 2px solid var(--edge); user-select: text; -webkit-user-select: text; }
+.sticky { position: sticky; top: -10px; z-index: 2; background: var(--panel2); margin: -10px -10px 8px; padding: 8px 10px; border-bottom: 2px solid var(--edge); display: grid; gap: 6px; }
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.px-select { font: inherit; background: var(--panel2); color: var(--ink); border: 2px solid var(--edge); padding: 4px 6px; }
+.pick-row { cursor: pointer; }
+.pick-row .ck { width: 18px; height: 18px; border: 2px solid var(--dim); flex: none; display: grid; place-items: center; }
+.pick-row.on { border-color: var(--yel); background: #f6c44322; }
+.pick-row.on .ck { background: var(--yel); border-color: var(--yel); }
+.pick-row.on .ck::after { content: ''; width: 8px; height: 4px; border-left: 3px solid #2a1f10; border-bottom: 3px solid #2a1f10; transform: rotate(-45deg) translate(1px, -1px); }
+.money { color: var(--yel); font-weight: bold; white-space: nowrap; }
+.toolbar .push { margin-left: auto; }
 #rotate { position: absolute; inset: 0; z-index: 50; background: #1b2a3a; display: grid; place-items: center; font-size: 18px; text-align: center; line-height: 1.8; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid !important; } }
 @media (max-height: 420px) {
