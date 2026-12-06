@@ -2,7 +2,7 @@
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
   FARM: 8, FARM_WET: 9, FENCE: 10, SHIPBOX: 11, CROP: 12, FLOWER: 13, TALLGRASS: 14, BRICK: 15,
-  TROUGH: 16, BED: 17,
+  TROUGH: 16, BED: 17, WATER: 18, CHEST: 19, BOARD: 20, APPLE_LEAVES: 21,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -11,9 +11,10 @@ export const T = {
   FARM: 9, FARM_WET: 10, FENCE: 11, BOX_SIDE: 12, BOX_TOP: 13, FLOWER: 14, TALLGRASS: 15,
   WHEAT: 16, CARROT: 20, CLOVER: 24, BRICK: 28,
   TROUGH: 29, HAY: 30, BED_TOP: 31, BED_SIDE: 32, CARROT_PILE: 33, CLOVER_PILE: 34,
+  WATER: 35, CHEST_TOP: 36, CHEST_SIDE: 37, BOARD: 38, APPLE_PILE: 39, BREAD_PILE: 40, LEAVES_APPLE: 41,
 };
 
-// shape: cube | cross | fence | trough | bed | none
+// shape: cube | cross | fence | trough | bed | water | none
 // height: 몸이 부딪히는 높이 (여물통·침대는 반 칸)
 // solid: 몸이 막히는가   opaque: 옆 면을 가리는가
 // hard: 맨손으로 캐는 시간(초)   drop: 캤을 때 얻는 아이템
@@ -42,7 +43,16 @@ def(B.TROUGH, { shape: 'trough', height: 0.5, opaque: false, tiles: [T.TROUGH, T
 // 침대: 밤에 자면 아침이 되고, 다시 시작하는 곳이 된다
 def(B.BED, { shape: 'bed', height: 9 / 16, opaque: false, tiles: [T.BED_TOP, T.BED_SIDE, T.PLANKS], hard: 0.6, drop: 'bed', name: '침대' });
 
+// 물: 연못섬에만 있다. 지나갈 수 있고, 캘 수 없다
+def(B.WATER, { shape: 'water', solid: false, opaque: false, tiles: [T.WATER, T.WATER, T.WATER], hard: 9999, name: '물' });
+// 상자: 물건을 넣어 두는 곳
+def(B.CHEST, { tiles: [T.CHEST_TOP, T.CHEST_SIDE, T.CHEST_TOP], hard: 0.9, drop: 'chest', name: '상자' });
+// 게시판: 주문과 품평회
+def(B.BOARD, { tiles: [T.PLANKS, T.BOARD, T.PLANKS], hard: 9999, name: '게시판' });
+// 사과나무 잎: 과수원섬에 있다. 가끔 사과가 떨어지고, 캐면 사과가 잘 나온다
+def(B.APPLE_LEAVES, { tiles: [T.LEAVES_APPLE, T.LEAVES_APPLE, T.LEAVES_APPLE], opaque: false, hard: 0.2, drop: null, name: '사과나무 잎' });
+
 export const isSolid = (id) => BLOCKS[id].solid;
 export const isOpaque = (id) => BLOCKS[id].opaque;
 // 위에 놓을 수 있는 땅 (작물·풀은 비켜 감)
-export const isReplaceable = (id) => id === B.AIR || id === B.TALLGRASS || id === B.FLOWER;
+export const isReplaceable = (id) => id === B.AIR || id === B.TALLGRASS || id === B.FLOWER || id === B.WATER;

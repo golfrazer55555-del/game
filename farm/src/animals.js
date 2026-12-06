@@ -1,26 +1,33 @@
 // 동물: 행동, 길들이기, 번식, 생산
 import { ANIMAL, PLAYER, TROUGH } from './config.js';
-import { SPECIES, breed, phenotype, wild, randomName, validGenes, stars } from './genetics.js';
+import { SPECIES, TREATS, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars } from './genetics.js';
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
 import { buildAnimal, disposeAnimal, setFar } from './models.js';
 import { j } from './util.js';
+import { B } from './blocks.js';
+
+const B_WATER = B.WATER;
 
 export const BODY = {
   chicken: { hw: 0.22, h: 0.85, cells: 1, speed: 1.7, eye: 0.75 },
   sheep: { hw: 0.38, h: 1.25, cells: 2, speed: 1.5, eye: 1.05 },
   cow: { hw: 0.45, h: 1.6, cells: 2, speed: 1.4, eye: 1.35 },
+  pig: { hw: 0.4, h: 0.98, cells: 2, speed: 1.5, eye: 0.8 },
+  rabbit: { hw: 0.19, h: 0.62, cells: 1, speed: 2.1, eye: 0.45 },
+  duck: { hw: 0.2, h: 0.78, cells: 1, speed: 1.6, eye: 0.65 },
 };
 
-// 섬별 야생 동물 유전자 풀
+// 섬별 야생 동물 유전자 풀. 귀한 색(라벤더·분홍 등)과 띠무늬는 숨은 유전자로 가끔 섞여 있다
 export const WILD = {
-  meadow: { species: 'sheep', count: 5, min: 3, pool: { color: { W: 8, K: 2, B: 2 }, pattern: { N: 6, S: 1 }, carrier: 0.3 } },
-  forest: { species: 'cow', count: 4, min: 2, pool: { color: { B: 6, K: 2, W: 2 }, pattern: { N: 3, S: 2 }, carrier: 0.25 } },
-  rock: { species: 'chicken', count: 4, min: 2, pool: { color: { W: 3, B: 3, K: 2 }, pattern: { N: 4, S: 2 }, carrier: 0.3 } },
+  meadow: { species: 'sheep', count: 5, min: 3, pool: { color: { W: 8, K: 2, B: 2, P: 1 }, pattern: { N: 6, S: 1, T: 0.6 }, carrier: 0.3 } },
+  forest: { species: 'cow', count: 4, min: 2, pool: { color: { B: 6, K: 2, W: 2, U: 0.8 }, pattern: { N: 3, S: 2, T: 0.6 }, carrier: 0.25 } },
+  rock: { species: 'chicken', count: 4, min: 2, pool: { color: { W: 3, B: 3, K: 2, L: 0.7 }, pattern: { N: 4, S: 2, T: 0.8 }, carrier: 0.3 } },
+  orchard: { species: 'pig', count: 4, min: 2, pool: { color: { P: 6, K: 2, O: 2, C: 0.8 }, pattern: { N: 4, S: 2, T: 0.8 }, carrier: 0.25 } },
+  hill: { species: 'rabbit', count: 5, min: 3, pool: { color: { B: 5, W: 3, K: 2, A: 0.8 }, pattern: { N: 4, S: 2, T: 0.8 }, carrier: 0.25 } },
+  pond: { species: 'duck', count: 4, min: 2, pool: { color: { M: 6, W: 3, K: 1, U: 0.8 }, pattern: { N: 5, S: 1, T: 0.8 }, carrier: 0.25 } },
 };
-
-const PRODUCE = { chicken: 150, sheep: 210, cow: 180 }; // 생산 주기(초, 생산량 0.5 기준)
 
 export class Animals {
   constructor(scene, ctx) {
@@ -73,6 +80,7 @@ export class Animals {
   spawnWild(islandId) {
     const w = WILD[islandId];
     const is = ISLANDS.find((i) => i.id === islandId);
+    if (!w || !is) return null;
     const r = this.ctx.r;
     return this.create({ species: w.species, genes: wild(w.species, r, w.pool), home: islandId, pos: randomSpot(this.world, is, r), hunger: 60 });
   }
@@ -90,7 +98,7 @@ export class Animals {
   }
 
   // ───── 상호작용 ─────
-  likes(a, item) { return SPECIES[a.species].likes.includes(item); }
+  likes(a, item) { return SPECIES[a.species].likes.includes(item) || TREATS.includes(item); }
 
   feed(a, item) {
     const sp = SPECIES[a.species];
@@ -129,7 +137,7 @@ export class Animals {
     if (a.age < 1) return { ok: false, msg: '새끼 양은 아직 털을 깎을 수 없어요.' };
     if (!a.wool) return { ok: false, msg: `털이 다시 자라는 중이에요 (${Math.round(this.prodPct(a) * 100)}%)` };
     a.wool = false; a.prod = 0;
-    const item = 'wool_' + { W: 'w', K: 'k', B: 'b', G: 'g', R: 'r' }[a.ph.color];
+    const item = productOf('sheep', a.ph.color);
     const n = 1 + Math.round(a.genes.yld * 2);
     this.ctx.give(item, n);
     this.rebuild(a);
@@ -143,7 +151,7 @@ export class Animals {
     if (a.age < 1) return { ok: false, msg: '송아지는 젖을 짤 수 없어요.' };
     if (!a.ready) return { ok: false, msg: `아직 젖이 차지 않았어요 (${Math.round(this.prodPct(a) * 100)}%). 배부르게 해 주면 더 빨라요.` };
     a.ready = false; a.prod = 0;
-    const item = a.ph.color === 'G' ? 'milk_gold' : 'milk';
+    const item = productOf('cow', a.ph.color);
     const n = 1 + Math.round(a.genes.yld * 1.5);
     this.ctx.give(item, n);
     this.ctx.event('milk', a);
@@ -160,13 +168,13 @@ export class Animals {
 
   tamedCount() { let n = 0; for (const a of this.list) if (a.tamed) n++; return n; }
 
-  // 동물 값: 종류 × 수치(크기·생산량·온순함) × 희귀 색 × 무늬 × 나이
+  // 동물 값: 종류 × 수치(크기·생산량·온순함) × 색의 희귀도 × 무늬 × 나이
   price(a) {
-    const base = { chicken: 12, sheep: 28, cow: 40 }[a.species];
+    const base = ANIMAL.PRICE[a.species];
     const g = a.genes;
     const q = 0.6 + g.size * 0.5 + g.yld * 0.7 + g.temper * 0.2;
-    const rare = { G: 6, R: 9 }[a.ph.color] || 1;
-    const pat = a.ph.pattern === 'S' ? 1.15 : 1;
+    const rare = ANIMAL.RARE_MUL[a.ph.crare] || 1;
+    const pat = { S: 1.15, T: 1.5 }[a.ph.pattern] || 1;
     const age = a.age < 1 ? 0.4 + 0.6 * a.age : 1;
     return Math.max(1, Math.round(base * q * rare * pat * age));
   }
@@ -174,7 +182,7 @@ export class Animals {
   score(a) { return stars(a.genes.size) + stars(a.genes.yld) + stars(a.genes.temper); }
 
   prodPct(a) { return Math.min(1, a.prod / this.prodTime(a)); }
-  prodTime(a) { return PRODUCE[a.species] / (0.5 + a.genes.yld); }
+  prodTime(a) { return PRODUCE[a.species].time / (0.5 + a.genes.yld); }
 
   // ───── 매 프레임 ─────
   update(dt) {
@@ -278,14 +286,14 @@ export class Animals {
 
   produce(a, dt) {
     const speed = a.hunger > 50 ? 1.3 : 1;
-    if (a.species === 'chicken') {
+    const how = PRODUCE[a.species].how;
+    if (how === 'drop') {
       a.prod += dt * speed;
       if (a.prod >= this.prodTime(a)) {
         a.prod = 0;
-        const gold = a.ph.color === 'G';
-        this.ctx.drop(gold ? 'egg_gold' : 'egg', [a.pos[0], a.pos[1] + 0.3, a.pos[2]]);
+        this.ctx.drop(productOf(a.species, a.ph.color), [a.pos[0], a.pos[1] + 0.3, a.pos[2]]);
       }
-    } else if (a.species === 'sheep') {
+    } else if (how === 'shear') {
       if (!a.wool) { a.prod += dt * speed; if (a.prod >= this.prodTime(a)) { a.wool = true; a.prod = 0; this.rebuild(a); } }
     } else if (!a.ready) {
       a.prod += dt * speed;
@@ -458,8 +466,11 @@ export class Animals {
     a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN;
     if (this.tamedCount() >= ANIMAL.MAX) { ctx.toast(`목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 출하 상자에서 동물을 팔면 자리가 생겨요.`); return; }
     const opts = {};
+    // 희귀 동물끼리 짝지으면 돌연변이가 더 잘, 더 희귀한 쪽으로 생긴다
+    if (a.ph.mutant && b.ph.mutant) { opts.mutation = 1.5; opts.rareBoost = true; }
     for (const f of [a.loveFood, b.loveFood]) {
       if (f === 'clover') opts.mutation = (opts.mutation || 1) + 1.5;
+      if (f === 'clover4') opts.mutation = (opts.mutation || 1) + 5;
       if (f === 'carrot') opts.size = (opts.size || 0) + 0.025;
       if (f === 'wheat' || f === 'seed_wheat') opts.yld = (opts.yld || 0) + 0.02;
     }
@@ -474,7 +485,10 @@ export class Animals {
   // 모델 위치·애니메이션
   sync(a, dt) {
     const m = a.model;
-    m.root.position.set(a.pos[0], a.pos[1], a.pos[2]);
+    // 오리는 물 위에 뜬다
+    let lift = 0;
+    if (a.species === 'duck' && this.world.get(Math.floor(a.pos[0]), Math.floor(a.pos[1] + 0.05), Math.floor(a.pos[2])) === B_WATER) lift = 0.6;
+    m.root.position.set(a.pos[0], a.pos[1] + lift, a.pos[2]);
     m.root.rotation.y = a.yaw;
     const s = this.scale(a);
     if (Math.abs(s - a.builtScale) > 0.001) { m.inner.scale.setScalar(s); a.builtScale = s; }
@@ -488,11 +502,15 @@ export class Animals {
     m.head.scale.setScalar(hs);
     a.walk += dt * (a.speedNow || 0) * 6;
     const sw = Math.sin(a.walk) * Math.min(0.7, (a.speedNow || 0) * 0.5);
+    // 토끼는 깡충깡충
+    if (a.species === 'rabbit') m.inner.position.y = (a.speedNow || 0) > 0.2 ? Math.abs(Math.sin(a.walk * 0.8)) * 0.22 : 0;
+    // 별빛 동물은 가끔 반짝인다
+    if (a.ph.color === 'X' && Math.random() < dt * 0.9) this.ctx.fx.sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
     m.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i >> 1) % 2 ? 1 : -1) * sw; });
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;
     // 풀 뜯기
-    m.head.rotation.x = a.eatT > 0 ? 0.7 : (!a.speedNow || a.speedNow < 0.1) && Math.sin(idle * 0.37) > 0.75 && a.species !== 'chicken' ? 0.7 : 0;
+    m.head.rotation.x = a.eatT > 0 ? 0.7 : (!a.speedNow || a.speedNow < 0.1) && Math.sin(idle * 0.37) > 0.75 && a.species !== 'chicken' && a.species !== 'duck' ? 0.7 : 0;
   }
 
   // ───── 저장 ─────

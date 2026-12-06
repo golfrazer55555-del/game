@@ -3,116 +3,150 @@
 import { clamp, gauss, weighted, pick } from './util.js';
 import { ANIMAL } from './config.js';
 
-// dom이 클수록 우성. mut: 돌연변이로만 생기는 희귀 유전자
+// dom이 클수록 우성.
+// rare: 희귀도 (0 흔함, 1 귀함, 2 희귀, 3 아주 희귀, 4 전설)
+// mut: 돌연변이로 생길 때의 가중치 (돌연변이로만 생기는 유전자)
+// 글자는 저장 파일에 들어가므로 바꾸지 말 것. 무늬 글자(N,S,T)와 겹치지 않게.
+const MUTANTS = {
+  G: { n: '황금', rare: 2, mut: 10 },
+  R: { n: '무지개', rare: 3, mut: 3 },
+  X: { n: '별빛', rare: 4, mut: 1, hex: 0x1d2350 },
+};
+function colors(list, gold) {
+  const out = {};
+  let dom = list.length + 1;
+  for (const [k, n, hex, rare = 0] of list) out[k] = { n, dom: dom--, hex, rare };
+  out.G = { ...MUTANTS.G, dom: 0, hex: gold };
+  out.R = { ...MUTANTS.R, dom: -1, hex: 0xff6fb0 };
+  out.X = { ...MUTANTS.X, dom: -2 };
+  return out;
+}
+function patterns(spot, band) {
+  return {
+    N: { n: '', dom: 2, rare: 0 },
+    S: { n: spot, dom: 1, rare: 0 },
+    T: { n: band, dom: 0, rare: 1 },
+  };
+}
+
 export const SPECIES = {
   chicken: {
     name: '닭',
     loci: {
-      color: {
-        W: { n: '흰', dom: 3, hex: 0xf4f1e8 },
-        B: { n: '갈색', dom: 2, hex: 0xa8683a },
-        K: { n: '검은', dom: 1, hex: 0x2b2a2e },
-        G: { n: '황금', dom: 0, hex: 0xf2c230, mut: true },
-      },
-      pattern: {
-        N: { n: '', dom: 1 },
-        S: { n: '점박이', dom: 0 },
-      },
+      color: colors([['W', '흰', 0xf4f1e8], ['B', '갈색', 0xa8683a], ['K', '검은', 0x2b2a2e], ['L', '라벤더', 0xb4a6d6, 1]], 0xf2c230),
+      pattern: patterns('점박이', '줄무늬'),
     },
-    likes: ['seed_wheat', 'clover', 'wheat'],
+    likes: ['seed_wheat', 'clover', 'wheat', 'bread'],
     tame: 'seed_wheat',
   },
   sheep: {
     name: '양',
     loci: {
-      color: {
-        W: { n: '흰', dom: 3, hex: 0xeeebe2 },
-        K: { n: '검은', dom: 2, hex: 0x343238 },
-        B: { n: '갈색', dom: 1, hex: 0x8a5a36 },
-        G: { n: '황금', dom: 0, hex: 0xf0c02a, mut: true },
-        R: { n: '무지개', dom: -1, hex: 0xff6fb0, mut: true },
-      },
-      pattern: {
-        N: { n: '', dom: 1 },
-        S: { n: '얼룩', dom: 0 },
-      },
+      color: colors([['W', '흰', 0xeeebe2], ['K', '검은', 0x343238], ['B', '갈색', 0x8a5a36], ['P', '분홍', 0xf3a9c4, 1]], 0xf0c02a),
+      pattern: patterns('얼룩', '띠'),
     },
-    likes: ['clover', 'wheat', 'carrot'],
+    likes: ['clover', 'wheat', 'carrot', 'apple'],
     tame: 'clover',
   },
   cow: {
     name: '소',
     loci: {
-      color: {
-        B: { n: '갈색', dom: 3, hex: 0x7a4a2a },
-        K: { n: '검은', dom: 2, hex: 0x29272b },
-        W: { n: '흰', dom: 1, hex: 0xe9e4d8 },
-        G: { n: '황금', dom: 0, hex: 0xe9b52a, mut: true },
-      },
-      pattern: {
-        N: { n: '', dom: 1 },
-        S: { n: '얼룩', dom: 0 },
-      },
+      color: colors([['B', '갈색', 0x7a4a2a], ['K', '검은', 0x29272b], ['W', '흰', 0xe9e4d8], ['U', '푸른빛', 0x7f93a8, 1]], 0xe9b52a),
+      pattern: patterns('얼룩', '띠'),
     },
-    likes: ['carrot', 'wheat', 'clover'],
+    likes: ['carrot', 'wheat', 'clover', 'apple'],
     tame: 'carrot',
   },
+  pig: {
+    name: '돼지',
+    loci: {
+      color: colors([['P', '분홍', 0xeea4a4], ['K', '검은', 0x332c2e], ['O', '적갈색', 0xa4502c], ['C', '크림', 0xf1e2bd, 1]], 0xeec03a),
+      pattern: patterns('얼룩', '띠'),
+    },
+    likes: ['apple', 'carrot', 'wheat', 'bread'],
+    tame: 'apple',
+  },
+  rabbit: {
+    name: '토끼',
+    loci: {
+      color: colors([['B', '갈색', 0x9a7250], ['W', '흰', 0xf3f0ea], ['K', '검은', 0x2e2b2c], ['A', '은회색', 0xa9adb5, 1]], 0xf0c440),
+      pattern: patterns('얼룩', '띠'),
+    },
+    likes: ['carrot', 'clover', 'apple'],
+    tame: 'carrot',
+  },
+  duck: {
+    name: '오리',
+    loci: {
+      color: colors([['M', '청둥', 0x8a7a66], ['W', '흰', 0xf6f4ee], ['K', '검은', 0x2a2a30], ['U', '하늘빛', 0x9cc4e4, 1]], 0xf2c638),
+      pattern: patterns('얼룩', '줄무늬'),
+    },
+    likes: ['bread', 'seed_wheat', 'clover'],
+    tame: 'bread',
+  },
 };
+// 아무 동물이나 먹는 특별한 먹이
+export const TREATS = ['clover4'];
 
 export const LOCI = ['color', 'pattern'];
 export const TRAITS = { size: '크기', yld: '생산량', temper: '온순함' };
+export const RARE_NAME = ['', '귀함', '희귀', '아주 희귀', '전설'];
 
 export function expressed(species, locus, pair) {
   const al = SPECIES[species].loci[locus];
   return al[pair[0]].dom >= al[pair[1]].dom ? pair[0] : pair[1];
 }
 
-export function phenotype(species, g) {
+function look(species, color, pattern) {
   const sp = SPECIES[species];
-  const color = expressed(species, 'color', g.color);
-  const pattern = expressed(species, 'pattern', g.pattern);
   const c = sp.loci.color[color], p = sp.loci.pattern[pattern];
-  const label = [c.n, p.n, sp.name].filter(Boolean).join(' ');
-  return { color, pattern, key: color + pattern, label, mutant: !!c.mut, hex: c.hex };
+  const rare = Math.max(c.rare, p.rare);
+  return {
+    color, pattern, key: color + pattern, label: [c.n, p.n, sp.name].filter(Boolean).join(' '),
+    rare, crare: c.rare, mutant: c.rare >= 2, hex: c.hex,
+  };
+}
+
+export function phenotype(species, g) {
+  return look(species, expressed(species, 'color', g.color), expressed(species, 'pattern', g.pattern));
 }
 
 // 도감에 실을 수 있는 모든 겉모습
 export function allPhenotypes(species) {
   const sp = SPECIES[species];
   const out = [];
-  for (const c in sp.loci.color) for (const p in sp.loci.pattern) {
-    const cc = sp.loci.color[c], pp = sp.loci.pattern[p];
-    out.push({ key: c + p, color: c, pattern: p, label: [cc.n, pp.n, sp.name].filter(Boolean).join(' '), mutant: !!cc.mut, hex: cc.hex });
-  }
+  for (const c in sp.loci.color) for (const p in sp.loci.pattern) out.push(look(species, c, p));
   return out;
 }
 
-// 숨은(겉으로 안 드러난) 유전자 목록
+// 숨은(겉으로 안 드러난) 유전자 목록 ['color:G', ...]
 export function carriers(species, g) {
   const out = [];
   for (const locus of LOCI) {
     const ex = expressed(species, locus, g[locus]);
-    for (const a of g[locus]) if (a !== ex && !out.includes(a)) out.push(locus + ':' + a);
+    for (const a of g[locus]) if (a !== ex && !out.includes(locus + ':' + a)) out.push(locus + ':' + a);
   }
   return out;
 }
 
 export const stars = (v) => 1 + Math.min(4, Math.floor(v * 5));
 
-function mutants(species, locus) {
+function mutTable(species, locus, boostRare) {
   const al = SPECIES[species].loci[locus];
-  return Object.keys(al).filter((k) => al[k].mut);
+  const t = {};
+  for (const k in al) if (al[k].mut) t[k] = al[k].mut * (boostRare && al[k].rare >= 3 ? 3 : 1);
+  return Object.keys(t).length ? t : null;
 }
 
-// opts: { mutation: 확률 배수, size, yld, temper: 치우침 }
+// opts: { mutation: 확률 배수, rareBoost: 더 희귀한 쪽으로, size, yld, temper: 치우침 }
 export function breed(species, a, b, r, opts = {}) {
-  const mut = ANIMAL.MUTATION * (opts.mutation || 1);
+  const mut = ANIMAL.MUTATION * (opts.mutation ?? 1);
   const child = { mutated: false };
   for (const locus of LOCI) {
     const pair = [pick(r, a[locus]), pick(r, b[locus])];
-    const ms = mutants(species, locus);
+    const table = mutTable(species, locus, opts.rareBoost);
     for (let i = 0; i < 2; i++) {
-      if (ms.length && r() < mut) { pair[i] = pick(r, ms); child.mutated = true; }
+      if (table && r() < mut) { pair[i] = weighted(r, table); child.mutated = true; }
     }
     child[locus] = pair;
   }
@@ -124,6 +158,7 @@ export function breed(species, a, b, r, opts = {}) {
 }
 
 // 야생 동물. pool: { color: {W:8,K:1,...}, pattern: {...}, carrier: 희귀 유전자 보인자 확률, base: 수치 평균 }
+// 야생에서 숨어 있을 수 있는 돌연변이는 황금(가끔 무지개)뿐. 별빛은 번식으로만 생긴다.
 export function wild(species, r, pool = {}) {
   const g = {};
   for (const locus of LOCI) {
@@ -131,10 +166,7 @@ export function wild(species, r, pool = {}) {
     const table = (pool[locus]) || Object.fromEntries(Object.keys(al).filter((k) => !al[k].mut).map((k) => [k, 1]));
     g[locus] = [weighted(r, table), weighted(r, table)];
   }
-  if (r() < (pool.carrier || 0)) {
-    const ms = mutants(species, 'color');
-    if (ms.length) g.color[1] = pick(r, ms);
-  }
+  if (r() < (pool.carrier || 0)) g.color[1] = weighted(r, { G: 10, R: 1 });
   const base = pool.base ?? 0.35;
   for (const t in TRAITS) g[t] = round2(clamp(base + gauss(r) * 0.12, 0.05, 0.85));
   return g;
@@ -152,7 +184,27 @@ export function validGenes(species, g) {
   return true;
 }
 
+// ───── 생산물 ─────
+// how: drop(바닥에 떨어뜨림) | shear(가위) | milk(양동이)
+export const PRODUCE = {
+  chicken: { item: 'egg', how: 'drop', time: 150, label: '알' },
+  duck: { item: 'duck_egg', how: 'drop', time: 170, label: '알' },
+  pig: { item: 'truffle', how: 'drop', time: 260, label: '송로버섯' },
+  rabbit: { item: 'clover4', how: 'drop', time: 280, label: '네잎클로버' },
+  sheep: { item: 'wool', how: 'shear', time: 210, label: '털' },
+  cow: { item: 'milk', how: 'milk', time: 180, label: '우유' },
+};
+export const VARIANT = { G: 'gold', R: 'rainbow', X: 'star' };
+
+// 이 동물이 내놓는 생산물 아이템 id (색에 따라 달라진다)
+export function productOf(species, color) {
+  const p = PRODUCE[species];
+  if (p.item === 'wool') return 'wool_' + color.toLowerCase();
+  return VARIANT[color] ? `${p.item}_${VARIANT[color]}` : p.item;
+}
+
 const NAMES = ['몽글이', '보리', '콩이', '구름', '솜사탕', '단추', '호두', '모카', '쿠키', '라떼', '까미', '두부', '찹쌀', '누룽지',
   '밤톨', '깨비', '토리', '방울', '달래', '나비', '하늘', '봄이', '여름', '가을', '겨울', '별이', '다롱', '꼬미', '짱아', '복실',
-  '맹이', '뭉치', '초코', '감자', '고구마', '땅콩', '자두', '앵두', '오디', '머루', '살구', '포도', '망고', '보송', '푸딩', '버터'];
+  '맹이', '뭉치', '초코', '감자', '고구마', '땅콩', '자두', '앵두', '오디', '머루', '살구', '포도', '망고', '보송', '푸딩', '버터',
+  '말랑', '꽁이', '도토리', '연두', '솔이', '미르', '보노', '치즈', '꿀떡', '쑥떡', '단비', '새벽', '노을', '은하'];
 export function randomName(r) { return pick(r, NAMES); }

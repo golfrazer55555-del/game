@@ -7,7 +7,7 @@ import { meshChunk } from '../src/mesher.js';
 import { findPath, moveBody, standable } from '../src/physics.js';
 import { breed, wild, phenotype, validGenes, SPECIES, allPhenotypes } from '../src/genetics.js';
 import { rng } from '../src/util.js';
-import { Inventory } from '../src/items.js';
+import { Inventory, ITEMS } from '../src/items.js';
 
 test('블록 하나는 면 6개', () => {
   const w = new World();
@@ -125,7 +125,7 @@ test('유전: 수치는 부모 평균 근처, 돌연변이는 가끔', () => {
   }
   assert.ok(Math.abs(sum / 2000 - (a.size + b.size) / 2) < 0.02);
   assert.ok(mut > 40 && mut < 130, String(mut));
-  assert.equal(allPhenotypes('sheep').length, Object.keys(SPECIES.sheep.loci.color).length * 2);
+  assert.equal(allPhenotypes('sheep').length, Object.keys(SPECIES.sheep.loci.color).length * 3);
 });
 
 test('가방: 쌓기와 빼기', () => {
@@ -168,4 +168,103 @@ test('조금 파묻힌 몸은 꺼내진다', async () => {
   assert.ok(unstick(b, w));
   assert.ok(!collides(w, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h));
   assert.ok(Math.abs(b.pos[0] - 2.705) < 0.06);
+});
+
+test('유전: 별빛은 모든 색에 열성이고, 돌연변이는 황금이 가장 흔하다', async () => {
+  const { productOf, carriers } = await import('../src/genetics.js');
+  for (const sp in SPECIES) {
+    const cols = Object.keys(SPECIES[sp].loci.color);
+    for (const c of cols) if (c !== 'X') assert.equal(phenotype(sp, { color: [c, 'X'], pattern: ['N', 'N'] }).color, c, sp + c);
+    assert.equal(phenotype(sp, { color: ['X', 'X'], pattern: ['T', 'T'] }).rare, 4);
+    assert.equal(allPhenotypes(sp).length, 21);
+    // 생산물 아이템이 모두 있다
+    for (const c of cols) assert.ok(ITEMS[productOf(sp, c)], sp + c + productOf(sp, c));
+  }
+  const r = rng(5);
+  const a = { color: ['W', 'W'], pattern: ['N', 'N'], size: 0.5, yld: 0.5, temper: 0.5 };
+  const n = { G: 0, R: 0, X: 0 };
+  for (let i = 0; i < 6000; i++) { const c = breed('sheep', a, a, r, { mutation: 10 }); for (const k of c.color) if (n[k] !== undefined) n[k]++; }
+  assert.ok(n.G > n.R && n.R > n.X && n.X > 0, JSON.stringify(n));
+  assert.deepEqual(carriers('pig', { color: ['P', 'C'], pattern: ['N', 'T'] }), ['color:C', 'pattern:T']);
+});
+
+test('게시판: 주문이 생기고, 조건에 맞는 동물만 보낼 수 있다', async () => {
+  const { Board, makeOrder, fits, orderText, contestScore } = await import('../src/board.js');
+  const r = rng(3);
+  const info = { tamed: { sheep: 3, chicken: 2 }, adults: { sheep: 3, chicken: 2 }, colors: { sheep: ['W', 'G'], chicken: ['W'] }, best: { sheep: { size: 3, yld: 2, temper: 4 }, chicken: { size: 2, yld: 2, temper: 2 } }, dex: { sheep: ['WN', 'GN'], chicken: ['WN'] } };
+  const kinds = new Set();
+  for (let i = 0; i < 300; i++) {
+    const o = makeOrder(info, r, i);
+    kinds.add(o.kind);
+    assert.ok(o.reward > 0 && o.n > 0, JSON.stringify(o));
+    assert.ok(orderText(o).length > 2);
+    if (o.type === 'item') assert.ok(ITEMS[o.item], o.item);
+    else assert.ok(SPECIES[o.species]);
+  }
+  assert.deepEqual([...kinds].sort(), ['challenge', 'crop', 'look', 'product', 'stat']);
+  const sheep = { tamed: true, age: 1, species: 'sheep', genes: { size: 0.9, yld: 0.2, temper: 0.5 }, ph: phenotype('sheep', { color: ['W', 'K'], pattern: ['S', 'T'] }) };
+  assert.ok(fits({ type: 'animal', species: 'sheep', trait: 'size', stars: 5 }, sheep));
+  assert.ok(!fits({ type: 'animal', species: 'sheep', trait: 'yld', stars: 3 }, sheep));
+  assert.ok(fits({ type: 'animal', species: 'sheep', color: 'W', pattern: 'S' }, sheep));
+  assert.ok(!fits({ type: 'animal', species: 'sheep', color: 'W', pattern: 'S' }, { ...sheep, age: 0.5 }));
+  // 품평회: 상대보다 높으면 1등, 다시 나갈 수 없다
+  const b = new Board();
+  b.update(0, info, r);
+  assert.equal(b.orders.length, 3);
+  b.contest.species = 'sheep'; b.contest.theme = 'size';
+  b.contest.rivals = [{ name: 'a', score: 80 }, { name: 'b', score: 70 }, { name: 'c', score: 60 }];
+  const res = b.enter(sheep);
+  assert.equal(res.place, 1);
+  assert.equal(contestScore('size', sheep), 90);
+  assert.equal(b.enter(sheep), null);
+  // 다음 날: 끝낸 주문 자리만 새로
+  b.orders[0].done = true;
+  const keep = b.orders[1].id;
+  b.update(1, info, r);
+  assert.equal(b.orders.length, 3);
+  assert.ok(b.orders.some((o) => o.id === keep));
+  const b2 = Board.from(JSON.parse(JSON.stringify(b.toJSON())));
+  assert.equal(b2.orders.length, 3);
+  assert.equal(b2.trophies[0], 1);
+});
+
+test('상자 저장, 비에 젖는 밭, 풀 번짐', () => {
+  const w = new World();
+  for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) w.set(x, 20, z, B.DIRT);
+  w.set(3, 21, 3, B.CHEST);
+  w.chest(3, 21, 3).add('egg', 70);
+  w.set(1, 20, 1, B.FARM); w.set(5, 20, 5, B.FARM);
+  w.set(5, 25, 5, B.STONE); // 지붕
+  assert.equal(w.rain(0), 1);
+  assert.equal(w.get(1, 20, 1), B.FARM_WET);
+  assert.equal(w.get(5, 20, 5), B.FARM);
+  const w2 = new World();
+  w2.load(JSON.parse(JSON.stringify(w.serialize())));
+  assert.equal(w2.chest(3, 21, 3).count('egg'), 70);
+  assert.ok(w2.farms.has(w2.idx(1, 20, 1)));
+  // 풀 하나에서 시작해 흙이 풀로 번진다
+  w.set(0, 20, 0, B.GRASS);
+  let r = rng(1), grass = 0;
+  for (let t = 0; t < 4000; t++) w.spreadGrass(1, r);
+  for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) if (w.get(x, 20, z) === B.GRASS) grass++;
+  assert.ok(grass > 20, String(grass));
+  // 상자 아래 흙은 풀이 되지 않는다
+  assert.equal(w.get(3, 20, 3), B.DIRT);
+});
+
+test('예전 세계에 새 섬을 더해도 지은 블록은 그대로', async () => {
+  const { addIslands } = await import('../src/terrain.js');
+  const w = new World();
+  w.set(66, 25, 99, B.BRICK); // 연못섬 자리 안에 플레이어가 놓은 블록
+  const added = addIslands(w, 1);
+  assert.deepEqual(added.sort(), ['hill', 'orchard', 'pond', 'step2']);
+  assert.equal(w.get(66, 25, 99), B.BRICK);
+  let water = 0, apple = 0;
+  for (const v of w.blocks) { if (v === B.WATER) water++; if (v === B.APPLE_LEAVES) apple++; }
+  assert.ok(water > 20 && apple > 50, water + ' ' + apple);
+  const r = rng(2);
+  for (const is of ISLANDS) if (is.v === 2 && is.kind !== 'step') {
+    const [x, y, z] = randomSpot(w, is, r);
+    assert.ok(standable(w, Math.floor(x), y, Math.floor(z), 1), is.id);
+  }
 });

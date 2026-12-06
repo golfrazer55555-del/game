@@ -27,25 +27,41 @@ function part(list) {
 
 function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return c.getHex(); }
 
-// 몸통 상자를 색 띠(무지개)나 얼룩으로 꾸민다
-function coat(list, w, h, d, x, y, z, ph, seed, spotBase) {
+const NAVY = 0x1d2350;
+const light = (hex) => { const c = new THREE.Color(hex); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.5; };
+
+// 몸통 상자를 색 띠(무지개)·별빛·얼룩·띠무늬로 꾸민다
+// band: 'belt'(가운데 넓은 띠 하나) | 'bars'(가는 줄 여러 개)
+function coat(list, w, h, d, x, y, z, ph, seed, spotBase, band = 'belt') {
+  const r = rng(seed);
   if (ph.color === 'R') {
     const n = RAINBOW.length;
     for (let i = 0; i < n; i++) list.push(boxGeo(w, h, d / n + 0.001, x, y, z - d / 2 + d / n * (i + 0.5), RAINBOW[i]));
   } else {
     list.push(boxGeo(w, h, d, x, y, z, ph.hex));
   }
+  if (ph.color === 'X') {
+    // 별빛: 남색 몸에 작은 별
+    for (let i = 0; i < 14; i++) {
+      const side = (i % 3) - 1, s2 = 0.035 + r() * 0.03;
+      const zz = z + (r() - 0.5) * (d - 0.06);
+      if (side === 0) list.push(boxGeo(s2, 0.012, s2, x + (r() - 0.5) * (w - 0.06), y + h / 2 + 0.006, zz, r() < 0.3 ? 0xffffff : 0xffe58a));
+      else list.push(boxGeo(0.012, s2, s2, x + side * (w / 2 + 0.006), y + (r() - 0.5) * (h - 0.06), zz, r() < 0.3 ? 0xffffff : 0xffe58a));
+    }
+  }
+  const mark = spotBase ?? (light(ph.hex) && ph.color !== 'X' ? 0x2c2a2e : 0xf1ede4);
   if (ph.pattern === 'S') {
-    const r = rng(seed);
-    const spot = spotBase ?? (ph.color === 'W' ? 0x2c2a2e : 0xf1ede4);
     for (let i = 0; i < 6; i++) {
       const sw = w * (0.25 + r() * 0.25), sd = d * (0.15 + r() * 0.2), sh = h * (0.25 + r() * 0.3);
       const side = r() < 0.5 ? -1 : 1;
       const zz = z + (r() - 0.5) * (d - sd);
       const yy = y + (r() - 0.3) * (h - sh) * 0.8;
-      if (r() < 0.35) list.push(boxGeo(sw, 0.02, sd, x + (r() - 0.5) * (w - sw), y + h / 2 + 0.005, zz, spot));
-      else list.push(boxGeo(0.02, sh, sd, x + side * (w / 2 + 0.005), yy, zz, spot));
+      if (r() < 0.35) list.push(boxGeo(sw, 0.02, sd, x + (r() - 0.5) * (w - sw), y + h / 2 + 0.005, zz, mark));
+      else list.push(boxGeo(0.02, sh, sd, x + side * (w / 2 + 0.005), yy, zz, mark));
     }
+  } else if (ph.pattern === 'T') {
+    if (band === 'belt') list.push(boxGeo(w + 0.02, h + 0.02, d * 0.26, x, y, z + d * 0.04, mark));
+    else for (let i = 0; i < 4; i++) list.push(boxGeo(w + 0.02, h + 0.02, d * 0.07, x, y, z - d * 0.3 + i * d * 0.2, mark));
   }
 }
 
@@ -61,7 +77,7 @@ export function buildAnimal(a) {
   if (a.species === 'chicken') {
     const c = ph.hex;
     const bl = [];
-    coat(bl, 0.38, 0.34, 0.5, 0, 0.48, 0, ph, seed, 0x2a2826);
+    coat(bl, 0.38, 0.34, 0.5, 0, 0.48, 0, ph, seed, ph.color === 'K' ? 0xf1ede4 : 0x2a2826, 'bars');
     bl.push(boxGeo(0.06, 0.24, 0.32, -0.21, 0.5, -0.02, shade(c, 0.85)));
     bl.push(boxGeo(0.06, 0.24, 0.32, 0.21, 0.5, -0.02, shade(c, 0.85)));
     bl.push(boxGeo(0.26, 0.22, 0.12, 0, 0.68, -0.28, shade(c, 0.92)));
@@ -98,6 +114,71 @@ export function buildAnimal(a) {
     for (const [x, z] of [[-0.2, 0.32], [0.2, 0.32], [-0.2, -0.32], [0.2, -0.32]]) {
       const leg = part([boxGeo(0.15, 0.5, 0.15, 0, -0.25, 0, face), boxGeo(0.16, 0.2, 0.16, 0, -0.08, 0, a.wool ? ph.hex : skin)]);
       leg.position.set(x, 0.5, z);
+      legs.push(leg);
+    }
+  } else if (a.species === 'pig') {
+    const c = ph.hex;
+    const bl = [];
+    coat(bl, 0.7, 0.56, 1.0, 0, 0.62, 0, ph, seed);
+    bl.push(boxGeo(0.06, 0.12, 0.06, 0, 0.8, -0.53, shade(c, 0.85))); // 꼬리
+    body = part(bl);
+    const hl = [];
+    hl.push(boxGeo(0.5, 0.44, 0.4, 0, 0, 0, c));
+    hl.push(boxGeo(0.26, 0.18, 0.08, 0, -0.06, 0.23, ph.color === 'P' ? 0xf5b8bd : shade(c, 1.25)));
+    hl.push(boxGeo(0.05, 0.06, 0.02, -0.06, -0.06, 0.275, 0x4a2a2a));
+    hl.push(boxGeo(0.05, 0.06, 0.02, 0.06, -0.06, 0.275, 0x4a2a2a));
+    hl.push(boxGeo(0.46, 0.05, 0.04, 0, 0.08, 0.19, 0x111111));
+    hl.push(boxGeo(0.14, 0.12, 0.06, -0.17, 0.25, 0.04, shade(c, 0.9)));
+    hl.push(boxGeo(0.14, 0.12, 0.06, 0.17, 0.25, 0.04, shade(c, 0.9)));
+    head = part(hl);
+    head.position.set(0, 0.74, 0.62);
+    for (const [x, z] of [[-0.2, 0.32], [0.2, 0.32], [-0.2, -0.32], [0.2, -0.32]]) {
+      const leg = part([boxGeo(0.16, 0.34, 0.16, 0, -0.17, 0, shade(c, 0.92)), boxGeo(0.17, 0.06, 0.17, 0, -0.31, 0, 0x3a2a24)]);
+      leg.position.set(x, 0.34, z);
+      legs.push(leg);
+    }
+  } else if (a.species === 'rabbit') {
+    const c = ph.hex;
+    const bl = [];
+    coat(bl, 0.32, 0.3, 0.46, 0, 0.27, -0.02, ph, seed);
+    bl.push(boxGeo(0.12, 0.12, 0.08, 0, 0.33, -0.28, 0xf6f4ef)); // 꼬리
+    body = part(bl);
+    const hl = [];
+    hl.push(boxGeo(0.26, 0.24, 0.24, 0, 0, 0, c));
+    for (const x of [-0.07, 0.07]) {
+      hl.push(boxGeo(0.07, 0.3, 0.05, x, 0.26, -0.03, c));
+      hl.push(boxGeo(0.04, 0.22, 0.012, x, 0.25, 0.0, 0xf2b0bc));
+    }
+    hl.push(boxGeo(0.27, 0.05, 0.05, 0, 0.03, 0.07, 0x111111));
+    hl.push(boxGeo(0.06, 0.04, 0.03, 0, -0.04, 0.125, 0xf090a0));
+    head = part(hl);
+    head.position.set(0, 0.42, 0.22);
+    for (const [x, z, back] of [[-0.08, 0.14, 0], [0.08, 0.14, 0], [-0.1, -0.14, 1], [0.1, -0.14, 1]]) {
+      const leg = part([back ? boxGeo(0.09, 0.13, 0.17, 0, -0.065, 0.03, shade(c, 0.92)) : boxGeo(0.07, 0.13, 0.07, 0, -0.065, 0, c)]);
+      leg.position.set(x, 0.13, z);
+      legs.push(leg);
+    }
+  } else if (a.species === 'duck') {
+    const c = ph.hex;
+    const mallard = ph.color === 'M';
+    const bl = [];
+    coat(bl, 0.34, 0.28, 0.5, 0, 0.33, 0, ph, seed, undefined, 'bars');
+    bl.push(boxGeo(0.2, 0.08, 0.12, 0, 0.43, -0.28, shade(c, 0.8))); // 꼬리
+    for (const x of [-0.18, 0.18]) bl.push(boxGeo(0.04, 0.18, 0.3, x, 0.36, -0.03, mallard ? 0x6a5e52 : shade(c, 0.88)));
+    if (mallard) bl.push(boxGeo(0.3, 0.2, 0.06, 0, 0.33, 0.24, 0x7a4a32)); // 갈색 가슴
+    body = part(bl);
+    const hc = mallard ? 0x2e7a3e : c;
+    const hl = [];
+    hl.push(boxGeo(0.12, 0.2, 0.12, 0, -0.12, -0.03, hc));
+    if (mallard) hl.push(boxGeo(0.13, 0.03, 0.13, 0, -0.13, -0.03, 0xf4f4f0));
+    hl.push(boxGeo(0.2, 0.2, 0.22, 0, 0.04, 0, hc));
+    hl.push(boxGeo(0.14, 0.05, 0.14, 0, -0.01, 0.16, 0xf0a020));
+    hl.push(boxGeo(0.21, 0.04, 0.04, 0, 0.08, 0.06, 0x111111));
+    head = part(hl);
+    head.position.set(0, 0.62, 0.2);
+    for (const x of [-0.08, 0.08]) {
+      const leg = part([boxGeo(0.04, 0.18, 0.04, 0, -0.09, 0, 0xf0a020), boxGeo(0.12, 0.02, 0.14, 0, -0.18, 0.03, 0xf0a020)]);
+      leg.position.set(x, 0.19, 0);
       legs.push(leg);
     }
   } else {
@@ -139,7 +220,8 @@ export function buildAnimal(a) {
   let glow = null;
   if (ph.mutant) {
     // 희귀 개체: 은은하게 빛나는 둘레
-    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: ph.color === 'R' ? 0xff9ad0 : 0xffe066, transparent: true, opacity: 0.12, depthWrite: false }));
+    const gc = { R: 0xff9ad0, X: 0x9fb4ff }[ph.color] || 0xffe066;
+    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: ph.color === 'X' ? 0.2 : 0.12, depthWrite: false }));
     glow.position.y = 0.6;
     inner.add(glow);
   }

@@ -131,6 +131,44 @@ TILES[T.BED_SIDE] = (p) => {
   p.rect(0, 12, 15, 15, [150, 110, 64], 6);      // 나무 틀
   p.rect(0, 12, 15, 12, [110, 78, 44]);
 };
+TILES[T.LEAVES_APPLE] = (p) => {
+  TILES[T.LEAVES](p);
+  for (const [x, y] of [[3, 3], [10, 2], [6, 9], [12, 11], [2, 12]]) { p.rect(x, y, x + 1, y + 1, [220, 50, 44]); p.set(x, y, [255, 130, 120]); }
+};
+TILES[T.WATER] = (p) => {
+  p.fill([58, 120, 200], 6);
+  for (let k = 0; k < 7; k++) { const x = (p.r() * 12) | 0, y = (p.r() * 15) | 0; p.line(x, y, x + 3, y, [110, 170, 236], 6); }
+};
+const CHEST_EDGE = [92, 62, 34];
+TILES[T.CHEST_TOP] = (p) => {
+  p.fill([160, 112, 60], 7);
+  for (let y = 0; y < S; y += 5) for (let x = 0; x < S; x++) p.set(x, y + 4, p.jit([132, 90, 48], 4));
+  p.rect(0, 0, 15, 0, CHEST_EDGE); p.rect(0, 15, 15, 15, CHEST_EDGE); p.rect(0, 0, 0, 15, CHEST_EDGE); p.rect(15, 0, 15, 15, CHEST_EDGE);
+};
+TILES[T.CHEST_SIDE] = (p) => {
+  p.fill([160, 112, 60], 7);
+  for (let y = 0; y < S; y += 5) for (let x = 0; x < S; x++) p.set(x, y + 4, p.jit([132, 90, 48], 4));
+  p.rect(0, 0, 15, 0, CHEST_EDGE); p.rect(0, 15, 15, 15, CHEST_EDGE); p.rect(0, 0, 0, 15, CHEST_EDGE); p.rect(15, 0, 15, 15, CHEST_EDGE);
+  p.rect(0, 5, 15, 5, CHEST_EDGE);
+  p.rect(6, 4, 9, 8, [200, 200, 206]); p.rect(7, 6, 8, 7, [70, 70, 76]);
+};
+TILES[T.BOARD] = (p) => {
+  TILES[T.PLANKS](p);
+  p.rect(0, 0, 15, 0, [96, 66, 38]); p.rect(0, 15, 15, 15, [96, 66, 38]); p.rect(0, 0, 0, 15, [96, 66, 38]); p.rect(15, 0, 15, 15, [96, 66, 38]);
+  for (const [x, y, w, h] of [[2, 2, 5, 5], [9, 3, 5, 4], [3, 9, 4, 5], [9, 9, 5, 5]]) {
+    p.rect(x, y, x + w - 1, y + h - 1, [244, 238, 220], 4);
+    for (let k = 1; k < h - 1; k += 2) p.line(x + 1, y + k, x + w - 2, y + k, [150, 140, 126]);
+    p.set(x + (w >> 1), y, [210, 60, 60]);
+  }
+};
+TILES[T.APPLE_PILE] = (p) => {
+  p.fill([120, 86, 50], 6);
+  for (let k = 0; k < 7; k++) { const x = 1 + ((p.r() * 12) | 0), y = 1 + ((p.r() * 12) | 0); p.rect(x, y, x + 2, y + 2, [214, 52, 46], 10); p.set(x + 1, y - 1, [90, 60, 30]); p.set(x, y, [250, 140, 130]); }
+};
+TILES[T.BREAD_PILE] = (p) => {
+  p.fill([120, 86, 50], 6);
+  for (let k = 0; k < 5; k++) { const x = 1 + ((p.r() * 10) | 0), y = 1 + ((p.r() * 12) | 0); p.rect(x, y, x + 4, y + 2, [206, 150, 76], 8); p.line(x + 1, y, x + 3, y, [236, 190, 110]); }
+};
 for (let s = 0; s < 4; s++) {
   TILES[T.WHEAT + s] = (p) => wheat(p, s);
   TILES[T.CARROT + s] = (p) => carrot(p, s);
@@ -189,19 +227,32 @@ export function makeAtlas() {
 const icons = new Map();
 const ICON_TILES = {
   dirt: [T.DIRT, T.DIRT], stone: [T.STONE, T.STONE], sand: [T.SAND, T.SAND], log: [T.LOG_TOP, T.LOG_SIDE],
-  planks: [T.PLANKS, T.PLANKS], stone_brick: [T.BRICK, T.BRICK],
+  planks: [T.PLANKS, T.PLANKS], stone_brick: [T.BRICK, T.BRICK], chest: [T.CHEST_TOP, T.CHEST_SIDE],
 };
-const WOOLC = { wool_w: [238, 235, 226], wool_k: [58, 56, 62], wool_b: [138, 90, 54], wool_g: [240, 192, 42] };
+const WOOLC = { wool_w: [238, 235, 226], wool_k: [58, 56, 62], wool_b: [138, 90, 54], wool_p: [243, 169, 196], wool_g: [240, 192, 42] };
+// 생산물 그림 (색을 받아 그린다) + 희귀 색
+const GOLD = [240, 192, 44], NAVY = [44, 50, 116];
+const PRODUCT_DRAW = {
+  egg: [(p, c) => { p.ellipse(8, 9, 4.5, 5.5, c); p.set(6, 6, [255, 255, 250]); }, [246, 236, 214]],
+  duck_egg: [(p, c) => { p.ellipse(8, 9, 4, 5.2, c); p.set(6, 6, [255, 255, 250]); p.set(9, 11, [170, 200, 190]); }, [204, 232, 222]],
+  truffle: [(p, c) => {
+    for (const [x, y, r] of [[7, 9, 4], [10, 8, 3], [6, 6, 2.6], [9, 11, 3]]) p.ellipse(x, y, r, r, c, 8);
+    p.speck([Math.min(255, c[0] + 50), Math.min(255, c[1] + 40), Math.min(255, c[2] + 30)], 0.08, 4);
+  }, [92, 64, 46]],
+  clover4: [(p, c) => {
+    p.line(8, 15, 8, 9, [70, 140, 50]);
+    for (const [x, y] of [[5.5, 5.5], [10.5, 5.5], [5.5, 10], [10.5, 10]]) p.ellipse(x, y, 2.6, 2.6, c);
+    p.set(8, 8, [60, 120, 40]);
+  }, [96, 186, 76]],
+  milk: [(p, c) => bucket(p, c), [250, 250, 246]],
+};
+const VARIANT_COLOR = { gold: GOLD, rainbow: [255, 255, 255], star: NAVY };
 
 const ICON_DRAW = {
   hoe: (p) => { p.line(3, 13, 11, 5, [140, 100, 56]); p.line(4, 13, 12, 5, [112, 80, 44]); p.rect(9, 2, 13, 3, [170, 174, 180]); p.rect(12, 4, 13, 5, [140, 144, 150]); },
   can: (p) => { p.rect(3, 7, 10, 13, [80, 140, 200]); p.rect(3, 7, 10, 7, [120, 180, 230]); p.line(10, 9, 14, 5, [80, 140, 200]); p.line(10, 10, 14, 6, [60, 110, 170]); p.line(4, 6, 6, 3, [60, 110, 170]); p.line(6, 3, 9, 6, [60, 110, 170]); },
   shears: (p) => { p.line(4, 2, 9, 9, [190, 194, 200]); p.line(10, 2, 5, 9, [160, 164, 170]); p.ellipse(4.5, 12, 2.5, 2.5, [210, 60, 60]); p.ellipse(10.5, 12, 2.5, 2.5, [210, 60, 60]); p.ellipse(4.5, 12, 1, 1, [90, 24, 24]); p.ellipse(10.5, 12, 1, 1, [90, 24, 24]); },
   bucket: (p) => bucket(p, null),
-  milk: (p) => bucket(p, [250, 250, 246]),
-  milk_gold: (p) => bucket(p, [250, 214, 90]),
-  egg: (p) => { p.ellipse(8, 9, 4.5, 5.5, [246, 236, 214]); p.set(6, 6, [255, 255, 250]); },
-  egg_gold: (p) => { p.ellipse(8, 9, 4.5, 5.5, [240, 190, 40]); p.ellipse(8, 9, 3, 4, [252, 214, 80]); p.set(6, 6, [255, 250, 200]); p.set(6, 7, [255, 250, 200]); },
   wheat: (p) => { for (let k = 0; k < 4; k++) { p.line(5 + k * 2, 14, 7 + k, 3, [196, 166, 70]); p.rect(6 + k, 2, 7 + k, 5, [230, 196, 86]); } p.rect(5, 10, 11, 10, [150, 110, 50]); },
   carrot: (p) => { for (let k = 0; k < 5; k++) p.line(8, 6 - k, 4 + k * 2, 13 - k * 2, [236, 128, 40]); p.ellipse(7.5, 9, 2.5, 5, [236, 128, 40]); p.line(7, 4, 5, 1, [70, 150, 60]); p.line(8, 4, 8, 0, [80, 170, 70]); p.line(9, 4, 11, 1, [70, 150, 60]); },
   clover: (p) => { p.line(8, 15, 8, 8, [70, 140, 50]); p.ellipse(5.5, 6, 2.5, 2.5, [90, 176, 70]); p.ellipse(10.5, 6, 2.5, 2.5, [90, 176, 70]); p.ellipse(8, 3, 2.5, 2.5, [100, 190, 80]); },
@@ -210,6 +261,9 @@ const ICON_DRAW = {
   trough: (p) => { p.rect(1, 7, 14, 13, [150, 108, 64]); p.rect(2, 7, 13, 9, [214, 182, 84]); p.rect(1, 6, 14, 6, [110, 78, 44]); p.rect(1, 13, 14, 13, [96, 66, 38]); p.rect(2, 14, 3, 15, [96, 66, 38]); p.rect(12, 14, 13, 15, [96, 66, 38]); },
   bed: (p) => { p.rect(1, 6, 14, 11, [200, 58, 58]); p.rect(1, 6, 5, 9, [244, 242, 236]); p.rect(1, 12, 14, 13, [150, 110, 64]); p.rect(1, 14, 2, 15, [110, 78, 44]); p.rect(13, 14, 14, 15, [110, 78, 44]); p.rect(6, 6, 14, 6, [230, 96, 90]); },
   seed_clover: (p) => seeds(p, [110, 180, 80]),
+  apple: (p) => { p.ellipse(8, 9.5, 5, 4.8, [214, 52, 46]); p.ellipse(6, 8, 1.4, 1.6, [250, 140, 130]); p.line(8, 5, 9, 2, [100, 70, 36]); p.rect(10, 2, 12, 3, [90, 170, 70]); },
+  bread: (p) => { p.ellipse(8, 9, 6.5, 4, [206, 150, 76]); p.ellipse(8, 8, 5.5, 2.8, [226, 176, 98]); for (const x of [5, 8, 11]) p.line(x - 1, 9, x + 1, 7, [170, 116, 52]); },
+  wool_x: (p) => { wool(p, NAVY); p.__stars = true; },
   wool_r: (p) => { const cs = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]]; wool(p, [255, 255, 255]); p.__rainbow = cs; },
 };
 for (const k in WOOLC) ICON_DRAW[k] = (p) => wool(p, WOOLC[k]);
@@ -240,7 +294,14 @@ export function itemIcon(id) {
     const sctx = small.getContext('2d');
     const img = sctx.createImageData(S, S);
     const p = new Px(img, 0, 0, rng(id.length * 31 + id.charCodeAt(0)));
-    (ICON_DRAW[id] || ((q) => q.rect(4, 4, 11, 11, [255, 0, 255])))(p);
+    (ICON_DRAW[id] || productIcon(id) || ((q) => q.rect(4, 4, 11, 11, [255, 0, 255])))(p);
+    if (p.__stars) { // 별빛: 남색 위에 반짝이는 점
+      const r = rng(id.length * 7);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4;
+        if (img.data[i + 3] && r() < 0.16) { img.data[i] = 255; img.data[i + 1] = 236; img.data[i + 2] = 140; }
+      }
+    }
     if (p.__rainbow) { // 무지개 양털: 줄무늬로 다시 칠하기
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
         const i = (y * S + x) * 4;
@@ -260,6 +321,19 @@ export function itemIcon(id) {
   }
   icons.set(id, c);
   return c;
+}
+
+// egg_gold, milk_star 같은 생산물 아이콘
+function productIcon(id) {
+  const m = /^(.+?)(?:_(gold|rainbow|star))?$/.exec(id);
+  const d = m && PRODUCT_DRAW[m[1]];
+  if (!d) return null;
+  const v = m[2];
+  return (p) => {
+    d[0](p, v ? VARIANT_COLOR[v] : d[1]);
+    if (v === 'rainbow') p.__rainbow = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]];
+    if (v === 'star') p.__stars = true;
+  };
 }
 
 function isoCube(ctx, id) {

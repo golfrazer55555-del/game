@@ -31,19 +31,30 @@ export const ANIMAL = {
   HUNGER_DECAY: 100 / 900, // 초당 배고픔 감소 (가득 → 0 까지 15분)
   LURE_RANGE: 9,
   MUTATION: 0.02,          // 유전자 하나가 돌연변이를 일으킬 확률
+  // 동물 값의 바탕 (종류별), 희귀도(0~4)별 배수
+  PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40 },
+  RARE_MUL: [1, 1.8, 6, 9, 20],
 };
 
+// 생산물의 바탕값. 희귀한 색(황금·무지개·별빛)의 생산물은 배수만큼 비싸다
+export const PRODUCT_PRICE = { egg: 5, duck_egg: 7, truffle: 22, clover4: 14, milk: 12 };
+export const VARIANT_MUL = { gold: 16, rainbow: 30, star: 80 };
 export const PRICES = {
-  egg: 5, egg_gold: 90,
-  milk: 12, milk_gold: 120,
-  wool_w: 8, wool_k: 12, wool_b: 12, wool_g: 110, wool_r: 160,
-  wheat: 3, carrot: 4, clover: 3,
+  egg_gold: 90, milk_gold: 120,
+  wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22, wool_g: 110, wool_r: 160, wool_x: 420,
+  wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12,
 };
+for (const k in PRODUCT_PRICE) {
+  PRICES[k] = PRODUCT_PRICE[k];
+  for (const v in VARIANT_MUL) PRICES[`${k}_${v}`] ??= Math.round(PRODUCT_PRICE[k] * VARIANT_MUL[v]);
+}
 
 export const SHOP = [
   { id: 'seed_wheat', n: 5, price: 6 },
   { id: 'carrot', n: 3, price: 12 },
   { id: 'seed_clover', n: 5, price: 14 },
+  { id: 'apple', n: 3, price: 14 },
+  { id: 'bread', n: 2, price: 26 },
   { id: 'dirt', n: 16, price: 8 },
   { id: 'planks', n: 16, price: 20 },
   { id: 'fence', n: 8, price: 18 },
@@ -63,6 +74,19 @@ export const RECIPES = [
   { out: 'fence', n: 2, need: { planks: 3 } },
   { out: 'stone_brick', n: 4, need: { stone: 4 } },
   { out: 'trough', n: 1, need: { planks: 5 } },
+  { out: 'chest', n: 1, need: { planks: 8 } },
+  { out: 'bread', n: 1, need: { wheat: 3 } },
   // wool: 아무 색 양털
   { out: 'bed', n: 1, need: { planks: 3, wool: 3 } },
 ];
+
+export const WEATHER = {
+  RAIN_CHANCE: 0.35,          // 맑음이 끝날 때 비가 올 확률
+  RAIN: [70, 180],            // 비 오는 시간(초) 범위
+  CLEAR: [200, 460],          // 맑은 시간(초) 범위
+};
+
+export const BOARD = {
+  ORDERS: 3,                  // 게시판에 걸리는 주문 수
+  CONTEST_DAYS: 3,            // 품평회 주제가 바뀌는 날 수
+};

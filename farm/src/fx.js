@@ -90,3 +90,54 @@ export class FX {
     if (this.deb.instanceColor) this.deb.instanceColor.needsUpdate = true;
   }
 }
+
+// 비: 카메라 둘레 상자 안의 빗줄기 (세계에 고정, 지붕 아래에는 내리지 않는다)
+export class Rain {
+  constructor(scene) {
+    const N = 900;
+    this.N = N; this.W = 44; this.H = 26;
+    this.drops = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { this.drops[i * 3] = Math.random() * this.W; this.drops[i * 3 + 1] = Math.random() * this.H; this.drops[i * 3 + 2] = Math.random() * this.W; }
+    this.pos = new Float32Array(N * 6);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.mat = new THREE.LineBasicMaterial({ color: 0xc8d8f0, transparent: true, opacity: 0, depthWrite: false });
+    this.mesh = new THREE.LineSegments(g, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+    this.tops = new Map(); this.topsT = 0;
+  }
+  // 지붕 높이 (자주 다시 재지 않는다)
+  roof(world, x, z) {
+    const k = x * 4096 + z;
+    let v = this.tops.get(k);
+    if (v === undefined) { v = world.topY(x, z); this.tops.set(k, v); }
+    return v;
+  }
+  update(dt, cam, amt, world) {
+    const on = amt > 0.02;
+    this.mesh.visible = on;
+    if (!on) return;
+    this.mat.opacity = 0.5 * amt;
+    this.topsT -= dt;
+    if (this.topsT <= 0) { this.topsT = 1; this.tops.clear(); }
+    const n = Math.floor(this.N * Math.min(1, amt * 1.2));
+    const { W, H, drops, pos } = this;
+    const base = cam.y - 10;
+    for (let i = 0; i < n; i++) {
+      let y = drops[i * 3 + 1] - dt * 20;
+      if (y < 0) y += H;
+      drops[i * 3 + 1] = y;
+      const x = cam.x + ((((drops[i * 3] - cam.x) % W) + W * 1.5) % W) - W / 2;
+      const z = cam.z + ((((drops[i * 3 + 2] - cam.z) % W) + W * 1.5) % W) - W / 2;
+      const yy = base + y;
+      const o = i * 6;
+      if (world && yy < this.roof(world, Math.floor(x), Math.floor(z)) + 1) { pos[o] = pos[o + 3] = x; pos[o + 1] = pos[o + 4] = -999; pos[o + 2] = pos[o + 5] = z; continue; }
+      pos[o] = x; pos[o + 1] = yy; pos[o + 2] = z;
+      pos[o + 3] = x + 0.04; pos[o + 4] = yy + 0.55; pos[o + 5] = z;
+    }
+    this.mesh.geometry.setDrawRange(0, n * 2);
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+  }
+}

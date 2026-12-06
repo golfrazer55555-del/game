@@ -19,23 +19,40 @@ export const ITEMS = {
   stone_brick:{ name: '돌벽돌', kind: 'block', block: B.BRICK },
   trough:     { name: '여물통', kind: 'block', block: B.TROUGH, stack: 16, desc: '먹이를 들고 탭하면 넣을 수 있어요. 근처의 길들인 동물이 배고플 때 와서 먹어요.' },
   bed:        { name: '침대', kind: 'block', block: B.BED, stack: 1, desc: '밤에 탭하면 아침까지 잡니다. 떨어지면 침대에서 다시 시작해요.' },
+  chest:      { name: '상자', kind: 'block', block: B.CHEST, stack: 16, desc: '놓고 탭하면 물건을 27칸까지 넣어 둘 수 있어요. 캐면 안에 든 물건도 함께 돌려받아요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true },
   seed_clover:{ name: '클로버 씨앗', kind: 'seed', crop: 'clover' },
   carrot:     { name: '당근', kind: 'seed', crop: 'carrot', food: true, sell: true },
   wheat:      { name: '밀', kind: 'food', food: true, sell: true },
   clover:     { name: '클로버', kind: 'food', food: true, sell: true },
+  apple:      { name: '사과', kind: 'food', food: true, sell: true, desc: '나뭇잎을 캐면 가끔 나와요. 돼지가 좋아해요.' },
+  bread:      { name: '빵', kind: 'food', food: true, sell: true, desc: '밀 3개로 만들어요. 오리를 길들일 수 있어요.' },
 
-  egg:        { name: '달걀', kind: 'product', sell: true },
-  egg_gold:   { name: '황금 달걀', kind: 'product', sell: true },
-  milk:       { name: '우유', kind: 'product', sell: true },
-  milk_gold:  { name: '황금 우유', kind: 'product', sell: true },
   wool_w:     { name: '흰 양털', kind: 'product', sell: true },
   wool_k:     { name: '검은 양털', kind: 'product', sell: true },
   wool_b:     { name: '갈색 양털', kind: 'product', sell: true },
+  wool_p:     { name: '분홍 양털', kind: 'product', sell: true },
   wool_g:     { name: '황금 양털', kind: 'product', sell: true },
   wool_r:     { name: '무지개 양털', kind: 'product', sell: true },
+  wool_x:     { name: '별빛 양털', kind: 'product', sell: true },
 };
+// 생산물과 그 희귀 색 (황금·무지개·별빛)
+const PRODUCTS = {
+  egg: ['달걀', '닭이 낳아요.'],
+  duck_egg: ['오리알', '오리가 낳아요.'],
+  truffle: ['송로버섯', '돼지가 땅에서 찾아내는 귀한 버섯이에요.'],
+  clover4: ['네잎클로버', '토끼가 찾아 와요. 아무 동물에게나 먹일 수 있고, 먹고 태어난 새끼는 돌연변이가 아주 잘 생겨요.'],
+  milk: ['우유', '소의 젖을 짜서 얻어요.'],
+};
+const VARIANTS = { gold: '황금', rainbow: '무지개', star: '별빛' };
+for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
+  ITEMS[k] = { name, kind: 'product', sell: true, desc };
+  for (const [v, pre] of Object.entries(VARIANTS)) ITEMS[`${k}_${v}`] = { name: `${pre} ${name}`, kind: 'product', sell: true, base: k, variant: v, desc: `희귀한 ${pre}색 동물만 내놓아요. 비싸게 팔려요.` };
+}
+// 네잎클로버는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
+ITEMS.clover4.food = true;
+ITEMS.clover4.treat = true;
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;

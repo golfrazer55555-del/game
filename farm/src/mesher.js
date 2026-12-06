@@ -28,6 +28,7 @@ for (const f of FACES) {
 }
 export { FACES };
 
+const LEAFY = (id) => id === B.LEAVES || id === B.APPLE_LEAVES;
 const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER };
 
 function tileUV(tile, u, v) {
@@ -51,9 +52,9 @@ class Buf {
   }
 }
 
-// 반환: { solid: Buf, cross: Buf }  (좌표는 청크 기준)
+// 반환: { solid: Buf, cross: Buf, water: Buf }  (좌표는 청크 기준)
 export function meshChunk(world, cx, cy, cz) {
-  const solid = new Buf(), cross = new Buf();
+  const solid = new Buf(), cross = new Buf(), wbuf = new Buf();
   const ox = cx * CHUNK, oy = cy * CHUNK, oz = cz * CHUNK;
   const get = (x, y, z) => world.get(x, y, z);
   const opaq = (x, y, z) => BLOCKS[get(x, y, z)].opaque ? 1 : 0;
@@ -68,8 +69,25 @@ export function meshChunk(world, cx, cy, cz) {
     else if (bd.shape === 'fence') fence(solid, get, wx, wy, wz, x, y, z);
     else if (bd.shape === 'trough') trough(solid, world, wx, wy, wz, x, y, z);
     else if (bd.shape === 'bed') box(solid, x, y, z, x + 1, y + 9 / 16, z + 1, bd.tiles);
+    else if (bd.shape === 'water') water(wbuf, get, wx, wy, wz, x, y, z);
   }
-  return { solid, cross };
+  return { solid, cross, water: wbuf };
+}
+
+// 물: 물끼리나 가려진 면은 그리지 않고, 맨 위는 조금 낮게
+function water(buf, get, wx, wy, wz, x, y, z) {
+  const top = get(wx, wy + 1, wz) === B.WATER ? 1 : 0.86;
+  for (const f of FACES) {
+    const nb = get(wx + f.n[0], wy + f.n[1], wz + f.n[2]);
+    if (nb === B.WATER || (BLOCKS[nb].opaque && f.k !== 'py')) continue;
+    const pos = [], uv = [];
+    for (const c of f.corners) {
+      pos.push([x + c[0], y + (c[1] ? top : 0), z + c[2]]);
+      uv.push(tileUV(T.WATER, c[f.u === 1 ? f.v : f.u], c[f.v]));
+    }
+    const s = SHADE[f.k];
+    buf.quad(pos, uv, [s, s, s, s], false);
+  }
 }
 
 function cube(buf, world, id, bd, wx, wy, wz, x, y, z, get, opaq) {
@@ -77,7 +95,7 @@ function cube(buf, world, id, bd, wx, wy, wz, x, y, z, get, opaq) {
     const nx = wx + f.n[0], ny = wy + f.n[1], nz = wz + f.n[2];
     const nb = get(nx, ny, nz);
     if (BLOCKS[nb].opaque) continue;
-    if (nb === id && !bd.opaque) continue; // 잎끼리 맞닿은 면
+    if (!bd.opaque && (nb === id || (LEAFY(id) && LEAFY(nb)))) continue; // 잎끼리 맞닿은 면
     const tile = f.k === 'py' ? bd.tiles[0] : f.k === 'ny' ? bd.tiles[2] : bd.tiles[1];
     const pos = [], uv = [], col = [];
     const ao = [];
@@ -148,7 +166,7 @@ function box(buf, x0, y0, z0, x1, y1, z1, tile = T.FENCE) {
   }
 }
 
-const PILE = { wheat: T.HAY, seed_wheat: T.HAY, carrot: T.CARROT_PILE, clover: T.CLOVER_PILE };
+const PILE = { wheat: T.HAY, seed_wheat: T.HAY, carrot: T.CARROT_PILE, clover: T.CLOVER_PILE, apple: T.APPLE_PILE, bread: T.BREAD_PILE };
 
 function trough(buf, world, wx, wy, wz, x, y, z) {
   const w = 2 / 16, h = 0.5;

@@ -14,6 +14,17 @@ export const QUESTS = [
   { ev: 'shear', need: 1, text: '가위로 양털 깎기', hint: '길들인 다 큰 양에게 가위를 쓰세요', reward: { coins: 15 } },
   { ev: 'mutant', need: 1, text: '희귀 유전자(황금·무지개) 동물 얻기', hint: '숨은 유전자끼리 짝지으면 나와요. 클로버를 먹이면 돌연변이가 잘 생겨요', reward: { coins: 100 } },
   { ev: 'dex', need: 10, text: '도감 10종 채우기', hint: '여러 색과 무늬를 모아 보세요', reward: { coins: 150 }, count: true },
+  // ── 새 섬과 게시판 ──
+  { ev: 'order', need: 1, text: '게시판에서 주문 하나 들어주기', hint: '출하 상자 옆 게시판을 탭하세요', reward: { coins: 20, items: { nametag: 1 } } },
+  { ev: 'place', need: 1, match: (d) => d === 'chest', text: '상자를 만들어 놓기', hint: '가방 → 만들기에서 판자 8개로 만들어요', reward: { coins: 15 } },
+  { ev: 'tame', need: 1, match: (d) => d.species === 'pig', text: '과수원섬에서 사과로 돼지 길들이기', hint: '북동쪽 과수원섬. 사과나무 잎을 캐거나 떨어진 사과를 주워요', reward: { coins: 30 } },
+  { ev: 'tame', need: 1, match: (d) => d.species === 'duck', text: '연못섬에서 빵으로 오리 길들이기', hint: '남쪽 연못섬. 빵은 밀 3개로 만들어요', reward: { coins: 30 } },
+  { ev: 'tame', need: 1, match: (d) => d.species === 'rabbit', text: '언덕섬에서 당근으로 토끼 길들이기', hint: '서쪽 언덕섬. 징검돌을 지나 다리를 놓아요', reward: { coins: 30 } },
+  { ev: 'contest', need: 1, text: '품평회에 동물 내보내기', hint: '게시판의 품평회 탭. 주제에 맞는 동물을 골라요', reward: { coins: 25 } },
+  { ev: 'order', need: 5, text: '주문 5개 더 들어주기', hint: '도전 주문은 보상이 커요', reward: { coins: 80, items: { clover4: 2 } } },
+  { ev: 'contest_win', need: 1, text: '품평회에서 1등 하기', hint: '좋은 부모끼리 짝지어 수치를 높여요', reward: { coins: 120 } },
+  { ev: 'dex', need: 30, text: '도감 30종 채우기', hint: '귀한 색과 띠무늬는 야생 동물의 숨은 유전자에 있어요', reward: { coins: 250 }, count: true },
+  { ev: 'legend', need: 1, text: '전설의 별빛 동물 얻기', hint: '희귀 동물끼리, 네잎클로버를 먹여 짝지으면 별빛이 잘 나와요', reward: { coins: 500 } },
 ];
 
 export class Quests {

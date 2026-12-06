@@ -1,23 +1,25 @@
 // 게임 본체: 렌더링, 상호작용, 저장
 import * as THREE from 'three';
-import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH } from './config.js';
+import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD } from './config.js';
 import { B, BLOCKS, isReplaceable } from './blocks.js';
 import { ITEMS, Inventory } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ } from './world.js';
-import { generate, ISLANDS, islandAt } from './terrain.js';
+import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB } from './terrain.js';
 import { meshChunk } from './mesher.js';
 import { unstick } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
 import { Player } from './player.js';
 import { Input } from './input.js';
-import { Animals, BODY } from './animals.js';
-import { phenotype, SPECIES, TRAITS } from './genetics.js';
+import { Animals, BODY, WILD } from './animals.js';
+import { phenotype, SPECIES, TRAITS, PRODUCE, stars, carriers } from './genetics.js';
+import { Board, fits, orderText } from './board.js';
 import { Quests } from './quests.js';
-import { FX } from './fx.js';
+import { FX, Rain } from './fx.js';
 import { Sky } from './sky.js';
 import { Audio } from './audio.js';
 import { UI, starHTML, geneText, hiddenText, esc } from './ui.js';
 import { rng, j } from './util.js';
+import { RARE_NAME } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded } from './storage.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
@@ -51,9 +53,11 @@ export class Game {
     tex.colorSpace = THREE.SRGBColorSpace;
     this.matSolid = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.5 });
     this.matCross = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    this.matWater = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false });
 
     this.sky = new Sky(this.scene);
     this.fx = new FX(this.scene);
+    this.rain = new Rain(this.scene);
     this.ui = new UI(this);
     this.input = new Input(this.canvas, this.ui.el);
     this.input.onKey = (code) => this.onKey(code);
@@ -140,6 +144,11 @@ export class Game {
     this.worldTickT = 0;
     this.saveT = 30;
     this.soundT = 5;
+    this.appleT = 20;
+    this.rainT = 0;
+    this.rainAmt = this.weather && this.weather.rain ? 1 : 0;
+    this.track = null;
+    this.trackFx = 0;
   }
 
   fresh() {
@@ -156,6 +165,11 @@ export class Game {
     this.quests = new Quests();
     this.dex = {};
     this.stats = {};
+    this.board = new Board();
+    this.tips = {};
+    this.weather = { rain: false, t: 260 };
+    this.worldVer = WORLD_VERSION;
+    this.migrated = null;
     this.setupCommon();
     this.animals.populate();
     for (const a of this.animals.list) if (a.tamed) this.addDex(a, true);
@@ -177,18 +191,31 @@ export class Game {
     this.quests = Quests.from(s.quests);
     this.dex = s.dex || {};
     this.stats = s.stats || {};
+    this.board = Board.from(s.board);
+    this.tips = s.tips || (s.worldVer ? {} : { welcome: true }); // 예전부터 하던 사람에게는 첫 인사를 건너뛴다
+    this.weather = s.weather && typeof s.weather.t === 'number' ? s.weather : { rain: false, t: 200 };
+    this.worldVer = s.worldVer || 1;
+    this.migrated = null;
     this.setupCommon();
     this.animals.load(s.animals);
+    // 예전 세계: 새 섬과 게시판을 더하고 그 섬의 야생 동물을 풀어 놓는다
+    if (this.worldVer < WORLD_VERSION) {
+      const added = addIslands(w, this.worldVer);
+      for (const id of added) if (WILD[id]) for (let i = 0; i < WILD[id].count; i++) this.animals.spawnWild(id);
+      this.worldVer = WORLD_VERSION;
+      this.migrated = added.filter((id) => ISLAND_SUB[id]);
+    }
     for (const d of s.drops || []) if (ITEMS[d.id]) this.spawnDrop(d.id, d.pos);
   }
 
   save() {
     try {
       const s = {
-        v: 1, savedAt: Date.now(), time: Math.round(this.time), coins: this.coins, spawn: this.spawn, bed: this.bed,
+        v: 1, savedAt: Date.now(), track: this.track, time: Math.round(this.time), coins: this.coins, spawn: this.spawn, bed: this.bed,
         world: this.world.serialize(), inv: this.inv.toJSON(),
         player: { pos: this.player.body.pos.map((v) => +v.toFixed(2)), yaw: +this.player.yaw.toFixed(3), pitch: +this.player.pitch.toFixed(3) },
         animals: this.animals.toJSON(), quests: this.quests.toJSON(), dex: this.dex, stats: this.stats,
+        board: this.board.toJSON(), tips: this.tips, weather: { rain: this.weather.rain, t: Math.round(this.weather.t) }, worldVer: this.worldVer,
         drops: this.drops.map((d) => ({ id: d.id, pos: d.pos.map((v) => +v.toFixed(2)) })),
       };
       writeSave(s);
@@ -238,13 +265,17 @@ export class Game {
     this.ui.quest(this.quests.cur, this.quests.prog);
     if (!this.input.touch) this.input.requestLock();
     this.ui.banner('구름섬 목장', `${Math.floor(this.time / TIME.DAY) + 1}일차`);
-    if (!this.hasSave) setTimeout(() => this.ui.toast(this.input.touch ? '왼쪽을 끌어 걷고, 오른쪽을 끌어 둘러보세요. 탭하면 쓰고, 길게 누르면 캐요.' : 'WASD로 걷고 마우스로 둘러보세요. 오른쪽 클릭으로 쓰고, 왼쪽 클릭을 누르고 있으면 캐요.', '', 7), 800);
+    setTimeout(() => {
+      this.tip('welcome', '구름섬 목장에 온 걸 환영해요!', (this.input.touch ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 짧게 탭하면 쓰고, 길게 누르면 캐요.' : 'WASD로 걷고 마우스로 둘러봐요. 오른쪽 클릭으로 쓰고, 왼쪽 클릭을 누르고 있으면 캐요.') + ' 왼쪽 위 <b>목표</b>를 하나씩 따라가면 목장 일을 배울 수 있어요.');
+      if (this.migrated && this.migrated.length) this.tip('newisle', '새 섬이 생겼어요!', `<b>과수원섬</b>(북동쪽, 돼지), <b>연못섬</b>(남쪽, 오리), <b>언덕섬</b>(서쪽, 토끼)이 떠올랐어요. 출하 상자 옆에는 주문과 품평회가 열리는 <b>게시판</b>이 생겼어요.`);
+    }, 800);
     this.save();
     try { if (this.input.touch && document.documentElement.requestFullscreen && !window.Capacitor) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* 무시 */ }
   }
 
   onSheet(open) {
     if (open && document.pointerLockElement) document.exitPointerLock();
+    document.body.classList.toggle('sheet-open', open);
     this.input.enabled = !open && this.playing;
     this.input.breaking = false;
     if (!open && this.playing && !this.input.touch) this.input.requestLock();
@@ -297,9 +328,11 @@ export class Game {
     const [cx, cy, cz] = chunkXYZ(id);
     const m = meshChunk(this.world, cx, cy, cz);
     let c = this.chunks.get(id);
-    if (!c) { c = { solid: null, cross: null }; this.chunks.set(id, c); }
+    if (!c) { c = { solid: null, cross: null, water: null }; this.chunks.set(id, c); }
     c.solid = this.setMesh(c.solid, m.solid, this.matSolid, cx, cy, cz);
     c.cross = this.setMesh(c.cross, m.cross, this.matCross, cx, cy, cz);
+    c.water = this.setMesh(c.water, m.water, this.matWater, cx, cy, cz);
+    if (c.water) c.water.renderOrder = 2;
   }
   setMesh(mesh, buf, mat, cx, cy, cz) {
     if (!buf.n) { if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); } return null; }
@@ -316,7 +349,7 @@ export class Game {
     this.scene.add(m);
     return m;
   }
-  disposeChunk(c) { for (const m of [c.solid, c.cross]) if (m) { this.scene.remove(m); m.geometry.dispose(); } }
+  disposeChunk(c) { for (const m of [c.solid, c.cross, c.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); } }
 
   // ───── 매 프레임 ─────
   frame() {
@@ -331,9 +364,10 @@ export class Game {
 
     this.flushChunks(this.playing ? 3 : 8);
     const eye = this.camera.position;
-    this.sky.update((this.time / TIME.DAY) % 1, eye, dt);
+    this.sky.update((this.time / TIME.DAY) % 1, eye, dt, this.rainAmt || 0);
     const dl = this.sky.daylight;
-    this.matSolid.color.setScalar(dl); this.matCross.color.setScalar(dl);
+    this.matSolid.color.setScalar(dl); this.matCross.color.setScalar(dl); this.matWater.color.setScalar(Math.max(0.35, dl));
+    this.rain.update(dt, eye, this.rainAmt || 0, this.world);
     for (const m of this.dropMats.values()) m.color.setScalar(Math.max(0.5, dl));
     this.renderer.render(this.scene, this.camera);
     this.ui.tick(dt);
@@ -385,6 +419,11 @@ export class Game {
     this.aim(dt);
     this.checkIsland();
     this.animalSounds(dt);
+    this.updateWeather(dt);
+    this.updateBoard();
+    this.dropApples(dt);
+    this.updateTrack(dt);
+    this.watchTips();
 
     this.ui.hotbar();
     this.ui.clock(this.time);
@@ -393,6 +432,137 @@ export class Game {
 
     this.saveT -= dt;
     if (this.saveT <= 0) { this.saveT = 30; this.save(); }
+  }
+
+  // ───── 날씨 ─────
+  updateWeather(dt) {
+    const w = this.weather;
+    w.t -= dt;
+    if (w.t <= 0) {
+      const span = (a) => a[0] + this.r() * (a[1] - a[0]);
+      if (w.rain) { w.rain = false; w.t = span(WEATHER.CLEAR); }
+      else if (this.r() < WEATHER.RAIN_CHANCE) { w.rain = true; w.t = span(WEATHER.RAIN); this.tip('rain', '비가 와요', '비가 오면 하늘이 뚫린 밭은 <b>저절로 젖어요</b>. 물뿌리개를 쉬게 해도 돼요.'); }
+      else w.t = span(WEATHER.CLEAR);
+    }
+    this.rainAmt += ((w.rain ? 1 : 0) - this.rainAmt) * Math.min(1, dt * 0.4);
+    if (w.rain && this.rainAmt > 0.5) {
+      this.rainT -= dt;
+      if (this.rainT <= 0) { this.rainT = 2; this.world.rain(this.time); }
+    }
+    this.ui.weather(w.rain);
+  }
+
+  // ───── 게시판 ─────
+  boardDay() { return Math.floor(this.time / TIME.DAY - 0.25); } // 아침 6시에 바뀐다
+  boardInfo() {
+    const tamed = {}, adults = {}, colors = {}, best = {};
+    for (const a of this.animals.list) {
+      if (!a.tamed) continue;
+      const sp = a.species;
+      tamed[sp] = (tamed[sp] || 0) + 1;
+      if (a.age < 1) continue;
+      adults[sp] = (adults[sp] || 0) + 1;
+      (colors[sp] || (colors[sp] = [])).includes(a.ph.color) || colors[sp].push(a.ph.color);
+      const b = best[sp] || (best[sp] = {});
+      for (const k in TRAITS) b[k] = Math.max(b[k] || 0, stars(a.genes[k]));
+    }
+    return { tamed, adults, colors, best, dex: this.dex };
+  }
+  updateBoard() {
+    const day = this.boardDay();
+    if (day === this.board.day && this.board.contest && this.board.contest.period === Math.floor(day / BOARD.CONTEST_DAYS)) return;
+    const hadOrders = this.board.day >= 0;
+    if (this.board.update(day, this.boardInfo(), this.r) && hadOrders && this.tips.board) this.ui.toast('게시판에 새 주문이 걸렸어요.', 'good');
+  }
+  deliverItem(o) {
+    if (o.done || o.type !== 'item' || !this.inv.remove(o.item, o.n)) return false;
+    this.finishOrder(o);
+    return true;
+  }
+  deliverAnimal(o, a) {
+    if (o.done || !fits(o, a) || !this.animals.list.includes(a)) return false;
+    if (this.track === a.id) this.track = null;
+    this.animals.remove(a);
+    this.finishOrder(o);
+    return true;
+  }
+  finishOrder(o) {
+    o.done = true;
+    this.board.done++;
+    this.coins += o.reward;
+    for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
+    this.ui.toast(`${o.who}: 고마워요! (${orderText(o)}) 보상 ${o.reward}코인${extra}`, 'good', 4.5);
+    this.audio.play('quest');
+    this.questEvent('order');
+  }
+  discardOrder(o) { o.done = true; o.discarded = true; }
+  enterContest(a) {
+    const res = this.board.enter(a);
+    if (!res) return null;
+    this.coins += res.reward.coins;
+    for (const [k, n] of Object.entries(res.reward.items)) this.give(k, n);
+    if (res.place <= 3) { a.trophy = Math.min(a.trophy || 9, res.place); this.fx.sparkle(a.pos[0], a.pos[1] + a.body.h, a.pos[2], 12); }
+    this.audio.play(res.place === 1 ? 'birth' : 'quest');
+    this.questEvent('contest');
+    if (res.place === 1) this.questEvent('contest_win');
+    return res;
+  }
+
+  // 사과나무에서 가끔 사과가 떨어진다
+  dropApples(dt) {
+    this.appleT -= dt;
+    if (this.appleT > 0) return;
+    this.appleT = 35 + this.r() * 25;
+    const fruit = this.world.fruit;
+    if (!fruit.size || this.drops.filter((d) => d.id === 'apple').length >= 10) return;
+    const arr = [...fruit];
+    for (let k = 0; k < 2; k++) {
+      const [x, y, z] = this.world.xyz(arr[(this.r() * arr.length) | 0]);
+      if (this.world.get(x, y - 1, z) === B.AIR) this.spawnDrop('apple', [x + 0.5, y - 0.2, z + 0.5]);
+    }
+  }
+
+  // ───── 동물 찾기 (나침반에 표시) ─────
+  findAnimal(a) {
+    this.track = a.id;
+    this.ui.toast(`나침반에 ${j(a.name, '이가/가')} 있는 곳을 표시했어요.`, 'good');
+    this.tip('find', '동물 찾기', '나침반의 <b>♥ 표시</b>를 따라가세요. 가까이 가면 표시가 사라져요. 다른 동물을 찾거나 같은 버튼을 다시 누르면 바뀌어요.');
+  }
+  updateTrack(dt) {
+    if (!this.track) { this.ui.trackMark(null); return; }
+    const a = this.animals.list.find((x) => x.id === this.track);
+    if (!a) { this.track = null; this.ui.trackMark(null); return; }
+    const p = this.player.body.pos;
+    const dx = a.pos[0] - p[0], dz = a.pos[2] - p[2], d = Math.hypot(dx, dz);
+    if (d < 2.5 && Math.abs(a.pos[1] - p[1]) < 3) {
+      this.track = null; this.ui.trackMark(null);
+      this.ui.toast(`${j(a.name, '을/를')} 찾았어요!`, 'love');
+      this.fx.hearts(a, 4);
+      return;
+    }
+    const ang = (Math.atan2(dx, -dz) * 180) / Math.PI;
+    this.ui.trackMark({ ang: (ang + 360) % 360, dist: Math.round(d), name: a.name });
+    this.trackFx -= dt;
+    if (this.trackFx <= 0) { this.trackFx = 0.7; this.fx.sparkle(a.pos[0], a.pos[1] + a.body.h + 0.4, a.pos[2], 2); }
+  }
+
+  // ───── 처음 하는 사람을 위한 안내 (한 번씩만) ─────
+  tip(key, title, html) {
+    if (this.tips[key]) return false;
+    this.tips[key] = 1;
+    this.ui.tip(title, html);
+    return true;
+  }
+  watchTips() {
+    this.tipT = (this.tipT || 0) - 1;
+    if (this.tipT > 0) return;
+    this.tipT = 20; // 몇 프레임에 한 번만 살핀다
+    if (this.isNight()) this.tip('night', '밤이 됐어요', '밤에는 동물이 쉬어요. <b>침대</b>(판자 3 + 양털 3)를 만들어 탭하면 아침까지 잘 수 있어요. 자는 동안에도 작물은 자라요.');
+    const a = this.targetAnimal;
+    if (a && !a.tamed) this.tip('wild', '야생 동물', `야생 ${j(SPECIES[a.species].name, '은/는')} 좋아하는 먹이로 길들여요. 먹이를 들고 있으면 따라오고, 여러 번 주면 마음을 열어요.`);
+    if (a && carriers(a.species, a.genes).length) this.tip('hidden', '숨은 유전자', '겉으로 안 보이는 <b>숨은 유전자</b>가 노란 글씨로 보여요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.');
+    if (this.targetBlock && this.targetBlock.id === B.BOARD) this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요. 탭해서 열어 보세요.');
   }
 
   // 침대가 남아 있고 그 위가 비어 있으면 침대 위, 아니면 고향섬
@@ -411,6 +581,7 @@ export class Game {
     p.body.vel = [0, 0, 0];
     for (const a of this.animals.list) if (a.follow) a.path = [];
     this.ui.toast(sp.bed ? '구름 아래로 떨어졌어요! 침대에서 다시 시작합니다.' : '구름 아래로 떨어졌어요! 고향섬에서 다시 시작합니다.');
+    this.tip('fall', '떨어지지 않으려면', '<b>웅크리기</b>(휴대폰: 웅크리기 버튼, PC: Shift)를 하면 가장자리에서 떨어지지 않아요. 웅크린 채 발밑에 블록을 놓으며 다리를 이어 가세요.');
     this.audio.play('deny');
   }
 
@@ -421,9 +592,8 @@ export class Game {
     const id = is ? is.id : null;
     if (id === this.island) return;
     this.island = id;
-    if (!is || is.id === 'step') return;
-    const sub = { home: '나의 목장', meadow: '야생 양이 사는 들판', forest: '야생 소와 당근이 있는 숲', rock: '야생 닭이 사는 바위섬' }[is.id];
-    this.ui.banner(is.name, sub);
+    if (!is || is.kind === 'step') return;
+    this.ui.banner(is.name, ISLAND_SUB[is.id] || '');
     this.stats['visit_' + is.id] = 1;
     this.questEvent('visit', is.id);
   }
@@ -487,7 +657,8 @@ export class Game {
     if (a) {
       const sp = SPECIES[a.species];
       const ph = a.ph;
-      const name = a.tamed ? `${esc(a.name)} <span class="wild">· ${esc(ph.label)}${a.age < 1 ? ' (새끼)' : ''}</span>` : `<span class="wild">야생</span> ${esc(ph.label)}`;
+      const rare = ph.rare ? ` <span class="rare r${ph.rare}">${RARE_NAME[ph.rare]}</span>` : '';
+      const name = (a.tamed ? `${esc(a.name)} <span class="wild">· ${esc(ph.label)}${a.age < 1 ? ' (새끼)' : ''}</span>` : `<span class="wild">야생</span> ${esc(ph.label)}`) + rare;
       const traits = Object.keys(TRAITS).map((k) => `${TRAITS[k]}${starHTML(a.genes[k])}`).join(' ');
       const hid = hiddenText(a);
       let bars = '';
@@ -509,7 +680,18 @@ export class Game {
         const st = c.stage >= 3 ? '다 자랐어요! 탭해서 거두기' : below === B.FARM_WET ? `자라는 중 (${c.stage + 1}/4)` : below === B.FARM ? `물이 필요해요 (${c.stage + 1}/4)` : '야생';
         return `<div class="tn">${nm}</div><div class="dim">${st}</div>`;
       }
-      if (h.id === B.SHIPBOX) return '<div class="tn">출하 상자</div><div class="dim">탭해서 물건을 팔고 사요</div>';
+      if (h.id === B.SHIPBOX) return '<div class="tn">출하 상자</div><div class="dim">탭해서 물건과 동물을 팔고, 물건을 사요</div>';
+      if (h.id === B.BOARD) {
+        const open = this.board.orders.filter((o) => !o.done).length;
+        const c = this.board.contest;
+        return `<div class="tn">게시판</div><div class="dim">주문 ${open}개 · 품평회: ${c ? (c.entered ? '나갔어요' : SPECIES[c.species].name) : '-'} · 탭해서 보기</div>`;
+      }
+      if (h.id === B.CHEST) {
+        const c = this.world.chest(h.x, h.y, h.z);
+        const n = c ? c.slots.filter(Boolean).length : 0;
+        return `<div class="tn">상자</div><div class="dim">${n}/27칸 · 탭해서 열기</div>`;
+      }
+      if (h.id === B.APPLE_LEAVES) return '<div class="tn">사과나무 잎</div><div class="dim">길게 눌러 캐면 사과가 잘 나와요</div>';
       if (h.id === B.FARM) return '<div class="tn">밭</div><div class="dim">말라 있어요 · 물뿌리개로 물을 주세요</div>';
       if (h.id === B.FARM_WET) return '<div class="tn">젖은 밭</div><div class="dim">씨앗이 자랄 수 있어요</div>';
       if (h.id === B.TROUGH) {
@@ -530,6 +712,7 @@ export class Game {
     const sp = SPECIES[a.species];
     if (held && this.animals.likes(a, held)) {
       if (!a.tamed) return held === sp.tame ? '탭: 먹이 주기 (길들이기)' : `길들이려면 ${j(ITEMS[sp.tame].name, '이/가')} 필요해요`;
+      if (held === 'clover4' && a.age >= 1) return '탭: 네잎클로버 먹이기 (새끼에게 돌연변이가 잘 생겨요)';
       return a.age < 1 ? '탭: 먹이 주기 (빨리 자람)' : '탭: 먹이 주기 (번식)';
     }
     if (held === 'shears' && a.species === 'sheep') return '탭: 털 깎기';
@@ -567,6 +750,9 @@ export class Game {
     const w = this.world;
 
     if (h.id === B.SHIPBOX) { this.ui.open('shop'); return; }
+    if (h.id === B.BOARD) { this.updateBoard(); this.ui.open('board'); this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요.'); return; }
+    if (h.id === B.CHEST && !(it && it.kind === 'block' && this.input.sneak)) { this.ui.open('chest', null, { x: h.x, y: h.y, z: h.z }); return; }
+    if (h.id === B.TROUGH && it && it.food && it.treat) { this.ui.toast(`${j(it.name, '은/는')} 여물통에 넣지 않아요. 동물에게 직접 먹여 주세요.`); return; }
     if (h.id === B.TROUGH && it && it.food) {
       // 들고 있는 먹이를 한 묶음 통째로 넣는다
       const k = w.troughAdd(h.x, h.y, h.z, hid, held.n, TROUGH.MAX);
@@ -625,6 +811,8 @@ export class Game {
       this.inv.useHeld();
       this.audio.play('place'); this.ui.swing();
       if (it.block === B.FENCE) this.questEvent('fence');
+      this.questEvent('place', hid);
+      if (it.block === B.CHEST) this.tip('chest', '상자', '상자를 탭하면 열려요. 칸을 누르면 그 묶음이 가방과 상자 사이를 옮겨 가요.');
       // 받침이 사라진 풀·작물 정리
       return;
     }
@@ -660,6 +848,7 @@ export class Game {
       for (let t = 0; t < skip; t += 5) { const dt = Math.min(5, skip - t); this.time += dt; this.world.tick(dt, this.time); }
       this.time = wake;
       this.animals.fastForward(skip);
+      if (this.weather.rain) this.world.rain(this.time);
       el.querySelector('b').textContent = `${Math.floor(this.time / TIME.DAY) + 1}일차 아침`;
       setTimeout(() => {
         el.classList.remove('on');
@@ -711,6 +900,14 @@ export class Game {
       this.audio.play('dig');
       return;
     }
+    if (id === B.CHEST) {
+      // 상자에 든 물건은 돌려받는다
+      const c = w.chest(x, y, z);
+      if (c) for (const sl of c.slots) if (sl) this.give(sl.id, sl.n);
+    }
+    if (id === B.LEAVES || id === B.APPLE_LEAVES) {
+      if (this.r() < (id === B.APPLE_LEAVES ? 0.45 : 0.05)) this.give('apple', 1);
+    }
     if (id === B.TROUGH) {
       // 여물통에 든 먹이는 돌려받는다
       const t = w.trough(x, y, z);
@@ -751,7 +948,11 @@ export class Game {
 
   give(id, n = 1) {
     const left = this.inv.add(id, n);
-    if (left > 0) { this.spawnDrop(id, this.player.eye().map((v, i) => v + (i === 1 ? -0.8 : 0)), left); this.ui.toast('가방이 가득 찼어요.'); }
+    if (left > 0) {
+      this.spawnDrop(id, this.player.eye().map((v, i) => v + (i === 1 ? -0.8 : 0)), left);
+      this.ui.toast('가방이 가득 찼어요.');
+      this.tip('full', '가방이 가득 찼어요', '<b>상자</b>(판자 8개, 가방 → 만들기)를 만들어 놓으면 물건을 27칸 더 넣어 둘 수 있어요.');
+    }
     this.ui.refresh();
   }
 
@@ -849,11 +1050,13 @@ export class Game {
       this.ui.toast(`${j(parents[0].name, '과/와')} ${parents[1].name} 사이에서 「${baby.name}」(${j(baby.ph.label, '이/가')}) 태어났어요!${isNew ? ' 도감에 새로 올랐어요.' : ''}`, 'love', 5);
       if (mutated) this.ui.toast('돌연변이가 일어났어요! 유전자를 살펴보세요.', 'gold', 5);
       if (baby.ph.mutant) {
-        this.ui.toast(`희귀한 ${j(baby.ph.label, '이/가')} 태어났어요!`, 'gold', 6);
+        this.ui.toast(`${baby.ph.color === 'X' ? '전설의' : '희귀한'} ${j(baby.ph.label, '이/가')} 태어났어요!`, 'gold', 6);
         this.fx.sparkle(baby.pos[0], baby.pos[1], baby.pos[2], 14);
         this.questEvent('mutant');
+        if (baby.ph.color === 'X') this.questEvent('legend');
       }
       this.questEvent('birth', baby);
+      this.tip('baby', '새끼가 태어났어요', '새끼는 부모에게서 색·무늬 유전자를 하나씩 물려받아요. 크기·생산량·온순함은 부모의 평균 근처로 나와요. 먹인 먹이에 따라 새끼가 달라져요: <b>클로버</b> 돌연변이, <b>당근</b> 크기, <b>밀</b> 생산량.');
     } else if (type === 'feed') this.questEvent('feed', d);
     else if (type === 'shear') this.questEvent('shear', d);
     else if (type === 'milk') this.questEvent('milk', d);
@@ -893,7 +1096,7 @@ const WOOLS = ['wool_w', 'wool_k', 'wool_b', 'wool_g', 'wool_r']; // 만들기�
 const BURST = { [B.GRASS]: 0x6aa84a, [B.DIRT]: 0x86603f, [B.STONE]: 0x8a8c92, [B.SAND]: 0xdccc96, [B.LOG]: 0x6a4e30, [B.LEAVES]: 0x4a9a3a, [B.PLANKS]: 0xb08a54, [B.FARM]: 0x6a4a32, [B.FARM_WET]: 0x4a3222, [B.FENCE]: 0xc29a62, [B.BRICK]: 0x8c8e94 };
 
 function prodBar(animals, a) {
-  const lab = { chicken: '알', sheep: '털', cow: '우유' }[a.species];
+  const lab = PRODUCE[a.species].label;
   let pct = animals.prodPct(a);
   if (a.species === 'sheep' && a.wool) pct = 1;
   if (a.species === 'cow' && a.ready) pct = 1;
@@ -918,7 +1121,7 @@ export function raycast(world, o, d, max) {
   let prev = null, t = 0;
   while (t <= max) {
     const id = world.get(x, y, z);
-    if (id !== B.AIR) return { x, y, z, id, prev, t };
+    if (id !== B.AIR && id !== B.WATER) return { x, y, z, id, prev, t };
     prev = [x, y, z];
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; }
