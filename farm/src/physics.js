@@ -28,6 +28,32 @@ export function unstick(b, world) {
   return false;
 }
 
+// 블록 속에 깊이 갇힌 몸을 가장 가까운, 발을 디딜 수 있는 빈 곳으로 옮긴다
+// (불러올 때 그 자리에 블록이 생겼거나, 어떤 이유로든 끼었을 때)
+export function escape(b, world, maxR = 5) {
+  const [px, py, pz] = b.pos;
+  if (!collides(world, px, py, pz, b.hw, b.h, b.tallFence)) return false;
+  if (unstick(b, world)) return true;
+  const bx = Math.floor(px), by = Math.floor(py), bz = Math.floor(pz);
+  let best = null, bd = Infinity;
+  for (let dy = -2; dy <= maxR; dy++) for (let dx = -maxR; dx <= maxR; dx++) for (let dz = -maxR; dz <= maxR; dz++) {
+    const x = bx + dx + 0.5, y = by + dy, z = bz + dz + 0.5;
+    // 옆으로 비키는 것을 위로 올라서는 것보다 조금 더 좋아한다
+    const d = (x - px) ** 2 + (z - pz) ** 2 + (y - py) ** 2 * 1.5;
+    if (d >= bd) continue;
+    if (collides(world, x, y, z, b.hw, b.h, b.tallFence) || !hasSupport(world, x, y, z, b.hw)) continue;
+    best = [x, y, z]; bd = d;
+  }
+  if (!best) { // 둘레가 다 막혔으면 위로 뚫린 곳까지 올린다
+    let y = by + 1;
+    while (y < by + 64 && collides(world, px, y, pz, b.hw, b.h, b.tallFence)) y++;
+    best = [px, y, pz];
+  }
+  b.pos[0] = best[0]; b.pos[1] = best[1]; b.pos[2] = best[2];
+  b.vel[0] = b.vel[1] = b.vel[2] = 0;
+  return true;
+}
+
 export function hasSupport(world, x, y, z, hw) {
   return collides(world, x, y - 0.06, z, hw, 0.05, false);
 }

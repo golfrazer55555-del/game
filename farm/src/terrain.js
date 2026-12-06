@@ -48,17 +48,18 @@ export function generate(world, seed = 1234) {
 }
 
 // 예전 세계에 새 섬을 더한다. 빈 칸에만 블록을 놓아 플레이어가 지은 것은 건드리지 않는다
-export function addIslands(world, fromVersion, seed = 20261204) {
+// avoid: 게시판을 놓지 않을 자리 (플레이어가 서 있는 곳 등) [[x,y,z], ...]
+export function addIslands(world, fromVersion, seed = 20261204, avoid = []) {
   const add = ISLANDS.filter((is) => (is.v || 1) > fromVersion);
   const r = rng(seed + 99);
   for (const is of add) carve(world, is, seed, true);
   for (const is of add) decorate(world, is, r);
-  placeBoard(world);
+  placeBoard(world, avoid);
   return add.map((is) => is.id);
 }
 
-// 게시판: 출하 상자 옆 빈 땅 (이미 있으면 그대로)
-export function placeBoard(world) {
+// 게시판: 출하 상자 옆 빈 땅 (이미 있으면 그대로). avoid 둘레 한 칸은 비워 둔다
+export function placeBoard(world, avoid = []) {
   let box = null;
   const b = world.blocks;
   for (let i = 0; i < b.length; i++) {
@@ -71,6 +72,7 @@ export function placeBoard(world) {
     for (const dy of [0, 1, -1]) {
       const x = x0 + dx, y = y0 + dy, z = z0 + dz;
       const here = world.get(x, y, z);
+      if (avoid.some(([ax, ay, az]) => Math.abs(Math.floor(ax) - x) <= 1 && Math.abs(Math.floor(az) - z) <= 1 && y >= Math.floor(ay) - 1 && y <= Math.floor(ay) + 2)) continue;
       if ((here === B.AIR || here === B.TALLGRASS || here === B.FLOWER) && world.solidAt(x, y - 1, z) && !world.solidAt(x, y + 1, z) && world.get(x, y - 1, z) !== B.FENCE) {
         world.set(x, y, z, B.BOARD);
         return [x, y, z];

@@ -6,7 +6,7 @@ import { ITEMS, Inventory } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB } from './terrain.js';
 import { meshChunk } from './mesher.js';
-import { unstick } from './physics.js';
+import { unstick, escape, collides } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
 import { Player } from './player.js';
 import { Input } from './input.js';
@@ -200,12 +200,15 @@ export class Game {
     this.animals.load(s.animals);
     // 예전 세계: 새 섬과 게시판을 더하고 그 섬의 야생 동물을 풀어 놓는다
     if (this.worldVer < WORLD_VERSION) {
-      const added = addIslands(w, this.worldVer);
+      const added = addIslands(w, this.worldVer, undefined, [this.player.body.pos, this.spawn, ...(this.bed ? [[this.bed[0], this.bed[1] + 1, this.bed[2]]] : [])].filter(Boolean));
       for (const id of added) if (WILD[id]) for (let i = 0; i < WILD[id].count; i++) this.animals.spawnWild(id);
       this.worldVer = WORLD_VERSION;
       this.migrated = added.filter((id) => ISLAND_SUB[id]);
     }
     for (const d of s.drops || []) if (ITEMS[d.id]) this.spawnDrop(d.id, d.pos);
+    // 저장된 자리가 블록 속이면 (새 블록이 생겼거나 끼인 채 저장됐으면) 꺼낸다
+    escape(this.player.body, w);
+    for (const a of this.animals.list) escape(a.body, w);
   }
 
   save() {
@@ -403,6 +406,12 @@ export class Game {
     const wh = input.takeWheel();
     if (wh) this.selectSlot((this.inv.sel + wh + 9) % 9);
     p.update(dt, input, this.world);
+    // 블록 속에 끼어 움직일 수 없으면 잠깐 뒤 가까운 빈 곳으로 꺼낸다
+    const pb = p.body;
+    if (collides(this.world, pb.pos[0], pb.pos[1], pb.pos[2], pb.hw, pb.h, pb.tallFence)) {
+      this.stuckT = (this.stuckT || 0) + dt;
+      if (this.stuckT > 0.3) { escape(pb, this.world); this.stuckT = 0; }
+    } else this.stuckT = 0;
 
     if (p.body.pos[1] < PLAYER.VOID_Y) this.respawn();
 

@@ -183,7 +183,9 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 body.sheet-open #tip { display: none; }
 #tip .tt { font-weight: bold; color: var(--yel); font-size: 13px; margin-bottom: 2px; }
 #tip .tb { font-size: 11px; }
-#tip button { margin-top: 6px; }
+/* 안내 카드 위를 끌어도 걷기·둘러보기가 되도록 터치는 뒤로 넘기고, 버튼만 받는다 */
+#tip { pointer-events: none; }
+#tip button { margin-top: 6px; pointer-events: auto; }
 #tip.in { animation: tipin 0.25s; }
 @keyframes tipin { from { transform: translate(-16px, -50%); opacity: 0; } }
 #compass-mark { position: absolute; bottom: 1px; transform: translateX(-50%); font-size: 10px; color: var(--pink); font-weight: bold; white-space: nowrap; text-shadow: 1px 1px 0 #000; }
@@ -221,7 +223,7 @@ body.sheet-open #tip { display: none; }
       <button id="b-jump" class="tbtn">▲</button>
       <button id="b-sneak" class="tbtn">웅크리기</button>
     </div>
-    <div id="tip" class="panel hit" hidden><div class="tt"></div><div class="tb"></div><button class="px-btn small primary">알겠어요</button></div>
+    <div id="tip" class="panel" hidden><div class="tt"></div><div class="tb"></div><button class="px-btn small primary">알겠어요</button></div>
     <div id="play-hint" hidden>클릭해서 계속하기</div>
   </div>
   <div id="sheet-layer" hidden>

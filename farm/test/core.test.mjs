@@ -268,3 +268,35 @@ test('예전 세계에 새 섬을 더해도 지은 블록은 그대로', async (
     assert.ok(standable(w, Math.floor(x), y, Math.floor(z), 1), is.id);
   }
 });
+
+test('게시판은 플레이어가 선 자리를 피하고, 블록 속에 갇힌 몸은 빠져나온다', async () => {
+  const { placeBoard } = await import('../src/terrain.js');
+  const { escape, collides } = await import('../src/physics.js');
+  const flat = () => {
+    const w = new World();
+    for (let x = 0; x < 24; x++) for (let z = 0; z < 24; z++) w.set(x, 20, z, B.GRASS);
+    w.set(10, 21, 10, B.SHIPBOX);
+    return w;
+  };
+  // 아무도 없으면 출하 상자 2칸 옆, 플레이어가 그 자리에 서 있으면 다른 곳
+  const w1 = flat();
+  assert.deepEqual(placeBoard(w1), [12, 21, 10]);
+  const w2 = flat();
+  const at = placeBoard(w2, [[12.5, 21, 10.5]]);
+  assert.ok(at && !(Math.abs(at[0] - 12) <= 1 && Math.abs(at[2] - 10) <= 1), String(at));
+  // 게시판 속에 갇힌 플레이어 → 가까운 빈 땅으로
+  const body = { pos: [12.5, 21, 10.5], vel: [1, 0, 0], hw: 0.3, h: 1.8 };
+  assert.ok(collides(w1, ...body.pos, body.hw, body.h));
+  assert.equal(escape(body, w1), true);
+  assert.ok(!collides(w1, ...body.pos, body.hw, body.h));
+  assert.ok(Math.hypot(body.pos[0] - 12.5, body.pos[2] - 10.5) <= 1.01 && body.pos[1] === 21, String(body.pos));
+  // 사방이 막힌 땅속이면 위로
+  const deep = { pos: [5.5, 15, 5.5], vel: [0, 0, 0], hw: 0.3, h: 1.8 };
+  for (let y = 10; y <= 20; y++) for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) w1.set(x, y, z, B.STONE);
+  escape(deep, w1);
+  assert.ok(!collides(w1, ...deep.pos, deep.hw, deep.h) && deep.pos[1] >= 21, String(deep.pos));
+  // 끼지 않았으면 그대로
+  const free = { pos: [15.5, 21, 15.5], vel: [0, 0, 0], hw: 0.3, h: 1.8 };
+  assert.equal(escape(free, w1), false);
+  assert.deepEqual(free.pos, [15.5, 21, 15.5]);
+});
