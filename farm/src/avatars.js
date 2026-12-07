@@ -26,6 +26,39 @@ function nameTag(text) {
   return s;
 }
 
+// 채팅 말풍선: 흰 바탕, 세 줄까지, 아래 꼬리
+function bubble(text) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  const font = '26px sans-serif', maxW = 360, lh = 32, pad = 12, tail = 10;
+  g.font = font;
+  const lines = [];
+  let cur = '';
+  for (const ch of Array.from(text)) {
+    if (cur && g.measureText(cur + ch).width > maxW) { lines.push(cur); cur = ch === ' ' ? '' : ch; }
+    else cur += ch;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 3) { lines.length = 3; lines[2] = Array.from(lines[2]).slice(0, -1).join('') + '…'; }
+  const w = Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width))) + pad * 2;
+  const h = lines.length * lh + pad + tail;
+  c.width = w; c.height = h;
+  g.fillStyle = 'rgba(255,255,255,0.94)';
+  g.fillRect(0, 0, w, h - tail);
+  g.beginPath(); g.moveTo(w / 2 - 9, h - tail); g.lineTo(w / 2, h); g.lineTo(w / 2 + 9, h - tail); g.fill();
+  g.font = font;
+  g.fillStyle = '#222';
+  g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, pad, pad / 2 + lh * i + lh / 2 + 1));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }));
+  s.center.set(0.5, 0); // 아래 가운데가 머리 위에 오게
+  s.scale.set((w / 40) * 0.26, (h / 40) * 0.26, 1);
+  s.renderOrder = 2;
+  return s;
+}
+
 function box(w, h, d, mat, x, y, z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -89,11 +122,28 @@ export class Avatars {
     this.map.delete(id);
   }
   clear() { for (const id of [...this.map.keys()]) this.remove(id); }
+  // 채팅 말풍선을 머리 위에 6초 동안
+  say(id, text) {
+    const a = this.map.get(id);
+    if (!a) return;
+    this.unsay(a);
+    a.bubble = bubble(text);
+    a.bubble.position.set(0, PLAYER.HEIGHT + 0.6, 0);
+    a.root.add(a.bubble);
+    a.bubbleT = 6;
+  }
+  unsay(a) {
+    if (!a.bubble) return;
+    a.root.remove(a.bubble);
+    a.bubble.material.map.dispose(); a.bubble.material.dispose();
+    a.bubble = null;
+  }
 
   update(dt, daylight) {
     const k = 1 - Math.exp(-dt * 14);
     const dl = Math.max(0.35, daylight);
     for (const a of this.map.values()) {
+      if (a.bubble && (a.bubbleT -= dt) <= 0) this.unsay(a);
       if (!a.target) continue;
       const dx = a.target[0] - a.pos[0], dy = a.target[1] - a.pos[1], dz = a.target[2] - a.pos[2];
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 8) { a.pos = a.target.slice(); }

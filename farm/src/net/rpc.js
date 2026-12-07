@@ -3,8 +3,15 @@
 import { SHOP, SHOP_BUILD, SHOP_FACILITY, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 
-export const PROTO = 1;          // 주고받는 말의 판. 다르면 들어올 수 없다
+export const PROTO = 2;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅)
 export const MAX_PLAYERS = 6;    // 방장 포함
+
+// 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
+export const CHAT_MAX = 80;
+export function cleanChat(s) {
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(t).slice(0, CHAT_MAX).join('').trim(); // 이모지가 반으로 잘리지 않게
+}
 
 export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY];
 

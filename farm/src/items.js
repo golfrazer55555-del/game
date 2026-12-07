@@ -81,6 +81,10 @@ for (const k in ITEMS) {
 export const SLOTS = 27;     // 가방 기본 크기 (앞 9칸이 단축바). 상점에서 9칸씩 늘릴 수 있다
 export const HOTBAR = 9;
 
+// 처음 받는 물건 (새 세계, 같이하기에 처음 들어온 사람)
+export const STARTER = [['hoe', 1], ['can', 1], ['seed_wheat', 8], ['planks', 24], ['fence', 8], ['shears', 1], ['bucket', 1]];
+export function starterInventory() { const inv = new Inventory(); for (const [id, n] of STARTER) inv.add(id, n); return inv; }
+
 export class Inventory {
   constructor(size = SLOTS) {
     this.slots = new Array(size).fill(null); // { id, n }

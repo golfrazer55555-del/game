@@ -1,10 +1,11 @@
 // 같이하기 방장: 이 폰이 세계를 흘리고(동물·작물·경매), 참가자에게 나눠 준다.
 // 참가자는 자기 몸만 직접 움직이고, 쓰기·캐기·사고팔기는 이 폰에 부탁한다.
 import { lan } from './lan.js';
-import { RPC, PROTO, MAX_PLAYERS, decodeArgs, plain } from './rpc.js';
+import { RPC, PROTO, MAX_PLAYERS, decodeArgs, plain, cleanChat } from './rpc.js';
 import { PLAYER, TIME } from '../config.js';
 import { B, BLOCKS } from '../blocks.js';
 import { PLAYER_COLORS } from '../avatars.js';
+import { starterInventory } from '../items.js';
 
 const PART = 200000;     // 첫 세계는 이 글자 수씩 나눠 보낸다
 const START_COINS = 20;  // 처음 들어온 사람의 코인
@@ -77,6 +78,19 @@ export class NetHost {
     else if (o.t === 'use') this.use(P, o);
     else if (o.t === 'break') this.brk(P, o);
     else if (o.t === 'call') this.call(P, peer, o);
+    else if (o.t === 'chat') this.chat(P, o.m);
+  }
+
+  // 채팅: 다듬어서 모두에게 (보낸 사람에게도 돌려보내 잘 갔는지 알게 한다)
+  chat(P, text) {
+    const m = cleanChat(text);
+    if (!m) return;
+    const now = performance.now();
+    if (P.chatAt && now - P.chatAt < 350) return; // 너무 빨리 여러 번은 받지 않는다
+    P.chatAt = now;
+    const msg = { t: 'chat', id: P.id, name: P.name, color: P.color | 0, m };
+    if (this.peers.size) lan.broadcast(msg);
+    this.g.onChat(msg);
   }
 
   reject(peer, reason) {
@@ -98,12 +112,14 @@ export class NetHost {
       const used = new Set([...g.players.values()].map((x) => x.color | 0));
       let color = 1;
       while (used.has(color) && color < PLAYER_COLORS.length - 1) color++;
-      P = { id: pid, coins: START_COINS, bed: null, color, sel: 0, local: false, body: { pos: g.spawn.slice(), yaw: 0, pitch: 0, hw: PLAYER.WIDTH / 2, h: PLAYER.HEIGHT } };
+      P = { id: pid, coins: START_COINS, bed: null, color, inv: starterInventory(), bagLevel: 0, local: false, body: { pos: g.spawn.slice(), yaw: 0, pitch: 0, hw: PLAYER.WIDTH / 2, h: PLAYER.HEIGHT } };
       g.players.set(pid, P);
     }
     P.name = cleanName(o.name);
     P.online = true; P.peer = peer; P.asleep = false;
     if (!P.body) P.body = { pos: g.spawn.slice(), yaw: 0, pitch: 0, hw: PLAYER.WIDTH / 2, h: PLAYER.HEIGHT };
+    if (!P.inv) P.inv = starterInventory();
+    P.invSig = null;
     this.peers.set(peer, P);
     this.sendInit(peer, P);
     g.withActor(null, () => { g.toast(`${P.name}님이 들어왔어요.`, 'good'); g.sound('quest'); });
@@ -112,11 +128,12 @@ export class NetHost {
     g.ui.netRefresh();
   }
 
-  // 지금 세계를 통째로 (저장 파일과 같은 꼴 + 그 사람의 코인·침대·자리)
+  // 지금 세계를 통째로 (저장 파일과 같은 꼴 + 그 사람의 코인·침대·가방·자리)
   sendInit(peer, P) {
     const g = this.g;
     const s = g.saveObject();
     s.coins = P.coins | 0; s.bed = P.bed;
+    s.inv = P.inv.toJSON(); s.bagLevel = P.bagLevel | 0;
     s.player = { pos: P.body.pos.map(r2), yaw: r2(P.body.yaw || 0), pitch: 0 };
     s.tips = {}; s.drops = [];
     s.plist = g.playerList();
@@ -132,12 +149,12 @@ export class NetHost {
     if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) return;
     P.body.pos = p.slice();
     P.body.yaw = +o.y || 0; P.body.pitch = +o.pi || 0;
-    if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.sel = o.sel;
+    if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.inv.sel = o.sel;
   }
 
   use(P, o) {
     const g = this.g;
-    if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.sel = o.sel;
+    if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.inv.sel = o.sel;
     let animal = null, block = null;
     if (o.a != null) { animal = g.animals.list.find((a) => a.id === o.a); if (!animal) return; }
     else if (o.b && typeof o.b === 'object') {
@@ -297,12 +314,17 @@ export class NetHost {
     if (out.length || del.length) lan.broadcast({ t: 'ad', l: out, x: del });
   }
 
-  // 바뀐 것만: 가방, 목표, 도감, 게시판, 경매, 마을, 날씨, 띄운 섬, 사람들
+  // 바뀐 것만: 목표, 도감, 게시판, 경매, 마을, 날씨, 띄운 섬, 사람들 (모두에게)
+  // 가방은 사람마다 따로 그 사람에게만
   state() {
     const g = this.g;
+    for (const P of this.peers.values()) {
+      const v = { slots: P.inv.slots, size: P.inv.size }, j = JSON.stringify(v) + (P.bagLevel | 0);
+      if (j === P.invSig) continue;
+      P.invSig = j;
+      lan.send(P.peer, { t: 'st', s: { inv: v, bagLevel: P.bagLevel | 0 } });
+    }
     const sec = {
-      inv: () => ({ slots: g.inv.slots, size: g.inv.size }),
-      bagLevel: () => g.bagLevel,
       quests: () => g.quests.toJSON(),
       dex: () => g.dex,
       board: () => g.board.toJSON(),

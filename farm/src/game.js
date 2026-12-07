@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
-import { ITEMS, Inventory, SLOTS, HOTBAR } from './items.js';
+import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear } from './terrain.js';
 import { meshChunk } from './mesher.js';
@@ -23,7 +23,8 @@ import { rng, j } from './util.js';
 import { RARE_NAME } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded } from './storage.js';
 import { lan } from './net/lan.js';
-import { NetHost } from './net/host.js';
+import { NetHost, cleanName } from './net/host.js';
+import { cleanChat } from './net/rpc.js';
 import { NetClient } from './net/client.js';
 import { Avatars } from './avatars.js';
 
@@ -134,9 +135,9 @@ export class Game {
   }
 
   // ───── 사람 (같이하기에서는 여러 명) ─────
-  // 코인과 침대는 사람마다 따로, 가방·동물·밭은 모두 함께 쓴다
+  // 코인·침대·가방은 사람마다 따로, 동물·밭·상자는 모두 함께 쓴다
   makeMe(coins, bed) {
-    const me = { id: this.profile.id, name: this.myName, coins: coins | 0, bed: Array.isArray(bed) ? bed : null, sel: 0, local: true, online: true, color: 0 };
+    const me = { id: this.profile.id, name: this.myName, coins: coins | 0, bed: Array.isArray(bed) ? bed : null, inv: null, bagLevel: 0, local: true, online: true, color: 0 };
     this.me = me;
     this.players = new Map([[me.id, me]]);
     this.actor = me;
@@ -146,10 +147,15 @@ export class Game {
   set coins(v) { (this.actor || this.me).coins = v; }
   get bed() { return (this.actor || this.me).bed; }
   set bed(v) { (this.actor || this.me).bed = v; }
+  // 가방도 사람마다 (같이하기에서 동물·밭·상자는 함께 쓴다)
+  get inv() { const a = this.actor || this.me; return a ? a.inv : null; }
+  set inv(v) { (this.actor || this.me).inv = v; }
+  get bagLevel() { const a = this.actor || this.me; return a ? a.bagLevel | 0 : 0; }
+  set bagLevel(v) { (this.actor || this.me).bagLevel = v; }
   playerById(id) { return (id && this.players.get(id)) || null; }
   // 지금 행동하는 사람의 몸 (방장 폰에서 참가자 대신 일을 할 때는 그 사람)
   actorBody() { const a = this.actor; return a && !a.local && a.body ? a.body : this.player.body; }
-  heldOf(P) { const sl = this.inv.slots[P === this.me ? this.inv.sel : (P.sel | 0)]; return sl ? sl.id : null; }
+  heldOf(P) { const inv = P.inv, sl = inv && inv.slots[inv.sel]; return sl ? sl.id : null; }
   // 동물이 바라보는 사람들
   simPlayers() {
     const out = [];
@@ -161,16 +167,11 @@ export class Game {
     if (!out.length) out.push({ id: this.me.id, pos: this.player.body.pos, held: this.heldOf(this.me) });
     return out;
   }
-  // 참가자 대신 일하기: 그 사람의 코인·손에 든 칸·몸으로 바꿔 두고 fn을 부른다
+  // 참가자 대신 일하기: 그 사람의 코인·가방·몸으로 바꿔 두고 fn을 부른다
   withActor(P, fn) {
-    const prevA = this.actor, prevSel = this.inv.sel;
+    const prevA = this.actor;
     this.actor = P;
-    if (P && P !== this.me) this.inv.sel = P.sel | 0;
-    try { return fn(); } finally {
-      if (P && P !== this.me) P.sel = this.inv.sel;
-      this.inv.sel = prevSel;
-      this.actor = prevA;
-    }
+    try { return fn(); } finally { this.actor = prevA; }
   }
   // 보여 주기: 하는 사람에게만. actor가 null(세계에서 저절로 일어난 일)이면 모두에게
   toast(msg, cls, time) {
@@ -242,8 +243,7 @@ export class Game {
     this.spawn = info.spawn;
     this.makeMe(20, null);
     this.time = TIME.START * TIME.DAY;
-    this.inv = new Inventory();
-    for (const [id, n] of [['hoe', 1], ['can', 1], ['seed_wheat', 8], ['planks', 24], ['fence', 8], ['shears', 1], ['bucket', 1]]) this.inv.add(id, n);
+    this.inv = starterInventory();
     this.player = new Player(this.spawn);
     this.player.yaw = 0;
     this.quests = new Quests();
@@ -342,14 +342,17 @@ export class Game {
     for (const P of this.players.values()) {
       if (P === this.me) continue;
       const b = P.body;
-      out[P.id] = { name: P.name, coins: P.coins | 0, bed: P.bed, color: P.color | 0, sel: P.sel | 0, pos: b ? b.pos.map((v) => +v.toFixed(2)) : null, yaw: b ? +(b.yaw || 0).toFixed(2) : 0 };
+      out[P.id] = { name: P.name, coins: P.coins | 0, bed: P.bed, color: P.color | 0, inv: P.inv ? P.inv.toJSON() : null, bagLevel: P.bagLevel | 0, pos: b ? b.pos.map((v) => +v.toFixed(2)) : null, yaw: b ? +(b.yaw || 0).toFixed(2) : 0 };
     }
     return out;
   }
   loadPlayers(o) {
     for (const [id, p] of Object.entries(o || {})) {
       if (!p || id === this.me.id) continue;
-      this.players.set(id, { id, name: String(p.name || '농부').slice(0, 10), coins: p.coins | 0, bed: Array.isArray(p.bed) ? p.bed : null, color: p.color | 0, sel: p.sel | 0, online: false, local: false,
+      const bagLevel = Math.min(BAG.PRICES.length, p.bagLevel | 0);
+      // 0.4.0 같이하기 세계: 가방을 함께 썼으므로 처음 받는 물건으로 시작한다
+      const inv = p.inv ? Inventory.from(p.inv, SLOTS + BAG.STEP * bagLevel) : starterInventory();
+      this.players.set(id, { id, name: String(p.name || '농부').slice(0, 10), coins: p.coins | 0, bed: Array.isArray(p.bed) ? p.bed : null, color: p.color | 0, inv, bagLevel, online: false, local: false,
         body: { pos: Array.isArray(p.pos) ? p.pos.slice() : this.spawn.slice(), yaw: +p.yaw || 0, pitch: 0, hw: PLAYER.WIDTH / 2, h: PLAYER.HEIGHT } });
     }
   }
@@ -451,6 +454,7 @@ export class Game {
     this.net = null;
     if (net) await net.stop();
     this.ui.close();
+    this.ui.chatReset();
     if (this.sleeping) { const el = document.getElementById('sleep'); el.classList.remove('on'); el.hidden = true; this.sleeping = false; }
     this.passingNight = false;
     this.mode = 'single';
@@ -460,6 +464,23 @@ export class Game {
     this.titleNote = note || '';
     this.showTitle();
   }
+  // ───── 채팅 (같이하기) ─────
+  sendChat(text) {
+    const m = cleanChat(text);
+    if (!m || !this.net) return false;
+    if (this.mode === 'host') this.net.chat(this.me, m); else this.net.chat(m);
+    return true;
+  }
+  // 방장이 나눠 준 채팅 한 줄 (내가 보낸 것도 돌아온다)
+  onChat(o) {
+    if (!o || typeof o.m !== 'string') return;
+    const m = cleanChat(o.m);
+    if (!m) return;
+    const id = String(o.id || ''), mine = id === this.me.id;
+    this.ui.chatAdd({ id, name: cleanName(o.name), color: o.color | 0, m, me: mine });
+    if (!mine) { this.avatars.say(id, m); this.audio.play('chat'); }
+  }
+
   // 들어와 있는 사람들 (같이하기 화면용)
   playerList() {
     return [...this.players.values()].map((P) => ({ id: P.id, name: P.name, coins: P.coins | 0, color: P.color | 0, online: !!P.online, asleep: !!P.asleep, host: P.id === this.hostId, bed: P.bed }));
@@ -482,8 +503,9 @@ export class Game {
     setTimeout(() => {
       this.tip('welcome', '구름섬 목장에 온 걸 환영해요!', (this.input.touch ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 짧게 탭하면 쓰고, 길게 누르면 캐요.' : 'WASD로 걷고 마우스로 둘러봐요. 오른쪽 클릭으로 쓰고, 왼쪽 클릭을 누르고 있으면 캐요.') + ' 왼쪽 위 <b>목표</b>를 하나씩 따라가면 목장 일을 배울 수 있어요.');
       if (this.news03) this.tip('news03', '새로운 것이 생겼어요!', '출하 상자에 <b>건축</b>(유리·문·랜턴…)과 <b>시설</b>(스프링클러·자동 급식기·육아방·수거함·가방 늘리기) 탭이 생겼어요. 게시판의 <b>마을</b> 탭에서 코인을 기부하면 <b>경매장</b>·<b>구름 정류장</b>·<b>방앗간</b>을 지을 수 있어요. 품평회는 <b>지역·전국</b> 등급이 열렸어요.');
-      if (this.mode === 'host') this.tip('mp_host', '방을 열었어요', '같은 Wi-Fi에 있는 친구가 <b>같이하기 → 방 찾기</b>에서 들어올 수 있어요. <b>가방·동물·밭은 함께</b> 쓰고 <b>코인은 사람마다 따로</b>예요. 밤에는 <b>모두 잠들어야</b> 아침이 와요. 이 세계는 이 폰에만 저장돼요.');
-      if (this.mode === 'client') this.tip('mp_join', '같이하기', '<b>가방·동물·밭은 함께</b> 쓰고 <b>코인은 사람마다 따로</b>예요. 밤에는 <b>모두 잠들어야</b> 아침이 와요. 세계는 방장 폰에 저장돼요.');
+      const mpText = '<b>동물·밭·상자는 함께</b> 쓰고 <b>가방과 코인은 사람마다 따로</b>예요. 물건은 상자에 넣어 나눠 가져요. 밤에는 <b>모두 잠들어야</b> 아침이 와요. <b>채팅</b> 단추(PC: Enter)로 이야기해요.';
+      if (this.mode === 'host') this.tip('mp_host2', '방을 열었어요', `같은 Wi-Fi에 있는 친구가 <b>같이하기 → 방 찾기</b>에서 들어올 수 있어요. ${mpText} 이 세계는 이 폰에만 저장돼요.`);
+      if (this.mode === 'client') this.tip('mp_join2', '같이하기', `${mpText} 세계는 방장 폰에 저장돼요.`);
       if (this.migrated && this.migrated.length) this.tip('newisle', '새 섬이 생겼어요!', `<b>과수원섬</b>(북동쪽, 돼지), <b>연못섬</b>(남쪽, 오리), <b>언덕섬</b>(서쪽, 토끼)이 떠올랐어요. 출하 상자 옆에는 주문과 품평회가 열리는 <b>게시판</b>이 생겼어요.`);
     }, 800);
     this.save();
@@ -501,13 +523,16 @@ export class Game {
   onLock(locked) { this.updatePlayHint(); }
   updatePlayHint() {
     const h = document.getElementById('play-hint');
-    const show = this.playing && !this.input.touch && !this.input.locked && !this.ui.isOpen;
+    const show = this.playing && !this.input.touch && !this.input.locked && !this.ui.isOpen && !this.ui.chatOpen && !this.sleeping;
     h.hidden = !show;
     h.onclick = () => this.input.requestLock();
   }
 
   onKey(code) {
     if (!this.playing) return false;
+    // 채팅 칸이 열려 있으면 Esc로 닫기만 한다
+    if (this.ui.chatOpen) { if (code === 'Escape') { this.ui.closeChat(); return true; } return false; }
+    if ((code === 'Enter' || code === 'NumpadEnter' || code === 'KeyT') && this.mode !== 'single' && !this.ui.isOpen) { this.ui.openChat(); return true; }
     if (code === 'Escape') {
       if (this.ui.isOpen) { this.ui.close(); return true; }
       this.ui.open('menu');
@@ -832,7 +857,7 @@ export class Game {
     this.auctionT = 0.5;
     const evs = this.auction.update(this.time, this.boardDay(), this.r);
     for (const e of evs) this.auctionEvent(e);
-    if (evs.length) this.ui.auctionRefresh();
+    if (evs.length) this.ui.netRefresh();
   }
   // 경매 소식은 그 일과 관계있는 사람에게 (돈도 그 사람에게)
   auctionEvent(e) {
@@ -1698,9 +1723,9 @@ export class Game {
       else d.pos[1] = ny;
       d.sprite.position.set(d.pos[0], d.pos[1] + Math.sin(d.age * 3) * 0.06, d.pos[2]);
       if (d.pos[1] < PLAYER.VOID_Y) { this.scene.remove(d.sprite); this.drops.splice(i, 1); continue; }
-      const who = d.age > 0.5 && near.find(([pp]) => Math.hypot(d.pos[0] - pp[0], d.pos[1] - (pp[1] + 0.6), d.pos[2] - pp[2]) < 1.7);
+      const who = d.age > 0.5 && near.find(([pp, P]) => P.inv && Math.hypot(d.pos[0] - pp[0], d.pos[1] - (pp[1] + 0.6), d.pos[2] - pp[2]) < 1.7);
       if (who) {
-        if (this.inv.add(d.id, 1) === 0) {
+        if (who[1].inv.add(d.id, 1) === 0) {
           this.scene.remove(d.sprite); this.drops.splice(i, 1);
           this.withActor(who[1], () => {
             this.sound('pickup');
@@ -1817,7 +1842,10 @@ export class Game {
         if (this.actor) this.coins += rw.coins;
         else for (const P of this.players.values()) if (P.online) P.coins += rw.coins;
       }
-      for (const [k, n] of Object.entries(rw.items || {})) this.inv.add(k, n);
+      for (const [k, n] of Object.entries(rw.items || {})) {
+        if (this.actor) this.inv.add(k, n);
+        else for (const P of this.players.values()) if (P.online && P.inv) P.inv.add(k, n);
+      }
       const items = Object.entries(rw.items || {}).map(([k, n]) => `${ITEMS[k].name} ${n}`).join(', ');
       const who = this.mode !== 'single' && this.actor ? `${this.actor.name}: ` : '';
       this.withActor(null, () => {

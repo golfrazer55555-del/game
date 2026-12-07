@@ -59,6 +59,7 @@ export class Audio {
       case 'cow': this.tone(130, 0.8, 'sawtooth', 0.07, -30, 0, 3); break;
       case 'deny': this.tone(200, 0.12, 'square', 0.07, -60); break;
       case 'click': this.tone(700, 0.03, 'square', 0.05); break;
+      case 'chat': this.tone(880, 0.05, 'sine', 0.08); this.tone(1175, 0.08, 'sine', 0.07, 0, 0.06); break;
     }
   }
 }

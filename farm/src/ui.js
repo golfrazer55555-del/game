@@ -58,6 +58,13 @@ function speciesBar(list, cur) {
 }
 // 동물이 바뀌면 다시 그릴 창
 const ANIMAL_SHEETS = ['animals', 'mine', 'orders', 'contest', 'listing'];
+// 채팅에서 바로 보낼 수 있는 말
+const QUICK_CHAT = ['안녕!', '이리 와!', '여기 봐!', '고마워!', '좋아!', '잠깐만!', '잘 자!'];
+// 사람 색을 조금 밝게 (어두운 채팅 바탕에서 잘 보이게)
+function hexColor(c, lift = 0) {
+  const ch = (s) => Math.round(((c >> s) & 255) + (255 - ((c >> s) & 255)) * lift);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
 const SORTS = {
   low: ['점수 낮은 순', (an) => (a, b) => an.score(a) - an.score(b) || an.price(a) - an.price(b)],
   high: ['점수 높은 순', (an) => (a, b) => an.score(b) - an.score(a) || an.price(b) - an.price(a)],
@@ -107,6 +114,18 @@ export class UI {
     // 같이하기: 잠 화면의 '일어나기', 왼쪽 위 사람 수
     document.querySelector('#sleep .sleep-wait button').addEventListener('click', () => this.g.leaveBed());
     $('mp').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'room'); });
+    // 채팅 (같이하기)
+    this.chatLines = []; this.chatOpen = false;
+    $('b-chat').addEventListener('click', () => this.openChat());
+    $('sleep-chat').addEventListener('click', () => this.openChat());
+    $('chat-close').addEventListener('click', () => this.closeChat());
+    $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); this.sendChat($('chat-in').value); });
+    for (const t of QUICK_CHAT) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'px-btn small'; b.textContent = t;
+      b.addEventListener('click', () => this.sendChat(t));
+      $('chat-quick').appendChild(b);
+    }
     for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { this.pressing = false; }, true);
     this.el.layer.addEventListener('click', (e) => { if (e.target === this.el.layer) this.close(); });
     $('b-bag').addEventListener('click', () => this.open('bag'));
@@ -161,6 +180,7 @@ export class UI {
   // 왼쪽 위: 같이하는 사람 수
   players() {
     const g = this.g, el = $('mp');
+    $('b-chat').hidden = g.mode === 'single';
     if (g.mode === 'single') { el.hidden = true; return; }
     const on = [...g.players.values()].filter((P) => P.online);
     el.hidden = false;
@@ -293,6 +313,7 @@ export class UI {
   // ───── 창 ─────
   get isOpen() { return !!this.sheet; }
   open(kind, tab, data) {
+    if (this.chatOpen) this.closeChat(true);
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
@@ -333,6 +354,72 @@ export class UI {
     this.el.layer.hidden = true;
     this.g.onSheet(false);
   }
+  // ───── 채팅 (같이하기) ─────
+  openChat() {
+    const g = this.g;
+    if (g.mode === 'single' || !g.playing || this.chatOpen) return;
+    if (this.isOpen) this.close();
+    this.chatOpen = true;
+    document.body.classList.add('chat-open');
+    $('chatbar').hidden = false;
+    this.renderChatHist();
+    if (document.pointerLockElement) document.exitPointerLock();
+    const inp = g.input;
+    inp.enabled = false; inp.breaking = false; inp.useHeld = false; inp.useQueued = false; inp.keys.clear();
+    $('chat-in').value = '';
+    // 휴대폰은 글자판이 바로 뜨지 않게 (자주 쓰는 말만 누를 수도 있다)
+    if (!inp.touch) $('chat-in').focus();
+    g.updatePlayHint();
+  }
+  // quiet: 다른 창을 열면서 닫을 때 (그 창이 입력을 맡는다)
+  closeChat(quiet) {
+    if (!this.chatOpen) return;
+    this.chatOpen = false;
+    document.body.classList.remove('chat-open');
+    $('chatbar').hidden = true;
+    $('chat-in').blur();
+    const g = this.g;
+    if (!quiet) {
+      g.input.enabled = g.playing && !this.isOpen;
+      if (g.playing && !this.isOpen && !g.sleeping && !g.input.touch) g.input.requestLock();
+    }
+    g.updatePlayHint();
+  }
+  sendChat(text) {
+    if (this.g.sendChat(text)) $('chat-in').value = '';
+    this.closeChat();
+  }
+  chatLine(l) {
+    const d = document.createElement('div');
+    d.className = 'cl' + (l.me ? ' me' : '');
+    const b = document.createElement('b');
+    b.style.color = hexColor(PLAYER_COLORS[(l.color | 0) % PLAYER_COLORS.length], 0.35);
+    b.textContent = l.name;
+    d.append(b, document.createTextNode(l.m));
+    return d;
+  }
+  chatAdd(l) {
+    this.chatLines.push(l);
+    if (this.chatLines.length > 50) this.chatLines.shift();
+    // 왼쪽 위: 최근 5줄이 10초 동안 보였다가 사라진다
+    const log = $('chatlog'), el = this.chatLine(l);
+    log.appendChild(el);
+    while (log.children.length > 5) log.firstChild.remove();
+    setTimeout(() => el.remove(), 10200);
+    if (this.chatOpen) this.renderChatHist();
+  }
+  renderChatHist() {
+    const h = $('chat-hist');
+    h.replaceChildren(...this.chatLines.map((l) => this.chatLine(l)));
+    h.scrollTop = h.scrollHeight;
+  }
+  chatReset() {
+    this.closeChat(true);
+    this.chatLines = [];
+    $('chatlog').replaceChildren();
+    $('chat-hist').replaceChildren();
+  }
+
   // 가진 것이 바뀌어 다시 그릴 때는 보던 자리를 그대로 둔다
   refresh() { if (this.sheet) { this.sheet.keepScroll = true; this.render(); } }
 
@@ -1144,7 +1231,7 @@ export class UI {
       const addr = net.addresses.length ? net.addresses.map((a) => `<b>${esc(a)}</b>`).join(', ') : '알 수 없음';
       head = `<div class="dim">방 이름: <b>${esc(net.roomName)}</b><br>같은 Wi-Fi의 친구가 <b>같이하기 → 방 찾기</b>에서 이 방을 고르면 들어와요. 목록에 안 보이면 <b>주소로 들어가기</b>에 이 폰의 주소를 적어 주세요: ${addr}${net.port && net.port !== 47615 && lan.mode === 'app' ? ` (포트 ${net.port})` : ''}</div>`;
     } else head = '<div class="dim">방장 폰과 같은 Wi-Fi에 있어야 해요. 세계는 방장 폰에 저장되고, 내 코인과 침대 자리도 방장 폰이 기억해요.</div>';
-    body.innerHTML = `${head}<div class="dim" style="margin-top:6px">가방·동물·밭·목표는 함께 쓰고, 코인은 사람마다 따로예요. 밤에는 들어와 있는 사람이 <b>모두 잠들어야</b> 아침이 와요.</div>`;
+    body.innerHTML = `${head}<div class="dim" style="margin-top:6px">동물·밭·상자·목표는 함께 쓰고, <b>가방과 코인은 사람마다 따로</b>예요. 물건은 상자에 넣어 나눠 가져요. 밤에는 들어와 있는 사람이 <b>모두 잠들어야</b> 아침이 와요.</div>`;
     const box = document.createElement('div');
     box.className = 'list';
     box.style.marginTop = '8px';

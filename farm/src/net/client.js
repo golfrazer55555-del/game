@@ -1,7 +1,7 @@
 // 같이하기 참가자: 세계는 방장 폰에서 받아 그리고, 내 몸만 여기서 움직인다.
 // 쓰기·캐기·사고팔기는 방장 폰에 부탁하고(RPC), 바뀐 결과를 다시 받는다.
 import { lan } from './lan.js';
-import { RPC, PROTO, encodeArgs } from './rpc.js';
+import { RPC, PROTO, encodeArgs, cleanChat } from './rpc.js';
 import { Inventory } from '../items.js';
 import { Quests } from '../quests.js';
 import { Board } from '../board.js';
@@ -92,6 +92,7 @@ export class NetClient {
       case 'ad': this.g.animals.netApply(o.l, o.x); this.g.ui.netRefresh(true); break;
       case 'st': this.state(o.s); break;
       case 'ev': this.event(o); break;
+      case 'chat': this.g.onChat(o); break;
       case 'ret': { const f = this.calls.get(o.id); if (f) { this.calls.delete(o.id); f(o.r); } break; }
       default: break;
     }
@@ -152,8 +153,9 @@ export class NetClient {
 
   state(s) {
     const g = this.g;
-    if (s.bagLevel != null) g.bagLevel = s.bagLevel;
-    if (s.inv) g.inv.slots = Inventory.from({ slots: s.inv.slots }, s.inv.size).slots;
+    // 내 가방만 온다 (가방은 사람마다 따로)
+    if (s.bagLevel != null) g.me.bagLevel = s.bagLevel | 0;
+    if (s.inv) g.me.inv.slots = Inventory.from({ slots: s.inv.slots }, s.inv.size).slots;
     if (s.quests) { g.quests = Quests.from(s.quests); g.ui.quest(g.quests.cur, g.quests.prog); }
     if (s.dex) g.dex = s.dex;
     if (s.board) g.board = Board.from(s.board);
@@ -176,7 +178,7 @@ export class NetClient {
       seen.add(p.id);
       if (p.id === g.me.id) { g.me.coins = p.coins | 0; g.me.bed = p.bed || null; g.me.color = p.color | 0; g.me.asleep = !!p.asleep; g.me.name = p.name; continue; }
       let P = g.players.get(p.id);
-      if (!P) { P = { id: p.id, local: false, sel: 0 }; g.players.set(p.id, P); }
+      if (!P) { P = { id: p.id, local: false }; g.players.set(p.id, P); }
       Object.assign(P, { name: p.name, coins: p.coins | 0, color: p.color | 0, online: !!p.online, asleep: !!p.asleep, bed: p.bed || null });
     }
     for (const id of [...g.players.keys()]) if (!seen.has(id) && id !== g.me.id) g.players.delete(id);
@@ -258,6 +260,7 @@ export class NetClient {
     lan.csend({ t: 'use', a: t.animal ? t.animal.id : null, b: b ? { x: b.x, y: b.y, z: b.z, prev: b.prev } : null, s: t.sneak ? 1 : 0, sel: this.g.inv.sel });
   }
   breakAt(x, y, z) { lan.csend({ t: 'break', x, y, z }); }
+  chat(text) { const m = cleanChat(text); if (m) lan.csend({ t: 'chat', m }); }
   call(m, args) {
     const id = this.nextId++;
     lan.csend({ t: 'call', id, m, a: encodeArgs(RPC[m], args) });
