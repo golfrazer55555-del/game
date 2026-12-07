@@ -97,6 +97,9 @@ export class UI {
     this.hotSig = '';
     this.sheet = null;
     $('sheet-close').addEventListener('click', () => this.close());
+    // 창 안을 누르고 있는 동안에는 경매 줄을 바꿔 끼우지 않는다 (누르던 단추가 사라지지 않게)
+    this.el.body.addEventListener('pointerdown', () => { this.pressing = true; });
+    for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { this.pressing = false; }, true);
     this.el.layer.addEventListener('click', (e) => { if (e.target === this.el.layer) this.close(); });
     $('b-bag').addEventListener('click', () => this.open('bag'));
     $('b-dex').addEventListener('click', () => this.open('dex'));
@@ -294,21 +297,26 @@ export class UI {
     this.el.layer.hidden = true;
     this.g.onSheet(false);
   }
-  refresh() { if (this.sheet) this.render(); }
+  // 가진 것이 바뀌어 다시 그릴 때는 보던 자리를 그대로 둔다
+  refresh() { if (this.sheet) { this.sheet.keepScroll = true; this.render(); } }
 
   render() {
     const s = this.sheet;
     for (const b of this.el.tabs.children) b.classList.toggle('on', b.dataset.tab === s.tab);
     const body = this.el.body;
+    // 스크롤 위치는 지우기 전에 읽어야 한다. 내용을 비우면 브라우저가 곧바로 0으로 되돌린다
+    const top = body.scrollTop;
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
       menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility,
       village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, mill: this.renderMill,
     }[s.tab];
-    const top = body.scrollTop;
     fn.call(this, body);
-    if (s.keepScroll) { body.scrollTop = top; s.keepScroll = false; }
+    // 같은 화면을 고쳐 그릴 때는 보던 자리, 탭·화면이 바뀔 때는 맨 위
+    body.scrollTop = s.keepScroll ? top : 0;
+    s.keepScroll = false;
+    if (s.kind === 'auction') s.shape = this.auctionShape();
   }
 
   renderItems(body) {
@@ -744,19 +752,48 @@ export class UI {
   }
 
   // ───── 경매장 ─────
-  // 경매 창이 열려 있는 동안 매 프레임: 남은 시간 글자를 고치고, 값이 바뀌면 다시 그린다
+  // 경매 창을 보는 동안에도 경매는 흘러간다. 창을 통째로 다시 그리면 스크롤이 맨 위로 튀고,
+  // 누르던 단추와 적던 숫자도 사라진다. 그래서 줄이 생기거나 없어지거나 순서가 바뀔 때만 통째로 그리고,
+  // 값만 바뀐 줄은 그 자리에서 바꿔 끼운다.
+  auctionShape() {
+    const g = this.g, au = g.auction, s = this.sheet;
+    let k = s.tab + '/' + au.day;
+    if (s.tab === 'lots') k += '/' + this.shownLots().map((l) => l.id + l.state).join(',');
+    else if (s.tab === 'listing') k += '/' + au.lots.filter((l) => l.src === 'mine').map((l) => l.id + l.state).join(',') + '/' + g.animals.list.length;
+    else if (s.tab === 'request') k += '/' + au.requests.map((r) => r.id).join(',');
+    return k;
+  }
+  lotKey(l) { return `${l.price}:${l.leader}:${l.auto}:${l.end}:${l.bids.length}:${this.g.coins}`; }
+  // 경매 창이 열려 있는 동안 0.5초마다, 그리고 경매에 일이 생길 때마다
+  auctionRefresh() {
+    const s = this.sheet;
+    if (!s || s.kind !== 'auction') return;
+    const g = this.g, body = this.el.body, act = document.activeElement;
+    const typing = act && act.tagName === 'INPUT' && body.contains(act);
+    if (this.auctionShape() !== s.shape) {
+      // 누르는 중이거나 숫자를 적는 중이면 끝난 다음에 그린다
+      if (!this.pressing && !typing) { s.keepScroll = true; this.render(); }
+      return;
+    }
+    if (this.pressing) return;
+    for (const el of body.querySelectorAll('[data-lot]')) {
+      const l = g.auction.lots.find((x) => x.id === +el.dataset.lot);
+      if (!l || el.dataset.k === this.lotKey(l)) continue;
+      el.replaceWith(s.tab === 'lots' ? this.lotItem(l) : this.lotRow(l));
+      const f = body.querySelector(`[data-form="${l.id}"]`);
+      if (f) { const m = minBid(l); f.querySelector('[data-m]').textContent = m; f.querySelector('input').min = m; }
+    }
+    const head = body.querySelector('[data-head]');
+    if (head) { const h = this.lotsHead(); if (h !== s.head) { head.innerHTML = h; s.head = h; } }
+  }
   auctionTick() {
     const s = this.sheet;
     if (!s || s.kind !== 'auction') return;
     const now = performance.now();
     if (now - (this.aucT || 0) < 500) return;
     this.aucT = now;
-    const g = this.g;
-    const sig = g.auction.lots.map((l) => `${l.id}:${l.price}:${l.leader}:${l.state}`).join('|') + '/' + g.auction.day;
-    if (s.tab === 'lots' || s.tab === 'listing') {
-      if (sig !== s.sig) { s.sig = sig; s.keepScroll = true; this.render(); return; }
-      for (const el of this.el.body.querySelectorAll('[data-end]')) el.textContent = leftText(+el.dataset.end - g.time);
-    }
+    this.auctionRefresh();
+    for (const el of this.el.body.querySelectorAll('[data-end]')) el.textContent = leftText(+el.dataset.end - this.g.time);
   }
   lotRow(l) {
     const g = this.g;
@@ -773,9 +810,11 @@ export class UI {
     const row = document.createElement('div');
     const lead = l.leader === 'me';
     row.className = 'row lot' + (lead ? ' lead' : '') + (l.special ? ' special' : '') + (l.state !== 'open' ? ' closed' : '');
+    row.dataset.lot = l.id;
+    row.dataset.k = this.lotKey(l);
     let st;
     if (l.state === 'open') {
-      const who = lead ? '<b style="color:#8fe07a">내가 1등</b>' : l.leader ? (l.src === 'mine' ? `${esc(l.leader)}` : `${esc(l.leader)}`) : '아직 아무도 안 불렀어요';
+      const who = lead ? '<b style="color:#8fe07a">내가 1등</b>' : l.leader ? esc(l.leader) : '아직 아무도 안 불렀어요';
       st = `현재 <span class="coin"></span><b>${l.price}</b> · ${who} · <span data-end="${l.end}">${leftText(l.end - g.time)}</span>${l.auto && lead ? ` · 자동 ${l.auto}까지` : ''}`;
     } else if (l.state === 'won') st = `<b style="color:#8fe07a">낙찰받았어요!</b> <span class="coin"></span>${l.price}`;
     else if (l.state === 'sold') st = `<b style="color:#8fe07a">팔렸어요!</b> ${esc(l.leader)} · <span class="coin"></span>${l.price}`;
@@ -785,55 +824,73 @@ export class UI {
     row.innerHTML = `<span class="grow">${line}<br><span class="dim">${st}${last && l.state === 'open' ? `<br>최근: ${last}` : ''}</span></span>`;
     return row;
   }
-  renderLots(body) {
-    const g = this.g, au = g.auction, s = this.sheet;
-    s.sig = au.lots.map((l) => `${l.id}:${l.price}:${l.leader}:${l.state}`).join('|') + '/' + au.day;
+  shownLots() {
+    return this.g.auction.lots.filter((l) => l.src !== 'mine').sort((a, b) => (a.state !== 'open') - (b.state !== 'open') || a.end - b.end);
+  }
+  lotsHead() {
+    const g = this.g, au = g.auction;
     const special = au.lots.some((l) => l.special && l.state === 'open');
-    const lead = au.open().filter((l) => l.leader === 'me');
-    const held = lead.reduce((t, l) => t + l.mine, 0);
-    body.insertAdjacentHTML('beforeend', `<div class="dim">매일 아침 6시에 새 동물이 올라오고, 마감 때 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 <b>특별 경매</b>가 열려요.<br>
-      가진 돈: <span class="coin"></span>${g.coins}${held ? ` · 맡긴 돈 <span class="coin"></span>${held}` : ''} · 낙찰받은 동물 ${au.sold}마리${special ? ' · <b style="color:#ffe066">오늘은 특별 경매날!</b>' : ''}</div>`);
-    const lots = au.lots.filter((l) => l.src !== 'mine').sort((a, b) => (a.state !== 'open') - (b.state !== 'open') || a.end - b.end);
+    const held = au.open().filter((l) => l.leader === 'me').reduce((t, l) => t + l.mine, 0);
+    return `매일 아침 6시에 새 동물이 올라오고, 마감 때 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 <b>특별 경매</b>가 열려요.<br>
+      가진 돈: <span class="coin"></span>${g.coins}${held ? ` · 맡긴 돈 <span class="coin"></span>${held}` : ''} · 낙찰받은 동물 ${au.sold}마리${special ? ' · <b style="color:#ffe066">오늘은 특별 경매날!</b>' : ''}`;
+  }
+  // 경매 한 줄 + 부르기 단추
+  lotItem(l) {
+    const g = this.g, s = this.sheet;
+    const row = this.lotRow(l);
+    if (l.state !== 'open') return row;
+    const col = document.createElement('div');
+    col.className = 'btn-col';
+    const m = minBid(l), big = m + bidStep(m) * 4;
+    const mk = (label, amount, cls) => {
+      const b = document.createElement('button');
+      b.className = 'px-btn small ' + cls; b.innerHTML = label;
+      b.disabled = l.leader === 'me' || g.coins < amount;
+      b.addEventListener('click', () => { const r = g.bidLot(l, amount); if (!r.ok) this.toast(r.msg); s.keepScroll = true; this.render(); });
+      return b;
+    };
+    col.append(mk(`<span class="coin"></span>${m} 부르기`, m, 'primary'), mk(`<span class="coin"></span>${big}`, big, ''));
+    const auto = document.createElement('button');
+    auto.className = 'px-btn small'; auto.textContent = l.auto ? `자동 ${l.auto}` : '자동 입찰';
+    auto.addEventListener('click', () => { s.autoFor = s.autoFor === l.id ? null : l.id; s.keepScroll = true; this.render(); });
+    col.appendChild(auto);
+    row.appendChild(col);
+    return row;
+  }
+  autoForm(l) {
+    const g = this.g, s = this.sheet;
+    const m = minBid(l);
+    const f = document.createElement('div');
+    f.className = 'row';
+    f.dataset.form = l.id;
+    const def = l.auto || Math.max(m, Math.round(lotValue(l.species, l.genes) * 0.9));
+    f.innerHTML = `<span class="grow dim">이 값까지는 다른 사람이 부를 때마다 알아서 한 호가씩 더 불러요. 지금 내가 1등이 아니면 바로 <span data-m>${m}</span>코인을 불러요.</span>
+      <input class="num-input" type="number" min="${m}" step="1" value="${def}"><button class="px-btn small primary">정하기</button>`;
+    f.querySelector('button').addEventListener('click', () => {
+      const m = minBid(l);   // 적는 동안 값이 올랐을 수 있다
+      const max = Math.round(+f.querySelector('input').value || 0);
+      if (l.state !== 'open') this.toast('이미 마감된 경매예요.');
+      else if (max < m && l.leader !== 'me') { this.toast(`${m}코인 이상으로 정해 주세요.`); return; }
+      else {
+        l.auto = max;
+        if (l.leader !== 'me') { const r = g.bidLot(l, m); if (!r.ok) { this.toast(r.msg); l.auto = 0; } }
+      }
+      s.autoFor = null; s.keepScroll = true; this.render();
+    });
+    return f;
+  }
+  renderLots(body) {
+    const s = this.sheet;
+    s.head = this.lotsHead();
+    body.insertAdjacentHTML('beforeend', `<div class="dim" data-head>${s.head}</div>`);
+    const lots = this.shownLots();
     const list = document.createElement('div');
     list.className = 'list';
     list.style.marginTop = '6px';
     if (!lots.length) list.innerHTML = '<div class="dim">지금은 올라온 동물이 없어요. 내일 아침 6시에 새 동물이 올라와요.</div>';
     for (const l of lots) {
-      const row = this.lotRow(l);
-      if (l.state === 'open') {
-        const col = document.createElement('div');
-        col.className = 'btn-col';
-        const m = minBid(l), big = m + bidStep(m) * 4;
-        const mk = (label, amount, cls) => {
-          const b = document.createElement('button');
-          b.className = 'px-btn small ' + cls; b.innerHTML = label;
-          b.disabled = l.leader === 'me' || g.coins < amount;
-          b.addEventListener('click', () => { const r = g.bidLot(l, amount); if (!r.ok) this.toast(r.msg); s.keepScroll = true; this.render(); });
-          return b;
-        };
-        col.append(mk(`<span class="coin"></span>${m} 부르기`, m, 'primary'), mk(`<span class="coin"></span>${big}`, big, ''));
-        const auto = document.createElement('button');
-        auto.className = 'px-btn small'; auto.textContent = l.auto ? `자동 ${l.auto}` : '자동 입찰';
-        auto.addEventListener('click', () => { s.autoFor = s.autoFor === l.id ? null : l.id; s.keepScroll = true; this.render(); });
-        col.appendChild(auto);
-        row.appendChild(col);
-        list.appendChild(row);
-        if (s.autoFor === l.id) {
-          const f = document.createElement('div');
-          f.className = 'row';
-          const def = l.auto || Math.max(m, Math.round(lotValue(l.species, l.genes) * 0.9));
-          f.innerHTML = `<span class="grow dim">이 값까지는 다른 사람이 부를 때마다 알아서 한 호가씩 더 불러요. 지금 내가 1등이 아니면 바로 ${m}코인을 불러요.</span>
-            <input class="num-input" type="number" min="${m}" step="1" value="${def}"><button class="px-btn small primary">정하기</button>`;
-          f.querySelector('button').addEventListener('click', () => {
-            const max = Math.round(+f.querySelector('input').value || 0);
-            if (max < m && l.leader !== 'me') { this.toast(`${m}코인 이상으로 정해 주세요.`); return; }
-            l.auto = max;
-            if (l.leader !== 'me') { const r = g.bidLot(l, m); if (!r.ok) { this.toast(r.msg); l.auto = 0; } }
-            s.autoFor = null; s.keepScroll = true; this.render();
-          });
-          list.appendChild(f);
-        }
-      } else list.appendChild(row);
+      list.appendChild(this.lotItem(l));
+      if (l.state === 'open' && s.autoFor === l.id) list.appendChild(this.autoForm(l));
     }
     body.appendChild(list);
   }
@@ -875,7 +932,6 @@ export class UI {
   }
   renderListing(body) {
     const g = this.g, au = g.auction, s = this.sheet, an = g.animals;
-    s.sig = au.lots.map((l) => `${l.id}:${l.price}:${l.leader}:${l.state}`).join('|') + '/' + au.day;
     const hours = Math.round(AUCTION.LIST_TIME * 24);
     body.insertAdjacentHTML('beforeend', `<div class="dim">내 동물을 경매에 올려요. <b>${hours}시간 뒤</b>에 마감하고, 팔리면 수수료 ${Math.round(AUCTION.FEE * 100)}%를 떼고 받아요. 아무도 최저가 이상을 부르지 않으면 돌아와요. 황금 이상 동물은 출하 상자보다 훨씬 비싸게 팔려요. (한 번에 ${AUCTION.MAX_LIST}마리)</div>`);
     const mine = au.lots.filter((l) => l.src === 'mine');

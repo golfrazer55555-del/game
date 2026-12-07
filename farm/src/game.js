@@ -609,7 +609,7 @@ export class Game {
     this.auctionT = 0.5;
     const evs = this.auction.update(this.time, this.boardDay(), this.r);
     for (const e of evs) this.auctionEvent(e);
-    if (evs.length && this.ui.isOpen && this.ui.sheet.kind === 'auction') { this.ui.sheet.keepScroll = true; this.ui.render(); }
+    if (evs.length) this.ui.auctionRefresh();
   }
   auctionEvent(e) {
     const l = e.lot;
