@@ -40,6 +40,9 @@ export function setExtraWild(list) {
   for (const e of list) if (EXTRA_WILD[e.kind]) WILD[e.id] = { ...EXTRA_WILD[e.kind], extra: true };
 }
 
+// 방장이 참가자에게 보내는 동물 정보 (위치 말고)
+const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho'];
+
 export class Animals {
   constructor(scene, ctx) {
     this.scene = scene;
@@ -123,7 +126,7 @@ export class Animals {
       a.affection += 14 + a.genes.temper * 34 + ctx.r() * 10;
       ctx.fx.hearts(a, 2);
       if (a.affection >= ANIMAL.TAME_NEED) {
-        a.tamed = true; a.affection = 100; a.hunger = 100; a.name = randomName(ctx.r); a.home = 'home'; a.follow = true;
+        a.tamed = true; a.affection = 100; a.hunger = 100; a.name = randomName(ctx.r); a.home = 'home'; a.follow = true; a.followWho = ctx.actorId ? ctx.actorId() : undefined;
         ctx.fx.hearts(a, 8);
         ctx.event('tame', a);
         return { ok: true, msg: `${j(sp.name, '을/를')} 길들였어요! 이름은 「${a.name}」. 지금은 당신을 따라옵니다.` };
@@ -187,6 +190,7 @@ export class Animals {
   toggleFollow(a) {
     if (!a.tamed) return { ok: false, msg: `야생 ${j(SPECIES[a.species].name, '이에요/예요')}. ${j(ITEMS[SPECIES[a.species].tame].name, '으로/로')} 길들여 보세요.` };
     a.follow = !a.follow;
+    a.followWho = a.follow && this.ctx.actorId ? this.ctx.actorId() : undefined;
     a.path = [];
     this.ctx.fx.hearts(a, 1);
     return { ok: true, msg: a.follow ? `${j(a.name, '이가/가')} 따라옵니다.` : `${j(a.name, '이가/가')} 여기서 기다립니다.` };
@@ -206,10 +210,19 @@ export class Animals {
   prodTime(a) { return PRODUCE[a.species].time / (0.5 + a.genes.yld); }
 
   // ───── 매 프레임 ─────
+  // 가장 가까운 사람 (같이하기에서는 여러 명). players: [{ id, pos, held }]
+  nearest(a, players) {
+    let best = players[0], bd = Infinity;
+    for (const p of players) {
+      const d = Math.hypot(p.pos[0] - a.pos[0], p.pos[2] - a.pos[2]) + Math.abs(p.pos[1] - a.pos[1]) * 0.5;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
   update(dt) {
     const ctx = this.ctx;
-    const ppos = ctx.player.body.pos;
-    const held = ctx.heldId();
+    const players = ctx.players();
     const night = ctx.daylight() < 0.35;
 
     this.respawnT -= dt;
@@ -226,9 +239,12 @@ export class Animals {
       const a = this.list[i];
       // 멀리 있고 바쁘지 않은 동물은 3프레임에 한 번, 모아 둔 시간만큼 계산한다 (동물이 많을 때 성능)
       a.acc = (a.acc || 0) + dt;
+      // 따라가는 동물은 부른 사람을, 아니면 가장 가까운 사람을 본다
+      const who = (a.follow && a.followWho && players.find((p) => p.id === a.followWho)) || this.nearest(a, players);
+      const ppos = who.pos;
       const dP = Math.hypot(a.pos[0] - ppos[0], a.pos[2] - ppos[2]);
       if (dP > ANIMAL.FAR * 1.6 && !a.follow && a.love <= 0 && (this.frameN + a.id) % 3 !== 0) continue;
-      this.step(a, Math.min(a.acc, 0.25), ppos, held, night);
+      this.step(a, Math.min(a.acc, 0.25), ppos, who.held, night);
       a.acc = 0;
     }
     this.separate(dt);
@@ -538,7 +554,7 @@ export class Animals {
     // 토끼는 깡충깡충
     if (a.species === 'rabbit') m.inner.position.y = (a.speedNow || 0) > 0.2 ? Math.abs(Math.sin(a.walk * 0.8)) * 0.22 : 0;
     // 별빛 동물은 가끔 반짝인다
-    if (a.ph.color === 'X' && Math.random() < dt * 0.9) this.ctx.fx.sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
+    if (a.ph.color === 'X' && Math.random() < dt * 0.9) (this.ctx.fxLocal ? this.ctx.fxLocal() : this.ctx.fx).sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
     m.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i >> 1) % 2 ? 1 : -1) * sw; });
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;
@@ -553,8 +569,58 @@ export class Animals {
       id: a.id, species: a.species, genes: a.genes, name: a.name, tamed: a.tamed, affection: Math.round(a.affection), hunger: Math.round(a.hunger),
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
-      trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined,
+      trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined,
     };
+  }
+
+  // ───── 같이하기: 참가자 화면 ─────
+  // 방장이 보낸 동물 정보로 만들거나 고친다 (위치는 netMove로 따로 온다)
+  netApply(list, del) {
+    for (const id of del || []) { const a = this.list.find((x) => x.id === id); if (a) this.remove(a); }
+    for (const o of list || []) {
+      let a = this.list.find((x) => x.id === o.id);
+      if (!a) {
+        if (!SPECIES[o.species] || !validGenes(o.species, o.genes)) continue;
+        a = this.create({ ...o, pos: o.pos ? o.pos.slice() : [0, 0, 0] });
+        a.netPos = a.pos.slice(); a.netYaw = a.yaw;
+        continue;
+      }
+      const wool = a.wool, age = a.age;
+      for (const k of NET_FIELDS) if (k in o) a[k] = o[k];
+      if (!('trophy' in o)) a.trophy = undefined;
+      if (!('trophyTier' in o)) a.trophyTier = undefined;
+      if (!('followWho' in o)) a.followWho = undefined;
+      if (a.wool !== wool) this.rebuild(a);
+      if (a.age !== age) this.applyDims(a);
+    }
+  }
+  // 위치: [[id, x, y, z, yaw] …] (100배 정수)
+  netMove(arr) {
+    if (!arr.length) return;
+    const byId = new Map(this.list.map((a) => [a.id, a]));
+    for (const [id, x, y, z, yaw] of arr) {
+      const a = byId.get(id);
+      if (!a) continue;
+      a.netPos = [x / 100, y / 100, z / 100]; a.netYaw = yaw / 100;
+    }
+  }
+  // 받은 위치로 부드럽게 옮기고 모습만 움직인다 (생각·번식은 방장 폰이 한다)
+  remoteUpdate(dt) {
+    const k = 1 - Math.exp(-dt * 12);
+    for (const a of this.list) {
+      if (a.netPos) {
+        const dx = a.netPos[0] - a.pos[0], dy = a.netPos[1] - a.pos[1], dz = a.netPos[2] - a.pos[2];
+        if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 6) { a.pos[0] = a.netPos[0]; a.pos[1] = a.netPos[1]; a.pos[2] = a.netPos[2]; }
+        else { a.pos[0] += dx * k; a.pos[1] += dy * k; a.pos[2] += dz * k; }
+        const sp = Math.hypot(dx, dz) * k / Math.max(dt, 1e-3);
+        a.speedNow = (a.speedNow || 0) * 0.8 + Math.min(4, sp) * 0.2;
+        let d = a.netYaw - a.yaw;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        a.yaw += d * Math.min(1, dt * 10);
+      }
+      if (a.eatT > 0) a.eatT -= dt;
+      this.sync(a, dt);
+    }
   }
   toJSON() { return this.list.map((a) => this.one(a)); }
   load(list) {

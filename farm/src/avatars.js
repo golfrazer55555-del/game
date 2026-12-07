@@ -1,0 +1,116 @@
+// 같이하기: 다른 사람의 모습 (블록 사람 + 이름표)
+import * as THREE from 'three';
+import { PLAYER } from './config.js';
+
+// 사람마다 다른 옷 색 (들어온 순서대로)
+export const PLAYER_COLORS = [0x4a8fe0, 0xe0584a, 0x4ab86a, 0xe0b23c, 0xa05ae0, 0x3cc4c4, 0xe07ab4, 0x8a8a8a];
+const SKIN = 0xf0c8a0, PANTS = 0x3a4a6a, HAIR = 0x5a3a22;
+
+function nameTag(text) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  const font = 'bold 28px sans-serif';
+  g.font = font;
+  const w = Math.ceil(g.measureText(text).width) + 20;
+  c.width = w; c.height = 40;
+  g.font = font;
+  g.fillStyle = 'rgba(0,0,0,0.5)';
+  g.fillRect(0, 0, w, 40);
+  g.fillStyle = '#fff';
+  g.textBaseline = 'middle';
+  g.fillText(text, 10, 21);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }));
+  s.scale.set((w / 40) * 0.32, 0.32, 1);
+  return s;
+}
+
+function box(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+export class Avatars {
+  constructor(scene) {
+    this.scene = scene;
+    this.map = new Map(); // id → { root, parts, mats, target, … }
+  }
+
+  make(id, name, color) {
+    const shirt = PLAYER_COLORS[color % PLAYER_COLORS.length];
+    const mats = [[new THREE.MeshBasicMaterial(), SKIN], [new THREE.MeshBasicMaterial(), shirt], [new THREE.MeshBasicMaterial(), PANTS], [new THREE.MeshBasicMaterial(), HAIR]];
+    const [skin, body, pants, hair] = mats.map((m) => m[0]);
+    const root = new THREE.Group();
+    const H = PLAYER.HEIGHT; // 1.8 정도
+    const legH = H * 0.4, bodyH = H * 0.36, headS = H * 0.24;
+    // 다리와 팔은 어깨·엉덩이를 축으로 흔든다
+    const pivot = (y, x) => { const g = new THREE.Group(); g.position.set(x, y, 0); root.add(g); return g; };
+    const legL = pivot(legH, -0.11), legR = pivot(legH, 0.11);
+    legL.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
+    legR.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
+    root.add(box(0.44, bodyH, 0.24, body, 0, legH + bodyH / 2, 0));
+    const armL = pivot(legH + bodyH - 0.04, -0.3), armR = pivot(legH + bodyH - 0.04, 0.3);
+    armL.add(box(0.16, bodyH, 0.18, body, 0, -bodyH / 2 + 0.02, 0));
+    armR.add(box(0.16, bodyH, 0.18, body, 0, -bodyH / 2 + 0.02, 0));
+    const head = new THREE.Group();
+    head.position.set(0, legH + bodyH, 0);
+    head.add(box(headS, headS, headS, skin, 0, headS / 2, 0));
+    head.add(box(headS + 0.02, headS * 0.28, headS + 0.02, hair, 0, headS * 0.88, 0));
+    // 눈 (앞은 -z)
+    const eye = new THREE.MeshBasicMaterial({ color: 0x222222 });
+    head.add(box(0.05, 0.05, 0.01, eye, -0.06, headS * 0.55, -headS / 2 - 0.006));
+    head.add(box(0.05, 0.05, 0.01, eye, 0.06, headS * 0.55, -headS / 2 - 0.006));
+    mats.push([eye, 0x222222]);
+    root.add(head);
+    const tag = nameTag(name);
+    tag.position.set(0, H + 0.35, 0);
+    root.add(tag);
+    this.scene.add(root);
+    return { root, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0 };
+  }
+
+  // pos: 발 위치, yaw: 바라보는 쪽 (플레이어와 같은 뜻)
+  set(id, name, color, pos, yaw, pitch) {
+    let a = this.map.get(id);
+    if (a && (a.name !== name || a.color !== color)) { this.remove(id); a = null; }
+    if (!a) { a = this.make(id, name, color); this.map.set(id, a); }
+    if (!a.pos) { a.pos = pos.slice(); a.yaw = yaw; }
+    a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0;
+  }
+  // 이 목록에 없는 사람은 지운다
+  keep(ids) { for (const id of [...this.map.keys()]) if (!ids.has(id)) this.remove(id); }
+  remove(id) {
+    const a = this.map.get(id);
+    if (!a) return;
+    this.scene.remove(a.root);
+    a.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    this.map.delete(id);
+  }
+  clear() { for (const id of [...this.map.keys()]) this.remove(id); }
+
+  update(dt, daylight) {
+    const k = 1 - Math.exp(-dt * 14);
+    const dl = Math.max(0.35, daylight);
+    for (const a of this.map.values()) {
+      if (!a.target) continue;
+      const dx = a.target[0] - a.pos[0], dy = a.target[1] - a.pos[1], dz = a.target[2] - a.pos[2];
+      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 8) { a.pos = a.target.slice(); }
+      else { a.pos[0] += dx * k; a.pos[1] += dy * k; a.pos[2] += dz * k; }
+      const sp = Math.hypot(dx, dz) * k / Math.max(dt, 1e-3);
+      a.speed = a.speed * 0.8 + Math.min(6, sp) * 0.2;
+      let d = a.tyaw - a.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      a.yaw += d * Math.min(1, dt * 12);
+      a.walk += dt * a.speed * 3.2;
+      const sw = Math.sin(a.walk) * Math.min(0.8, a.speed * 0.25);
+      a.legL.rotation.x = sw; a.legR.rotation.x = -sw;
+      a.armL.rotation.x = -sw; a.armR.rotation.x = sw;
+      a.root.position.set(a.pos[0], a.pos[1], a.pos[2]);
+      a.root.rotation.y = a.yaw;
+      a.head.rotation.x = Math.max(-0.8, Math.min(0.8, a.pitch));
+      for (const [m, c] of a.mats) m.color.setHex(c).multiplyScalar(dl);
+    }
+  }
+}

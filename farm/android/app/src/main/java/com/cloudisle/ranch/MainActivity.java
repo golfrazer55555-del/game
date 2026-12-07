@@ -7,11 +7,14 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.cloudisle.ranch.lan.LanPlugin;
 
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 같이하기(같은 Wi-Fi) 플러그인은 앱 안에 있으므로 직접 등록한다
+        registerPlugin(LanPlugin.class);
         super.onCreate(savedInstanceState);
         // 게임하는 동안 화면이 꺼지지 않게
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

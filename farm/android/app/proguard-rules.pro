@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# 같이하기 플러그인 (웹에서 이름으로 부른다)
+-keep class com.cloudisle.ranch.lan.** { *; }

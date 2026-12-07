@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { lanRelay } from './lanrelay.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = process.argv.includes('--dist');
@@ -19,7 +20,12 @@ const types = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
 };
 
+// 같은 와이파이 주소 (같이하기 시험용 중계가 알려 준다)
+const lanAddr = Object.values(networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
+
 createServer(async (req, res) => {
+  // 같이하기 중계 (브라우저에서 시험할 때만 쓴다. 앱은 폰끼리 직접 잇는다)
+  if (await lanRelay(req, res, new URL(req.url, 'http://localhost'), lanAddr)) return;
   let url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   // 개발용: 요청할 때마다 src/를 한 파일로 묶어서 보낸다 (배포본과 같은 방식)
   if (!dist && url === '/dev-bundle.js') {

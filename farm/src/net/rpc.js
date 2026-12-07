@@ -1,0 +1,70 @@
+// 같이하기: 참가자 폰이 방장 폰에 부탁하는 일 (가방·코인·경매처럼 세계를 바꾸는 것)
+// 방장과 참가자가 같은 표를 쓴다. 동물·주문·경매는 번호로, 상점 물건·만들기는 목록 칸으로 보낸다.
+import { SHOP, SHOP_BUILD, SHOP_FACILITY, RECIPES, PRICES } from '../config.js';
+import { ITEMS } from '../items.js';
+
+export const PROTO = 1;          // 주고받는 말의 판. 다르면 들어올 수 없다
+export const MAX_PLAYERS = 6;    // 방장 포함
+
+export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY];
+
+// 이름 → 인자 꼴
+export const RPC = {
+  sell: ['item', 'int'], sellAnimals: ['animals'], buy: ['shop'], craft: ['recipe'],
+  deliverItem: ['order'], deliverAnimal: ['order', 'animal'], discardOrder: ['order'],
+  enterContest: ['animal', 'int'], donate: ['str', 'int'],
+  bidLot: ['lot', 'int'], setAuto: ['lot', 'int'], requestAnimal: ['spec'], listAnimal: ['animal', 'int'],
+  buyIsland: ['str'], buyBag: [], rename: ['animal', 'str'],
+  swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
+  toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
+};
+
+// 참가자: 보낼 꼴로
+export function encodeArgs(kinds, args) {
+  return kinds.map((k, i) => {
+    const v = args[i];
+    if (v == null) return null;
+    switch (k) {
+      case 'animal': case 'order': case 'lot': return v.id;
+      case 'animals': return v.map((a) => a.id);
+      case 'shop': return ALL_SHOP.indexOf(v);
+      case 'recipe': return RECIPES.indexOf(v);
+      default: return v;
+    }
+  });
+}
+
+const int = (v) => (Number.isFinite(+v) ? Math.round(+v) : 0);
+
+// 방장: 받은 것을 세계의 물건으로. 없어진 것이 있으면 null (부탁을 들어주지 않는다)
+export function decodeArgs(g, kinds, raw) {
+  if (!Array.isArray(raw)) raw = [];
+  const out = [];
+  for (let i = 0; i < kinds.length; i++) {
+    const v = raw[i];
+    let x;
+    switch (kinds[i]) {
+      case 'int': x = int(v); break;
+      case 'str': x = String(v == null ? '' : v).slice(0, 40); break;
+      case 'item': x = typeof v === 'string' && ITEMS[v] && PRICES[v] !== undefined ? v : null; break;
+      case 'animal': x = g.animals.list.find((a) => a.id === v) || null; break;
+      case 'animals': x = Array.isArray(v) ? g.animals.list.filter((a) => v.includes(a.id)) : null; break;
+      case 'order': x = g.board.orders.find((o) => o.id === v) || null; break;
+      case 'lot': x = g.auction.lots.find((l) => l.id === v) || null; break;
+      case 'shop': x = ALL_SHOP[int(v)] || null; break;
+      case 'recipe': x = RECIPES[int(v)] || null; break;
+      case 'pos': x = Array.isArray(v) && v.length === 3 && v.every(Number.isInteger) ? v.slice() : null; break;
+      case 'spec': x = v && typeof v === 'object' ? { species: String(v.species), color: String(v.color), pattern: String(v.pattern), trait: v.trait ? String(v.trait) : null, stars: int(v.stars) } : null; break;
+      default: x = null;
+    }
+    if (x === null) return null;
+    out.push(x);
+  }
+  return out;
+}
+
+// 돌려줄 값 (JSON으로 보낼 수 있게)
+export function plain(r) {
+  if (r === undefined) return null;
+  try { return JSON.parse(JSON.stringify(r)); } catch { return r && typeof r === 'object' ? { ok: !!r.ok, msg: r.msg } : null; }
+}

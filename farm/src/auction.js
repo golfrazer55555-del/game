@@ -155,26 +155,30 @@ export class Auction {
     return { ok: true, req, fee: q.fee };
   }
 
-  // 내 동물 올리기. animal: 저장용 동물 정보
-  list(animal, min, now, r) {
+  // 내 동물 올리기. animal: 저장용 동물 정보, seller: 올린 사람(같이하기에서 판 돈을 받는 사람)
+  list(animal, min, now, r, seller) {
     if (this.mineOpen().length >= AUCTION.MAX_LIST) return { ok: false, msg: `한 번에 ${AUCTION.MAX_LIST}마리까지 올릴 수 있어요.` };
-    const lot = this.makeLot('mine', animal.species, animal.genes, now, now + AUCTION.LIST_TIME * TIME.DAY, r, { name: animal.name, start: Math.max(1, Math.round(min)), animal });
+    const lot = this.makeLot('mine', animal.species, animal.genes, now, now + AUCTION.LIST_TIME * TIME.DAY, r, { name: animal.name, start: Math.max(1, Math.round(min)), animal, seller });
     return { ok: true, lot };
   }
 
-  // 내가 값 부르기. 돈은 맡겨 둔다 (cost만큼 내야 한다)
-  bid(lot, amount, now, coins, r) {
+  // 우리 목장 사람이 값 부르기. 돈은 맡겨 둔다 (cost만큼 내야 한다)
+  // pid: 부른 사람 (같이하기에서는 여러 명). 다른 사람이 1등이었으면 prev로 돌려줄 돈을 알려 준다
+  bid(lot, amount, now, coins, r, pid) {
     if (!lot || lot.state !== 'open' || now >= lot.end) return { ok: false, msg: '이미 끝난 경매예요.' };
-    if (lot.src === 'mine') return { ok: false, msg: '내가 올린 동물에는 값을 부를 수 없어요.' };
-    if (lot.leader === 'me') return { ok: false, msg: '지금 내가 가장 높은 값을 불렀어요.' };
+    if (lot.src === 'mine') return { ok: false, msg: '우리 목장이 올린 동물에는 값을 부를 수 없어요.' };
+    if (lot.leader === 'me' && (lot.pid || null) === (pid || null)) return { ok: false, msg: '지금 내가 가장 높은 값을 불렀어요.' };
     amount = Math.round(amount);
     if (amount < minBid(lot)) return { ok: false, msg: `${minBid(lot)}코인 이상 불러야 해요.` };
     if (coins < amount) return { ok: false, msg: '코인이 모자라요.' };
-    lot.leader = 'me'; lot.price = amount; lot.mine = amount; lot.iBid = true;
-    lot.bids.push(['me', amount, Math.round(now)]);
+    const prev = lot.leader === 'me' ? { pid: lot.pid, refund: lot.mine } : null;
+    lot.leader = 'me'; lot.pid = pid; lot.price = amount; lot.mine = amount; lot.iBid = true;
+    if (pid) { lot.bidPids = lot.bidPids || []; if (!lot.bidPids.includes(pid)) lot.bidPids.push(pid); }
+    lot.bids.push(pid ? ['me', amount, Math.round(now), pid] : ['me', amount, Math.round(now)]);
+    if (lot.bids.length > 12) lot.bids.shift();
     if (lot.end - now < AUCTION.SNIPE) lot.end = now + AUCTION.SNIPE;
     lot.nextAct = now + 3 + r() * 5;
-    return { ok: true, cost: amount };
+    return { ok: true, cost: amount, prev };
   }
 
   // 마을 사람 한 명이 값을 부른다. 부를 사람이 없으면 false
@@ -186,7 +190,7 @@ export class Auction {
     // 낼 수 있는 값까지 여유가 많을수록 크게 올려 부른다
     const amount = Math.min(b.max, need + Math.floor(r() * 0.4 * (b.max - need)));
     const wasMe = lot.leader === 'me';
-    if (wasMe) { events.push({ type: 'outbid', lot, who: b.name, price: amount, refund: lot.mine }); lot.mine = 0; }
+    if (wasMe) { events.push({ type: 'outbid', lot, who: b.name, price: amount, refund: lot.mine, pid: lot.pid }); lot.mine = 0; }
     lot.leader = b.name; lot.price = amount;
     lot.bids.push([b.name, amount, Math.round(t)]);
     if (lot.bids.length > 12) lot.bids.shift();

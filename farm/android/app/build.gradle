@@ -15,7 +15,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         // CI가 -PversionCode=실행번호 로 올려 준다 (플레이스토어는 올릴 때마다 더 큰 숫자를 요구)
         versionCode((project.findProperty('versionCode') ?: '1') as int)
-        versionName "0.3.1"
+        versionName "0.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

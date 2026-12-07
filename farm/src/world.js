@@ -22,6 +22,7 @@ export class World {
     this.farms = new Set();   // 밭 블록 위치 (비가 오면 젖는다)
     this.fruit = new Set();   // 사과나무 잎 위치 (가끔 사과가 떨어진다)
     this.dirty = new Set();   // 다시 그려야 할 청크 번호
+    this.net = null;          // 같이하기 방장: 참가자에게 보내야 할 청크 번호 (Set)
   }
   idx(x, y, z) { return (y * SZ + z) * SX + x; }
   inside(x, y, z) { return x >= 0 && y >= 0 && z >= 0 && x < SX && y < SY && z < SZ; }
@@ -52,6 +53,7 @@ export class World {
   markDirty(x, y, z) {
     const cx = (x / CHUNK) | 0, cy = (y / CHUNK) | 0, cz = (z / CHUNK) | 0;
     this.dirty.add(chunkId(cx, cy, cz));
+    if (this.net) this.net.add(chunkId(cx, cy, cz));
     // 경계 블록이면 옆 청크도 (면 가림·그늘이 바뀐다)
     const lx = x % CHUNK, ly = y % CHUNK, lz = z % CHUNK;
     if (lx === 0 && cx > 0) this.dirty.add(chunkId(cx - 1, cy, cz));
@@ -60,6 +62,61 @@ export class World {
     if (ly === CHUNK - 1 && cy < CY - 1) this.dirty.add(chunkId(cx, cy + 1, cz));
     if (lz === 0 && cz > 0) this.dirty.add(chunkId(cx, cy, cz - 1));
     if (lz === CHUNK - 1 && cz < CZ - 1) this.dirty.add(chunkId(cx, cy, cz + 1));
+  }
+  // 모양은 그대로인데 속(상자에 든 물건 등)이 바뀐 칸: 같이하기 참가자에게만 알린다
+  touch(x, y, z) {
+    if (this.net && this.inside(x, y, z)) this.net.add(chunkId((x / CHUNK) | 0, (y / CHUNK) | 0, (z / CHUNK) | 0));
+  }
+
+  // ───── 같이하기: 청크를 보낼 꼴로 묶고 풀기 ─────
+  // [청크 번호, 블록(런 렝스 → base64), 작물 [[칸, 종류, 단계]], 여물통 [[칸, {…}]], 상자 [[칸, 칸들]]]
+  packChunks(ids) {
+    const want = new Map();
+    for (const id of ids) want.set(id, [id, '', [], [], []]);
+    const cidOf = (i) => { const [x, y, z] = this.xyz(i); return chunkId((x / CHUNK) | 0, (y / CHUNK) | 0, (z / CHUNK) | 0); };
+    for (const [i, c] of this.crops) { const e = want.get(cidOf(i)); if (e) e[2].push([i, c.kind, c.stage]); }
+    for (const [i, t] of this.troughs) { const e = want.get(cidOf(i)); if (e) e[3].push([i, t]); }
+    for (const [i, c] of this.chests) { const e = want.get(cidOf(i)); if (e && c.slots.some(Boolean)) e[4].push([i, c.slots]); }
+    for (const [id, e] of want) {
+      const [cx, cy, cz] = chunkXYZ(id);
+      const out = [];
+      let prev = -1, n = 0;
+      const flush = () => { if (n) { out.push(prev); let v = n; while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; } out.push(v); } };
+      for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
+        const v = this.blocks[this.idx(x, y, z)];
+        if (v === prev) n++; else { flush(); prev = v; n = 1; }
+      }
+      flush();
+      e[1] = bytesToB64(Uint8Array.from(out));
+    }
+    return [...want.values()];
+  }
+  unpackChunk([id, b64, crops, troughs, chests]) {
+    const [cx, cy, cz] = chunkXYZ(id);
+    const bytes = b64ToBytes(b64);
+    let p = 0, v = 0, left = 0;
+    const inChunk = (i) => { const [x, y, z] = this.xyz(i); return ((x / CHUNK) | 0) === cx && ((y / CHUNK) | 0) === cy && ((z / CHUNK) | 0) === cz; };
+    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
+      if (left <= 0) {
+        v = bytes[p++];
+        let n = 0, sh = 0, c;
+        do { c = bytes[p++]; n |= (c & 0x7f) << sh; sh += 7; } while (c & 0x80);
+        left = n;
+      }
+      this.blocks[this.idx(x, y, z)] = v;
+      left--;
+    }
+    for (const m of [this.crops, this.troughs, this.chests]) for (const i of [...m.keys()]) if (inChunk(i)) m.delete(i);
+    for (const [i, kind, stage] of crops) this.crops.set(i, { kind, stage, t: 0 });
+    for (const [i, t] of troughs) this.troughs.set(i, t);
+    for (const [i, slots] of chests) this.chests.set(i, Inventory.from({ slots }));
+    // 빈 상자·여물통도 열 수 있게
+    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
+      const i = this.idx(x, y, z), b = this.blocks[i];
+      if (b === B.TROUGH && !this.troughs.has(i)) this.troughs.set(i, {});
+      else if (isStore(b) && !this.chests.has(i)) this.chests.set(i, new Inventory());
+    }
+    this.dirty.add(id);
   }
   markAllDirty() { for (let i = 0; i < CX * CY * CZ; i++) this.dirty.add(i); }
 
@@ -147,6 +204,7 @@ export class World {
           if (!put) break;
           sl.n -= put; moved += put;
           if (sl.n <= 0) inv.slots[k] = null;
+          this.touch(fx, fy, fz);
         }
       }
     }

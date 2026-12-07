@@ -7,6 +7,9 @@ import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, pheno
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
 import { ISLANDS } from './terrain.js';
 import { j } from './util.js';
+import { lan } from './net/lan.js';
+import { loadCandidates } from './storage.js';
+import { PLAYER_COLORS } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -53,6 +56,8 @@ function speciesBar(list, cur) {
   const sps = ['all', ...Object.keys(SPECIES).filter((sp) => cnt(sp) > 0)];
   return sps.map((sp) => `<button class="px-btn small${cur === sp ? ' primary' : ''}" data-f="${sp}">${sp === 'all' ? '전체' : SPECIES[sp].name} ${cnt(sp)}</button>`).join('');
 }
+// 동물이 바뀌면 다시 그릴 창
+const ANIMAL_SHEETS = ['animals', 'mine', 'orders', 'contest', 'listing'];
 const SORTS = {
   low: ['점수 낮은 순', (an) => (a, b) => an.score(a) - an.score(b) || an.price(a) - an.price(b)],
   high: ['점수 높은 순', (an) => (a, b) => an.score(b) - an.score(a) || an.price(b) - an.price(a)],
@@ -99,6 +104,9 @@ export class UI {
     $('sheet-close').addEventListener('click', () => this.close());
     // 창 안을 누르고 있는 동안에는 경매 줄을 바꿔 끼우지 않는다 (누르던 단추가 사라지지 않게)
     this.el.body.addEventListener('pointerdown', () => { this.pressing = true; });
+    // 같이하기: 잠 화면의 '일어나기', 왼쪽 위 사람 수
+    document.querySelector('#sleep .sleep-wait button').addEventListener('click', () => this.g.leaveBed());
+    $('mp').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'room'); });
     for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { this.pressing = false; }, true);
     this.el.layer.addEventListener('click', (e) => { if (e.target === this.el.layer) this.close(); });
     $('b-bag').addEventListener('click', () => this.open('bag'));
@@ -135,6 +143,30 @@ export class UI {
   }
   tick(dt) {
     if (this.nameT > 0) { this.nameT -= dt; if (this.nameT <= 0) this.el.hotName.style.opacity = 0; }
+    // 같이하기에서 바뀐 것을 받으면 다시 그린다 (누르거나 적는 중이면 끝난 뒤에)
+    if (this.netDirty) {
+      const s = this.sheet;
+      if (!s) { this.netDirty = false; return; }
+      const act = document.activeElement;
+      const typing = act && (act.tagName === 'INPUT' || act.tagName === 'SELECT') && act.type !== 'range' && this.el.body.contains(act);
+      if (this.pressing || typing) return;
+      const only = this.netDirty === 'animals';
+      this.netDirty = false;
+      if (s.kind === 'auction') this.auctionRefresh();
+      else if (!only || ANIMAL_SHEETS.includes(s.tab)) this.refresh();
+    }
+  }
+  // animals: 동물 정보만 바뀌었다 (동물을 보여 주는 창만 다시 그린다)
+  netRefresh(animals) { if (this.sheet && this.netDirty !== true) this.netDirty = animals ? 'animals' : true; }
+  // 왼쪽 위: 같이하는 사람 수
+  players() {
+    const g = this.g, el = $('mp');
+    if (g.mode === 'single') { el.hidden = true; return; }
+    const on = [...g.players.values()].filter((P) => P.online);
+    el.hidden = false;
+    el.innerHTML = `${on.map((P) => `<span class="pl-dot" style="background:#${PLAYER_COLORS[(P.color | 0) % PLAYER_COLORS.length].toString(16).padStart(6, '0')}"></span>`).join('')}${on.length}명`;
+    el.title = on.map((P) => P.name).join(', ');
+    if (this.sheet && this.sheet.kind === 'menu' && this.sheet.tab === 'room') this.netRefresh();
   }
   swing() {
     const h = this.el.held;
@@ -266,7 +298,8 @@ export class UI {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
       shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설']] },
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물']] },
-      menu: { title: '메뉴', tabs: [['menu', '설정'], ['help', '도움말']] },
+      menu: { title: '메뉴', tabs: this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
+      lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
       name: { title: '이름표', tabs: [['name', '이름 짓기']] },
       board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '품평회'], ['village', '마을']] },
@@ -287,12 +320,15 @@ export class UI {
       this.el.tabs.appendChild(b);
     }
     this.el.tabs.hidden = d.tabs.length < 2;
+    // 처음 화면에서 연 창(도움말·같이하기)은 처음 화면보다 위에
+    this.el.layer.style.zIndex = this.g.playing ? '' : '30';
     this.el.layer.hidden = false;
     this.g.onSheet(true);
     this.render();
   }
   close() {
     if (!this.sheet) return;
+    if (this.sheet.kind === 'lan') this.stopFind();
     this.sheet = null;
     this.el.layer.hidden = true;
     this.g.onSheet(false);
@@ -311,6 +347,7 @@ export class UI {
       name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
       menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility,
       village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, mill: this.renderMill,
+      lan: this.renderLan, room: this.renderRoom,
     }[s.tab];
     fn.call(this, body);
     // 같은 화면을 고쳐 그릴 때는 보던 자리, 탭·화면이 바뀔 때는 맨 위
@@ -337,7 +374,7 @@ export class UI {
       const n = document.createElement('span'); n.className = 'n'; n.textContent = it && it.n > 1 ? it.n : ''; b.appendChild(n);
       b.addEventListener('click', () => {
         if (s.pick < 0) { s.pick = i; if (i < HOTBAR) inv.sel = i; }
-        else { if (s.pick !== i) inv.swap(s.pick, i); s.pick = -1; }
+        else { const a = s.pick; s.pick = -1; if (a !== i) { this.g.swapSlots(a, i); if (this.g.mode === 'client') { inv.swap(a, i); } } }
         this.render();
       });
       grid.appendChild(b);
@@ -373,7 +410,7 @@ export class UI {
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim">${need}</span>${only ? `<br><span class="dim">${esc(ITEMS[r.out].desc || '')}</span>` : ''}</span>`);
       const b = document.createElement('button');
       b.className = 'px-btn small green'; b.textContent = '만들기'; b.disabled = !ok;
-      b.addEventListener('click', () => { this.g.craft(r); this.sheet.keepScroll = true; this.render(); });
+      b.addEventListener('click', async () => { await this.g.craft(r); this.refresh(); });
       row.appendChild(b);
       list.appendChild(row);
     }
@@ -394,7 +431,7 @@ export class UI {
       const total = ids.reduce((s, k) => s + inv.count(k) * PRICES[k], 0);
       const all = document.createElement('button');
       all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})`;
-      all.addEventListener('click', () => { for (const k of ids) this.g.sell(k, inv.count(k)); this.render(); });
+      all.addEventListener('click', async () => { all.disabled = true; for (const k of ids) await this.g.sell(k, inv.count(k)); this.refresh(); });
       list.appendChild(all);
     }
     for (const k of ids) {
@@ -405,10 +442,10 @@ export class UI {
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[k].name}</b> × ${n}<br><span class="dim">하나에 ${PRICES[k]}코인</span></span>`);
       const one = document.createElement('button');
       one.className = 'px-btn small'; one.textContent = '1개';
-      one.addEventListener('click', () => { this.g.sell(k, 1); this.render(); });
+      one.addEventListener('click', async () => { await this.g.sell(k, 1); this.refresh(); });
       const b = document.createElement('button');
       b.className = 'px-btn small green'; b.innerHTML = `모두 <span class="coin"></span>${n * PRICES[k]}`;
-      b.addEventListener('click', () => { this.g.sell(k, n); this.render(); });
+      b.addEventListener('click', async () => { b.disabled = true; await this.g.sell(k, n); this.refresh(); });
       row.append(one, b);
       list.appendChild(row);
     }
@@ -467,9 +504,9 @@ export class UI {
       const total = sel.reduce((t, a) => t + an.price(a), 0);
       const special = sel.filter((a) => a.named || a.ph.mutant).length;
       if (!confirm(`${sel.length}마리를 ${total}코인에 팔까요?${special ? `\n이름표·희귀 동물 ${special}마리가 들어 있어요.` : ''}\n판 동물은 되돌릴 수 없어요.`)) return;
-      g.sellAnimals(sel);
+      sellBtn.disabled = true;
       s.sel.clear();
-      this.render();
+      Promise.resolve(g.sellAnimals(sel)).then(() => this.refresh());
     });
   }
 
@@ -485,7 +522,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${e.price}`;
       b.disabled = this.g.coins < e.price;
-      b.addEventListener('click', () => { this.g.buy(e); this.sheet.keepScroll = true; this.render(); });
+      b.addEventListener('click', async () => { await this.g.buy(e); this.refresh(); });
       row.appendChild(b);
       list.appendChild(row);
     }
@@ -505,7 +542,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${price}`;
       b.disabled = g.coins < price;
-      b.addEventListener('click', () => { g.buyBag(); this.sheet.keepScroll = true; this.render(); });
+      b.addEventListener('click', async () => { b.disabled = true; await g.buyBag(); this.refresh(); });
       row.appendChild(b);
     }
     list.appendChild(row);
@@ -564,7 +601,7 @@ export class UI {
       f.addEventListener('click', () => { if (g.track === a.id) { g.track = null; s.keepScroll = true; this.render(); } else { g.findAnimal(a); this.close(); } });
       const b = document.createElement('button');
       b.className = 'px-btn small'; b.textContent = a.follow ? '따라오는 중' : '기다리는 중';
-      b.addEventListener('click', () => { an.toggleFollow(a); s.keepScroll = true; this.render(); });
+      b.addEventListener('click', async () => { await g.toggleFollowAnimal(a); this.refresh(); });
       col.append(f, b);
       row.appendChild(col);
       list.appendChild(row);
@@ -605,7 +642,7 @@ export class UI {
         if (o.type === 'item') {
           b.textContent = '건네기';
           b.disabled = g.inv.count(o.item) < o.n;
-          b.addEventListener('click', () => { if (g.deliverItem(o)) { s.keepScroll = true; this.render(); } });
+          b.addEventListener('click', async () => { b.disabled = true; await g.deliverItem(o); this.refresh(); });
         } else {
           b.textContent = '동물 고르기';
           b.disabled = !g.animals.list.some((a) => fits(o, a));
@@ -613,7 +650,7 @@ export class UI {
         }
         const x = document.createElement('button');
         x.className = 'px-btn small'; x.textContent = '거절';
-        x.addEventListener('click', () => { if (confirm('이 주문을 거절할까요? 내일 아침에 새 주문이 와요.')) { g.discardOrder(o); s.keepScroll = true; this.render(); } });
+        x.addEventListener('click', async () => { if (confirm('이 주문을 거절할까요? 내일 아침에 새 주문이 와요.')) { await g.discardOrder(o); this.refresh(); } });
         col.append(b, x);
         row.appendChild(col);
       }
@@ -636,7 +673,8 @@ export class UI {
       b.className = 'px-btn small primary'; b.textContent = '보내기';
       b.addEventListener('click', () => {
         if ((a.named || a.ph.mutant) && !confirm(`${a.named ? '이름표를 단' : '희귀한'} ${j(a.name, '을/를')} 정말 보낼까요?`)) return;
-        if (g.deliverAnimal(o, a)) { s.pickOrder = null; this.render(); }
+        b.disabled = true;
+        Promise.resolve(g.deliverAnimal(o, a)).then((ok) => { if (ok) s.pickOrder = null; if (this.sheet === s) this.render(); });
       });
       row.appendChild(b);
       list.appendChild(row);
@@ -698,14 +736,15 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'px-btn small primary'; b.textContent = '출전';
       b.disabled = g.coins < T.fee;
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
         if (!confirm(`${j(a.name, '을/를')} ${T.name} 품평회에 내보낼까요? (${sc}점, 예상 ${place}등)${T.fee ? `\n참가비 ${T.fee}코인을 내요.` : ''}\n이번 품평회에는 한 번만 나갈 수 있어요.`)) return;
-        const res = g.enterContest(a, tier);
+        b.disabled = true;
+        const res = await g.enterContest(a, tier);
         if (res) {
           const items = Object.entries(res.reward.items).map(([k, n]) => ` + ${ITEMS[k].name} ${n}`).join('');
           this.toast(`${T.name} 품평회 결과: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · 상금 ${res.reward.coins}코인${items}`, res.place === 1 ? 'gold' : 'good', 5);
         }
-        this.render();
+        if (this.sheet) this.refresh();
       });
       row.appendChild(b);
       list.appendChild(row);
@@ -741,7 +780,7 @@ export class UI {
           d.className = 'px-btn small' + (n === left ? ' primary' : '');
           d.innerHTML = `${label}`;
           d.disabled = g.coins < Math.min(n, left) || g.coins <= 0;
-          d.addEventListener('click', () => { g.donate(b.id, n); this.sheet.keepScroll = true; this.render(); });
+          d.addEventListener('click', async () => { d.disabled = true; await g.donate(b.id, n); this.refresh(); });
           col.appendChild(d);
         }
       }
@@ -763,7 +802,10 @@ export class UI {
     else if (s.tab === 'request') k += '/' + au.requests.map((r) => r.id).join(',');
     return k;
   }
-  lotKey(l) { return `${l.price}:${l.leader}:${l.auto}:${l.end}:${l.bids.length}:${this.g.coins}`; }
+  lotKey(l) { return `${l.price}:${l.leader}:${l.pid}:${l.auto}:${l.autoPid}:${l.end}:${l.bids.length}:${this.g.coins}`; }
+  // 내가 1등인가 (같이하기에서는 우리 목장의 다른 사람이 1등일 수도 있다)
+  myLead(l) { return l.leader === 'me' && (!l.pid || l.pid === this.g.me.id); }
+  pname(pid) { const P = this.g.playerById(pid); return P ? P.name : '우리 목장'; }
   // 경매 창이 열려 있는 동안 0.5초마다, 그리고 경매에 일이 생길 때마다
   auctionRefresh() {
     const s = this.sheet;
@@ -808,19 +850,20 @@ export class UI {
       line = `<b>${esc(l.name)}</b> · ${esc(a.ph.label)}${rareTag(a.ph)} <span class="gl">(${['수수께끼', ...tags].filter(Boolean).join(' · ')})</span><br><span style="font-size:11px">${t}</span><br><span class="gene">색 ${esc(col)}/? · 무늬 ${esc(pat)}/? · <span class="hid">숨은 유전자: ???</span></span>`;
     }
     const row = document.createElement('div');
-    const lead = l.leader === 'me';
+    const lead = this.myLead(l);
     row.className = 'row lot' + (lead ? ' lead' : '') + (l.special ? ' special' : '') + (l.state !== 'open' ? ' closed' : '');
     row.dataset.lot = l.id;
     row.dataset.k = this.lotKey(l);
     let st;
     if (l.state === 'open') {
-      const who = lead ? '<b style="color:#8fe07a">내가 1등</b>' : l.leader ? esc(l.leader) : '아직 아무도 안 불렀어요';
-      st = `현재 <span class="coin"></span><b>${l.price}</b> · ${who} · <span data-end="${l.end}">${leftText(l.end - g.time)}</span>${l.auto && lead ? ` · 자동 ${l.auto}까지` : ''}`;
-    } else if (l.state === 'won') st = `<b style="color:#8fe07a">낙찰받았어요!</b> <span class="coin"></span>${l.price}`;
+      const who = lead ? '<b style="color:#8fe07a">내가 1등</b>' : l.leader === 'me' ? `<b style="color:#8fc8ff">${esc(this.pname(l.pid))} 1등</b>` : l.leader ? esc(l.leader) : '아직 아무도 안 불렀어요';
+      const auto = l.auto && l.autoPid === g.me.id ? ` · 자동 ${l.auto}까지` : '';
+      st = `현재 <span class="coin"></span><b>${l.price}</b> · ${who} · <span data-end="${l.end}">${leftText(l.end - g.time)}</span>${auto}`;
+    } else if (l.state === 'won') st = `<b style="color:#8fe07a">낙찰받았어요!</b>${g.mode !== 'single' && l.pid ? ` ${esc(this.pname(l.pid))}` : ''} <span class="coin"></span>${l.price}`;
     else if (l.state === 'sold') st = `<b style="color:#8fe07a">팔렸어요!</b> ${esc(l.leader)} · <span class="coin"></span>${l.price}`;
     else if (l.state === 'lost') st = `${esc(l.leader)}에게 낙찰 · <span class="coin"></span>${l.price}`;
     else st = l.src === 'mine' ? '아무도 사지 않아 돌아왔어요' : '아무도 사지 않았어요';
-    const last = l.bids.slice(-2).reverse().map(([w, p]) => `${w === 'me' ? '나' : esc(w)} ${p}`).join(' ← ');
+    const last = l.bids.slice(-2).reverse().map(([w, p, , pid]) => `${w === 'me' ? (pid && pid !== g.me.id ? esc(this.pname(pid)) : '나') : esc(w)} ${p}`).join(' ← ');
     row.innerHTML = `<span class="grow">${line}<br><span class="dim">${st}${last && l.state === 'open' ? `<br>최근: ${last}` : ''}</span></span>`;
     return row;
   }
@@ -830,7 +873,7 @@ export class UI {
   lotsHead() {
     const g = this.g, au = g.auction;
     const special = au.lots.some((l) => l.special && l.state === 'open');
-    const held = au.open().filter((l) => l.leader === 'me').reduce((t, l) => t + l.mine, 0);
+    const held = au.open().filter((l) => this.myLead(l)).reduce((t, l) => t + l.mine, 0);
     return `매일 아침 6시에 새 동물이 올라오고, 마감 때 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 <b>특별 경매</b>가 열려요.<br>
       가진 돈: <span class="coin"></span>${g.coins}${held ? ` · 맡긴 돈 <span class="coin"></span>${held}` : ''} · 낙찰받은 동물 ${au.sold}마리${special ? ' · <b style="color:#ffe066">오늘은 특별 경매날!</b>' : ''}`;
   }
@@ -845,13 +888,14 @@ export class UI {
     const mk = (label, amount, cls) => {
       const b = document.createElement('button');
       b.className = 'px-btn small ' + cls; b.innerHTML = label;
-      b.disabled = l.leader === 'me' || g.coins < amount;
-      b.addEventListener('click', () => { const r = g.bidLot(l, amount); if (!r.ok) this.toast(r.msg); s.keepScroll = true; this.render(); });
+      b.disabled = this.myLead(l) || g.coins < amount;
+      b.addEventListener('click', async () => { b.disabled = true; const r = await g.bidLot(l, amount); if (r && !r.ok) this.toast(r.msg); this.refresh(); });
       return b;
     };
     col.append(mk(`<span class="coin"></span>${m} 부르기`, m, 'primary'), mk(`<span class="coin"></span>${big}`, big, ''));
     const auto = document.createElement('button');
-    auto.className = 'px-btn small'; auto.textContent = l.auto ? `자동 ${l.auto}` : '자동 입찰';
+    const myAuto = l.auto && l.autoPid === g.me.id;
+    auto.className = 'px-btn small'; auto.textContent = myAuto ? `자동 ${l.auto}` : '자동 입찰';
     auto.addEventListener('click', () => { s.autoFor = s.autoFor === l.id ? null : l.id; s.keepScroll = true; this.render(); });
     col.appendChild(auto);
     row.appendChild(col);
@@ -863,19 +907,15 @@ export class UI {
     const f = document.createElement('div');
     f.className = 'row';
     f.dataset.form = l.id;
-    const def = l.auto || Math.max(m, Math.round(lotValue(l.species, l.genes) * 0.9));
+    const def = (l.autoPid === g.me.id && l.auto) || Math.max(m, Math.round(lotValue(l.species, l.genes) * 0.9));
     f.innerHTML = `<span class="grow dim">이 값까지는 다른 사람이 부를 때마다 알아서 한 호가씩 더 불러요. 지금 내가 1등이 아니면 바로 <span data-m>${m}</span>코인을 불러요.</span>
       <input class="num-input" type="number" min="${m}" step="1" value="${def}"><button class="px-btn small primary">정하기</button>`;
-    f.querySelector('button').addEventListener('click', () => {
-      const m = minBid(l);   // 적는 동안 값이 올랐을 수 있다
+    f.querySelector('button').addEventListener('click', async () => {
       const max = Math.round(+f.querySelector('input').value || 0);
-      if (l.state !== 'open') this.toast('이미 마감된 경매예요.');
-      else if (max < m && l.leader !== 'me') { this.toast(`${m}코인 이상으로 정해 주세요.`); return; }
-      else {
-        l.auto = max;
-        if (l.leader !== 'me') { const r = g.bidLot(l, m); if (!r.ok) { this.toast(r.msg); l.auto = 0; } }
-      }
-      s.autoFor = null; s.keepScroll = true; this.render();
+      f.querySelector('input').blur();
+      const r = await g.setAuto(l, max);
+      if (r && !r.ok) { this.toast(r.msg); if (r.msg && r.msg.includes('이상으로')) return; }
+      s.autoFor = null; this.refresh();
     });
     return f;
   }
@@ -924,10 +964,11 @@ export class UI {
       rq[k] = k === 'stars' ? +v : v;
       s.keepScroll = true; this.render();
     }));
-    body.querySelector('#rq-go').addEventListener('click', () => {
-      const r = g.requestAnimal(spec);
-      this.toast(r.ok ? `의뢰를 맡겼어요! ${r.req.day + 1}일차 아침 경매에 올라와요.` : r.msg, r.ok ? 'good' : '');
-      s.keepScroll = true; this.render();
+    body.querySelector('#rq-go').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      const r = await g.requestAnimal(spec);
+      if (r) this.toast(r.ok ? `의뢰를 맡겼어요! ${r.req.day + 1}일차 아침 경매에 올라와요.` : r.msg, r.ok ? 'good' : '');
+      this.refresh();
     });
   }
   renderListing(body) {
@@ -935,6 +976,7 @@ export class UI {
     const hours = Math.round(AUCTION.LIST_TIME * 24);
     body.insertAdjacentHTML('beforeend', `<div class="dim">내 동물을 경매에 올려요. <b>${hours}시간 뒤</b>에 마감하고, 팔리면 수수료 ${Math.round(AUCTION.FEE * 100)}%를 떼고 받아요. 아무도 최저가 이상을 부르지 않으면 돌아와요. 황금 이상 동물은 출하 상자보다 훨씬 비싸게 팔려요. (한 번에 ${AUCTION.MAX_LIST}마리)</div>`);
     const mine = au.lots.filter((l) => l.src === 'mine');
+    if (mine.length && g.mode !== 'single') body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-top:4px">우리 목장이 올린 동물이에요. 팔린 돈은 올린 사람이 받아요.</div>');
     if (mine.length) {
       const ml = document.createElement('div');
       ml.className = 'list';
@@ -961,12 +1003,14 @@ export class UI {
       const col = document.createElement('div');
       col.className = 'btn-col';
       col.innerHTML = `<span class="dim" style="font-size:11px">최저가</span><input class="num-input" type="number" min="1" step="1" value="${base}"><button class="px-btn small primary"${full ? ' disabled' : ''}>올리기</button>`;
-      col.querySelector('button').addEventListener('click', () => {
+      col.querySelector('button').addEventListener('click', async (e) => {
         const min = Math.max(1, Math.round(+col.querySelector('input').value || 1));
         if ((a.named || a.ph.mutant) && !confirm(`${a.named ? '이름표를 단' : '희귀한'} ${j(a.name, '을/를')} 최저가 ${min}코인에 올릴까요?`)) return;
-        const r = g.listAnimal(a, min);
-        this.toast(r.ok ? `${j(a.name, '을/를')} 경매에 올렸어요. ${hours}시간 뒤에 마감해요.` : r.msg, r.ok ? 'good' : '');
-        s.keepScroll = true; this.render();
+        e.currentTarget.disabled = true;
+        col.querySelector('input').blur();
+        const r = await g.listAnimal(a, min);
+        if (r) this.toast(r.ok ? `${j(a.name, '을/를')} 경매에 올렸어요. ${hours}시간 뒤에 마감해요.` : r.msg, r.ok ? 'good' : '');
+        this.refresh();
       });
       row.appendChild(col);
       list.appendChild(row);
@@ -989,9 +1033,10 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${price}`;
       b.disabled = g.coins < price;
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
         if (!confirm(`${k.name}을 ${price}코인에 띄울까요?`)) return;
-        if (g.buyIsland(kind)) this.close();
+        b.disabled = true;
+        if (await g.buyIsland(kind)) this.close(); else this.refresh();
       });
       row.appendChild(b);
       list.appendChild(row);
@@ -1008,17 +1053,8 @@ export class UI {
     const g = this.g, d = this.sheet.data;
     const chest = d && g.world.chest(d.x, d.y, d.z);
     if (!chest) { this.close(); return; }
-    const inv = g.inv;
-    const move = (src, dst, i) => {
-      const it = src.slots[i];
-      if (!it) return;
-      const left = dst.add(it.id, it.n);
-      if (left === it.n) { this.toast('넣을 자리가 없어요.'); return; }
-      if (left === 0) src.slots[i] = null; else it.n = left;
-      g.audio.play('click');
-      this.sheet.keepScroll = true;
-      this.render();
-    };
+    const inv = g.inv, pos = [d.x, d.y, d.z];
+    const move = async (from, i) => { await g.chestMove(pos, from, i); this.refresh(); };
     const grid = (store, other, label, from) => {
       const wrap = document.createElement('div');
       wrap.innerHTML = `<div class="dim">${label}</div>`;
@@ -1032,7 +1068,7 @@ export class UI {
         b.appendChild(iconCanvas(it && it.id));
         const n = document.createElement('span'); n.className = 'n'; n.textContent = it && it.n > 1 ? it.n : ''; b.appendChild(n);
         if (it) b.title = ITEMS[it.id].name;
-        b.addEventListener('click', () => move(store, other, i));
+        b.addEventListener('click', () => move(from, i));
         gr.appendChild(b);
         if (from === 'bag' && i === HOTBAR - 1) { const sep = document.createElement('div'); sep.style.gridColumn = '1 / -1'; sep.style.height = '4px'; gr.appendChild(sep); }
       }
@@ -1047,14 +1083,8 @@ export class UI {
     const nm = (d.title || '상자');
     cols.append(grid(chest, inv, nm, 'chest'), grid(inv, chest, '가방', 'bag'));
     body.appendChild(cols);
-    body.querySelector('#c-in').addEventListener('click', () => {
-      for (let i = HOTBAR; i < inv.slots.length; i++) { const it = inv.slots[i]; if (!it) continue; const left = chest.add(it.id, it.n); if (left === 0) inv.slots[i] = null; else it.n = left; }
-      g.audio.play('click'); this.render();
-    });
-    body.querySelector('#c-out').addEventListener('click', () => {
-      for (let i = 0; i < chest.slots.length; i++) { const it = chest.slots[i]; if (!it) continue; const left = inv.add(it.id, it.n); if (left === 0) chest.slots[i] = null; else it.n = left; }
-      g.audio.play('click'); this.render();
-    });
+    body.querySelector('#c-in').addEventListener('click', async () => { await g.chestAll(pos, 'in'); this.refresh(); });
+    body.querySelector('#c-out').addEventListener('click', async () => { await g.chestAll(pos, 'out'); this.refresh(); });
   }
 
   renderName(body) {
@@ -1066,7 +1096,7 @@ export class UI {
         <button class="px-btn primary" id="n-ok">이름 짓기</button>
       </div>`;
     const input = body.querySelector('#n-input');
-    const ok = () => { if (this.g.rename(a, input.value)) this.close(); };
+    const ok = async () => { input.blur(); if (await this.g.rename(a, input.value)) this.close(); };
     body.querySelector('#n-ok').addEventListener('click', ok);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
     setTimeout(() => { input.focus(); input.select(); }, 50);
@@ -1081,20 +1111,144 @@ export class UI {
       <div class="setting"><label><input type="checkbox" id="s-hq" ${g.settings.hq ? 'checked' : ''}> 선명한 화면 (느린 휴대폰에서는 끄세요)</label></div>
       <div class="menu-col" style="margin-top:12px">
         <button class="px-btn primary" id="m-resume">계속하기</button>
-        <button class="px-btn" id="m-save">지금 저장하기</button>
+        ${g.mode === 'client' ? '' : '<button class="px-btn" id="m-save">지금 저장하기</button>'}
         <button class="px-btn" id="m-tips">처음 안내 다시 보기</button>
-        <button class="px-btn" id="m-title">처음 화면으로</button>
+        <button class="px-btn" id="m-title">${{ single: '처음 화면으로', host: '방 닫고 처음 화면으로', client: '방에서 나가기' }[g.mode]}</button>
       </div>
-      <div class="dim" style="margin-top:8px">게임은 30초마다, 그리고 앱을 내릴 때 저절로 저장돼요.</div>`;
+      <div class="dim" style="margin-top:8px">${g.mode === 'client' ? '같이하기 세계는 방장 폰에 저장돼요.' : '게임은 30초마다, 그리고 앱을 내릴 때 저절로 저장돼요.'}</div>`;
     body.querySelector('#s-sens').addEventListener('input', (e) => { g.settings.sens = +e.target.value; body.querySelector('#s-sens-v').textContent = g.settings.sens.toFixed(1); g.applySettings(); });
     body.querySelector('#s-auto').addEventListener('change', (e) => { g.settings.autoJump = e.target.checked; g.applySettings(); });
     body.querySelector('#s-sound').addEventListener('change', (e) => { g.settings.sound = e.target.checked; g.applySettings(); });
     body.querySelector('#s-hq').addEventListener('change', (e) => { g.settings.hq = e.target.checked; g.applySettings(); });
     body.querySelector('#m-resume').addEventListener('click', () => this.close());
-    body.querySelector('#m-save').addEventListener('click', () => { g.save(); this.toast('저장했어요.', 'good'); });
+    const sv = body.querySelector('#m-save');
+    if (sv) sv.addEventListener('click', () => { g.save(); this.toast('저장했어요.', 'good'); });
     body.querySelector('#m-tips').addEventListener('click', () => { g.tips = {}; this.close(); this.toast('처음 안내를 다시 보여 줄게요.', 'good'); g.tip('welcome', '구름섬 목장 안내', '왼쪽 위 <b>목표</b>를 하나씩 따라가 보세요. 새로운 것을 처음 만나면 이런 안내가 다시 나와요.'); });
-    body.querySelector('#m-title').addEventListener('click', () => { this.close(); g.toTitle(); });
+    body.querySelector('#m-title').addEventListener('click', () => this.leaveAsk());
   }
+  leaveAsk() {
+    const g = this.g;
+    const others = [...g.players.values()].filter((P) => P.online && P !== g.me).length;
+    if (g.mode === 'host' && others && !confirm(`방을 닫으면 함께하던 ${others}명도 나가게 돼요. 세계는 이 폰에 저장돼요. 닫을까요?`)) return;
+    this.close();
+    g.toTitle();
+  }
+
+  // ───── 같이하기: 메뉴의 방 정보 ─────
+  renderRoom(body) {
+    const g = this.g, net = g.net;
+    const host = g.mode === 'host';
+    const list = g.playerList().sort((a, b) => b.online - a.online || (b.host ? 1 : 0) - (a.host ? 1 : 0));
+    let head = '';
+    if (host && net) {
+      const addr = net.addresses.length ? net.addresses.map((a) => `<b>${esc(a)}</b>`).join(', ') : '알 수 없음';
+      head = `<div class="dim">방 이름: <b>${esc(net.roomName)}</b><br>같은 Wi-Fi의 친구가 <b>같이하기 → 방 찾기</b>에서 이 방을 고르면 들어와요. 목록에 안 보이면 <b>주소로 들어가기</b>에 이 폰의 주소를 적어 주세요: ${addr}${net.port && net.port !== 47615 && lan.mode === 'app' ? ` (포트 ${net.port})` : ''}</div>`;
+    } else head = '<div class="dim">방장 폰과 같은 Wi-Fi에 있어야 해요. 세계는 방장 폰에 저장되고, 내 코인과 침대 자리도 방장 폰이 기억해요.</div>';
+    body.innerHTML = `${head}<div class="dim" style="margin-top:6px">가방·동물·밭·목표는 함께 쓰고, 코인은 사람마다 따로예요. 밤에는 들어와 있는 사람이 <b>모두 잠들어야</b> 아침이 와요.</div>`;
+    const box = document.createElement('div');
+    box.className = 'list';
+    box.style.marginTop = '8px';
+    for (const p of list) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const dot = `<span class="pl-dot" style="background:#${PLAYER_COLORS[p.color % PLAYER_COLORS.length].toString(16).padStart(6, '0')}"></span>`;
+      const tags = [p.host ? '방장' : '', p.id === g.me.id ? '나' : '', p.online ? (p.asleep ? '자는 중' : '') : '나가 있음'].filter(Boolean).join(' · ');
+      row.innerHTML = `<span class="grow">${dot}<b>${esc(p.name)}</b> <span class="dim">${tags}</span></span><span class="money"><span class="coin"></span>${p.coins}</span>`;
+      if (host && p.online && p.id !== g.me.id) {
+        const k = document.createElement('button');
+        k.className = 'px-btn small'; k.textContent = '내보내기';
+        k.addEventListener('click', () => { if (confirm(`${p.name}님을 방에서 내보낼까요?`)) { net.kick(g.playerById(p.id)); } });
+        row.appendChild(k);
+      }
+      box.appendChild(row);
+    }
+    body.appendChild(box);
+    const out = document.createElement('button');
+    out.className = 'px-btn'; out.style.marginTop = '10px';
+    out.textContent = host ? '방 닫고 처음 화면으로' : '방에서 나가기';
+    out.addEventListener('click', () => this.leaveAsk());
+    body.appendChild(out);
+  }
+
+  // ───── 같이하기: 방 만들기 · 찾기 (처음 화면) ─────
+  renderLan(body) {
+    const g = this.g, s = this.sheet;
+    body.innerHTML = `<div class="dim">같은 Wi-Fi에 연결된 휴대폰끼리 함께 해요. 인터넷 서버 없이 <b>방장 폰이 방</b>이 돼요. 같이하기 세계는 혼자 하기 세계와 따로 있고, <b>방장 폰에만</b> 저장돼요.</div>
+      <div class="toolbar" style="margin-top:8px"><span>내 별명</span><input class="name-input" id="l-name" maxlength="10" placeholder="농부" value="${esc(g.profile.name || '')}" autocomplete="off" style="width:160px"><button class="px-btn small" id="l-name-ok">바꾸기</button></div>
+      <div id="l-body" style="margin-top:8px"><div class="dim">같이하기를 준비하는 중…</div></div>`;
+    const nameIn = body.querySelector('#l-name');
+    const saveName = () => {
+      const v = nameIn.value.replace(/[<>&"]/g, '').trim().slice(0, 10);
+      g.profile.name = v; g.saveProfile();
+      nameIn.blur();
+      this.toast(`별명: ${g.myName}`, 'good');
+    };
+    body.querySelector('#l-name-ok').addEventListener('click', saveName);
+    nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
+    lan.detect().then(async (mode) => {
+      if (this.sheet !== s) return;
+      const el = body.querySelector('#l-body');
+      if (!mode) {
+        el.innerHTML = '<div class="dim"><b>같이하기는 안드로이드 앱에서 할 수 있어요.</b> 웹 브라우저는 다른 폰과 바로 이야기할 수 없어요.</div>';
+        return;
+      }
+      const saved = (await loadCandidates('multi'))[0];
+      if (this.sheet !== s) return;
+      const info = saved ? `${Math.floor(saved.time / TIME.DAY) + 1}일차 · 동물 ${(saved.animals || []).filter((a) => a.tamed).length}마리` : '';
+      el.innerHTML = `<h3 style="margin:4px 0">방 만들기</h3>
+        <div class="toolbar">${saved ? `<button class="px-btn primary" id="l-cont">이어서 방 열기 <span class="dim">(${esc(info)})</span></button>` : ''}<button class="px-btn${saved ? '' : ' primary'}" id="l-new">새 세계로 방 열기</button></div>
+        <h3 style="margin:12px 0 4px">방 찾기</h3>
+        <div class="dim">같은 Wi-Fi에 열린 방이 여기에 나타나요.</div>
+        <div class="list" id="l-rooms" style="margin-top:6px"></div>
+        ${mode === 'app' ? `<div class="toolbar" style="margin-top:8px"><span class="dim">목록에 안 보이면</span><input class="name-input" id="l-ip" placeholder="192.168.0.10" inputmode="decimal" autocomplete="off" style="width:170px"><button class="px-btn small" id="l-ip-go">주소로 들어가기</button></div>` : ''}
+        <div class="dim" id="l-msg" style="margin-top:6px"></div>`;
+      const busy = (msg) => { for (const b of el.querySelectorAll('button')) b.disabled = !!msg; el.querySelector('#l-msg').textContent = msg || ''; };
+      const cont = el.querySelector('#l-cont');
+      if (cont) cont.addEventListener('click', () => { busy('방을 여는 중…'); g.hostGame(false).then((ok) => { if (!ok && this.sheet === s) busy(''); }); });
+      el.querySelector('#l-new').addEventListener('click', () => {
+        if (saved && !confirm('같이하기 세계를 새로 만들까요? 지금까지의 같이하기 세계는 지워져요. (혼자 하기 세계는 그대로예요)')) return;
+        busy('방을 여는 중…');
+        g.hostGame(true).then((ok) => { if (!ok && this.sheet === s) busy(''); });
+      });
+      const join = (room) => { busy(`${room.name || room.host}에 들어가는 중…`); g.joinGame(room).then((ok) => { if (!ok && this.sheet === s) busy(''); }); };
+      const ipGo = el.querySelector('#l-ip-go');
+      if (ipGo) ipGo.addEventListener('click', () => {
+        const v = el.querySelector('#l-ip').value.trim();
+        const m = /^([\w.-]+)(?::(\d+))?$/.exec(v);
+        if (!m) { this.toast('주소를 확인해 주세요. 예) 192.168.0.10'); return; }
+        el.querySelector('#l-ip').blur();
+        join({ host: m[1], port: m[2] ? +m[2] : 47615, name: m[1] });
+      });
+      // 찾은 방: 몇 초 동안 소식이 없으면 지운다
+      const rooms = new Map();
+      const draw = () => {
+        const box = el.querySelector('#l-rooms');
+        if (!box) return;
+        const now = Date.now();
+        for (const [k, r] of rooms) if (now - r.seen > 4500) rooms.delete(k);
+        const sig = [...rooms.values()].map((r) => `${r.host}:${r.port}:${r.name}:${r.players}:${r.info}`).join('|');
+        if (sig === box.dataset.sig) return;
+        box.dataset.sig = sig;
+        box.innerHTML = rooms.size ? '' : '<div class="dim">찾는 중… 방장 폰에서 방을 열고, 두 폰이 같은 Wi-Fi인지 확인해 주세요.</div>';
+        for (const r of rooms.values()) {
+          const row = document.createElement('div');
+          row.className = 'row room-row';
+          row.innerHTML = `<span class="grow"><b>${esc(r.name || '이름 없는 방')}</b><br><span class="dim">${esc(r.info || '')} · ${r.players + 1}명${r.host !== 'relay' ? ` · ${esc(r.host)}` : ''}</span></span>`;
+          const b = document.createElement('button');
+          b.className = 'px-btn small primary'; b.textContent = '들어가기';
+          b.addEventListener('click', () => join(r));
+          row.appendChild(b);
+          box.appendChild(row);
+        }
+      };
+      this.findTimer = setInterval(draw, 1000);
+      draw();
+      if (!(await lan.permission())) { el.querySelector('#l-msg').textContent = '근처 기기 권한을 허락해야 방을 찾을 수 있어요.'; return; }
+      if (this.sheet !== s) return;
+      lan.find((r) => { rooms.set(`${r.host}:${r.port}`, { ...r, seen: Date.now() }); });
+    });
+  }
+  stopFind() { clearInterval(this.findTimer); this.findTimer = null; lan.stopFind(); }
 
   renderHelp(body) {
     body.innerHTML = `<div class="help">
