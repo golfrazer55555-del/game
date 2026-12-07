@@ -178,6 +178,15 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .contest-head { background: #0003; padding: 6px 8px; margin-bottom: 8px; line-height: 1.6; }
 .result { margin-top: 10px; padding: 10px; text-align: center; font-size: 15px; font-weight: bold; background: #0004; border: 2px solid var(--edge); }
 .result.p1 { border-color: var(--yel); color: #fff4c4; }
+.pbar { display: inline-block; width: 160px; max-width: 60%; height: 8px; background: #0006; vertical-align: middle; border: 1px solid #0008; }
+.pbar i { display: block; height: 100%; background: var(--grn); }
+.swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #000a; vertical-align: -1px; }
+.num-input { font: inherit; font-size: 13px; width: 84px; padding: 4px 6px; background: #fff; color: #222; border: 2px solid var(--edge); user-select: text; -webkit-user-select: text; }
+.row.lot.lead { border-color: #6fbf5a; }
+.row.lot.special { background: #c9a22722; }
+.row.lot.closed { opacity: 0.6; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: none; }
 .dex.r1 { border-color: #6c9ac0; } .dex.r2 { border-color: #c9a227; } .dex.r3 { border-color: #d06aa6; } .dex.r4 { border-color: #8c9cff; }
 #tip { position: absolute; left: calc(var(--sl) + 8px); top: 50%; transform: translateY(-50%); width: min(300px, 40vw); padding: 8px 10px; line-height: 1.55; border-color: var(--yel); }
 body.sheet-open #tip { display: none; }

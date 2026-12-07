@@ -1,6 +1,7 @@
 // 하늘섬 생성
 import { B } from './blocks.js';
 import { fbm2, rng } from './util.js';
+import { ISLAND_SHOP } from './config.js';
 
 // kind 'step'은 이름 없는 징검돌 (나침반·안내에 나오지 않는다)
 export const ISLANDS = [
@@ -22,6 +23,29 @@ export const ISLAND_SUB = {
   home: '나의 목장', meadow: '야생 양이 사는 들판', forest: '야생 소와 당근이 있는 숲', rock: '야생 닭이 사는 바위섬',
   orchard: '사과나무와 야생 돼지', pond: '연못과 야생 오리', hill: '꽃이 핀 언덕과 야생 토끼',
 };
+
+// 구름 정류장에서 띄운 섬. list: [{ id, kind, cx, cz, top }] (저장 파일에 들어간다)
+export function extraIsland(e, n) {
+  const k = ISLAND_SHOP.KINDS[e.kind] || ISLAND_SHOP.KINDS.field;
+  return { id: e.id, name: k.name + (n > 1 ? ' ' + n : ''), cx: e.cx, cz: e.cz, r: ISLAND_SHOP.R, top: e.top, hill: e.kind === 'field' ? 1 : 2, kind: e.kind, extra: true };
+}
+export function setExtraIslands(list) {
+  for (let i = ISLANDS.length - 1; i >= 0; i--) if (ISLANDS[i].extra) { delete ISLAND_SUB[ISLANDS[i].id]; ISLANDS.splice(i, 1); }
+  const count = {};
+  for (const e of list) {
+    count[e.kind] = (count[e.kind] || 0) + 1;
+    const is = extraIsland(e, count[e.kind]);
+    ISLANDS.push(is);
+    ISLAND_SUB[is.id] = { field: '내가 띄운 들판', flower: '꽃밭과 야생 토끼', lake: '호수와 야생 오리', grove: '숲과 야생 돼지' }[e.kind] || '';
+  }
+}
+// 새 섬을 세계에 만든다 (빈 칸에만 블록을 놓는다)
+export function raiseIsland(world, e, seed = 20261204) {
+  const is = ISLANDS.find((i) => i.id === e.id) || extraIsland(e, 1);
+  carve(world, is, seed, true);
+  decorate(world, is, rng(seed + is.cx * 31 + is.cz));
+  return is;
+}
 
 export function islandAt(x, z) {
   let best = null, bd = Infinity;
@@ -58,23 +82,29 @@ export function addIslands(world, fromVersion, seed = 20261204, avoid = []) {
   return add.map((is) => is.id);
 }
 
+// 마을 건물·게시판을 올려놓을 수 있는 땅 (다른 건물·울타리·밭 위는 안 된다)
+const GROUND = new Set([B.GRASS, B.DIRT, B.STONE, B.SAND, B.PLANKS, B.BRICK]);
+
 // 게시판: 출하 상자 옆 빈 땅 (이미 있으면 그대로). avoid 둘레 한 칸은 비워 둔다
-export function placeBoard(world, avoid = []) {
+export function placeBoard(world, avoid = []) { return placeNear(world, B.BOARD, avoid, 5); }
+
+// 출하 상자 둘레 빈 땅에 id 블록을 하나 놓는다 (이미 있으면 null). 놓은 자리를 돌려준다
+export function placeNear(world, id, avoid = [], maxD = 7) {
   let box = null;
   const b = world.blocks;
   for (let i = 0; i < b.length; i++) {
-    if (b[i] === B.BOARD) return null;
+    if (b[i] === id) return null;
     if (b[i] === B.SHIPBOX && !box) box = world.xyz(i);
   }
   if (!box) return null;
   const [x0, y0, z0] = box;
-  for (let d = 2; d <= 5; d++) for (const [dx, dz] of [[d, 0], [0, -d], [-d, 0], [0, d], [d, -d], [-d, -d], [d, d], [-d, d]]) {
+  for (let d = 2; d <= maxD; d++) for (const [dx, dz] of [[d, 0], [0, -d], [-d, 0], [0, d], [d, -d], [-d, -d], [d, d], [-d, d]]) {
     for (const dy of [0, 1, -1]) {
       const x = x0 + dx, y = y0 + dy, z = z0 + dz;
       const here = world.get(x, y, z);
       if (avoid.some(([ax, ay, az]) => Math.abs(Math.floor(ax) - x) <= 1 && Math.abs(Math.floor(az) - z) <= 1 && y >= Math.floor(ay) - 1 && y <= Math.floor(ay) + 2)) continue;
-      if ((here === B.AIR || here === B.TALLGRASS || here === B.FLOWER) && world.solidAt(x, y - 1, z) && !world.solidAt(x, y + 1, z) && world.get(x, y - 1, z) !== B.FENCE) {
-        world.set(x, y, z, B.BOARD);
+      if ((here === B.AIR || here === B.TALLGRASS || here === B.FLOWER) && GROUND.has(world.get(x, y - 1, z)) && !world.solidAt(x, y + 1, z)) {
+        world.set(x, y, z, id);
         return [x, y, z];
       }
     }
@@ -123,24 +153,25 @@ function surfaceCells(world, is, maxD) {
 }
 
 function decorate(world, is, r) {
-  if (is.kind === 'pond') pond(world, is, r);
+  if (is.kind === 'pond' || is.kind === 'lake') pond(world, is, r);
   const cells = surfaceCells(world, is, 0.85);
-  const trees = { home: 2, forest: 11, meadow: 0, rock: 1, step: 0, orchard: 5, pond: 2, hill: 1 }[is.kind];
+  const trees = { home: 2, forest: 11, meadow: 0, rock: 1, step: 0, orchard: 5, pond: 2, hill: 1, field: 0, flower: 1, lake: 1, grove: 6 }[is.kind] || 0;
   let placed = 0;
   const trunks = [];
-  const gap = is.kind === 'orchard' ? 4 : 0; // 과수원은 나무 사이를 띄워 줄지어 심는다
+  const gap = { orchard: 4, grove: 3 }[is.kind] || 0; // 과수원은 나무 사이를 띄워 줄지어 심는다
   for (let tries = 0; placed < trees && tries < 200; tries++) {
     const [x, y, z] = cells[(r() * cells.length) | 0] || [];
     if (x === undefined) break;
     if (is.kind === 'home' && Math.hypot(x - is.cx, z - is.cz) < 5) continue; // 시작 지점은 비워 둔다
     if (world.get(x, y, z) !== B.GRASS || world.get(x, y + 1, z) !== B.AIR) continue;
     if (gap && trunks.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < gap)) continue;
-    tree(world, x, y + 1, z, r, is.kind === 'orchard' ? B.APPLE_LEAVES : B.LEAVES);
+    const leaf = is.kind === 'orchard' || (is.kind === 'grove' && r() < 0.5) ? B.APPLE_LEAVES : B.LEAVES;
+    tree(world, x, y + 1, z, r, leaf);
     trunks.push([x, z]);
     placed++;
   }
-  const grassP = { home: 0.05, meadow: 0.16, forest: 0.08, rock: 0.05, step: 0, orchard: 0.08, pond: 0.14, hill: 0.1 }[is.kind];
-  const flowerP = { home: 0.01, meadow: 0.07, forest: 0.01, rock: 0, step: 0, orchard: 0.02, pond: 0.02, hill: 0.12 }[is.kind];
+  const grassP = { home: 0.05, meadow: 0.16, forest: 0.08, rock: 0.05, step: 0, orchard: 0.08, pond: 0.14, hill: 0.1, field: 0.04, flower: 0.08, lake: 0.12, grove: 0.1 }[is.kind] || 0;
+  const flowerP = { home: 0.01, meadow: 0.07, forest: 0.01, rock: 0, step: 0, orchard: 0.02, pond: 0.02, hill: 0.12, field: 0.01, flower: 0.32, lake: 0.03, grove: 0.02 }[is.kind] || 0;
   const carrotP = is.kind === 'forest' ? 0.035 : is.kind === 'hill' ? 0.025 : 0;
   for (const [x, y, z] of surfaceCells(world, is, 1.2)) {
     if (world.get(x, y + 1, z) !== B.AIR) continue;
@@ -160,7 +191,9 @@ function pond(world, is, r) {
     if (y < 0 || world.get(x, y, z) !== B.GRASS) continue;
     if (d < R) {
       world.set(x, y, z, B.WATER);
-      world.set(x, y - 1, z, d < R - 1.5 ? B.SAND : B.DIRT);
+      // 바닥은 원래 땅일 때만 바꾼다 (예전 세계에 더할 때 지은 블록을 지키려고)
+      const below = world.get(x, y - 1, z);
+      if (below === B.DIRT || below === B.STONE || below === B.GRASS) world.set(x, y - 1, z, d < R - 1.5 ? B.SAND : B.DIRT);
     } else if (d < R + 1.1) world.set(x, y, z, B.SAND);
   }
 }

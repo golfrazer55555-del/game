@@ -85,8 +85,10 @@ export const SPECIES = {
     tame: 'bread',
   },
 };
-// 아무 동물이나 먹는 특별한 먹이
-export const TREATS = ['clover4'];
+// 아무 동물이나 먹는 특별한 먹이 (직접 먹여야 한다)
+export const TREATS = ['clover4', 'cake'];
+// 아무 동물이나 먹는 보통 먹이 (여물통에도 넣는다)
+export const UNIVERSAL = ['feed'];
 
 export const LOCI = ['color', 'pattern'];
 export const TRAITS = { size: '크기', yld: '생산량', temper: '온순함' };
@@ -201,6 +203,28 @@ export function productOf(species, color) {
   const p = PRODUCE[species];
   if (p.item === 'wool') return 'wool_' + color.toLowerCase();
   return VARIANT[color] ? `${p.item}_${VARIANT[color]}` : p.item;
+}
+
+// ───── 값 ─────
+// 다 자란 동물의 값: 종류 × 수치(크기·생산량·온순함) × 색의 희귀도 × 무늬
+export function animalValue(species, genes) {
+  const ph = phenotype(species, genes);
+  const q = 0.6 + genes.size * 0.5 + genes.yld * 0.7 + genes.temper * 0.2;
+  const rare = ANIMAL.RARE_MUL[ph.crare] || 1;
+  const pat = { S: 1.15, T: 1.5 }[ph.pattern] || 1;
+  return Math.max(1, Math.round(ANIMAL.PRICE[species] * q * rare * pat));
+}
+// 숨은 유전자의 값 (알아보는 사람에게는 더 값지다)
+export function hiddenValue(species, genes) {
+  const sp = SPECIES[species];
+  let v = 0;
+  for (const c of carriers(species, genes)) {
+    const [locus, k] = c.split(':');
+    const al = sp.loci[locus][k];
+    if (locus === 'color' && al.rare) v += ANIMAL.PRICE[species] * ANIMAL.RARE_MUL[al.rare] * 0.35;
+    if (locus === 'pattern' && al.rare) v += ANIMAL.PRICE[species] * 0.3;
+  }
+  return Math.round(v);
 }
 
 const NAMES = ['몽글이', '보리', '콩이', '구름', '솜사탕', '단추', '호두', '모카', '쿠키', '라떼', '까미', '두부', '찹쌀', '누룽지',

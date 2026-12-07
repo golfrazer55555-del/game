@@ -23,12 +23,22 @@ export const QUESTS = [
   { ev: 'contest', need: 1, text: '품평회에 동물 내보내기', hint: '게시판의 품평회 탭. 주제에 맞는 동물을 골라요', reward: { coins: 25 } },
   { ev: 'order', need: 5, text: '주문 5개 더 들어주기', hint: '도전 주문은 보상이 커요', reward: { coins: 80, items: { clover4: 2 } } },
   { ev: 'contest_win', need: 1, text: '품평회에서 1등 하기', hint: '좋은 부모끼리 짝지어 수치를 높여요', reward: { coins: 120 } },
+  // ── 0.3: 시설 · 마을 · 경매장 (예전 저장 파일은 여기부터 이어서 한다) ──
+  { ev: 'facility', need: 1, text: '시설 하나 사서 놓기', hint: '출하 상자 → 시설. 스프링클러는 밭에 물을 알아서 줘요', reward: { coins: 60 } },
+  { ev: 'build', need: 1, match: (d) => d === 'auction', text: '마을에 기부해서 경매장 짓기', hint: '게시판 → 마을 탭에서 코인을 조금씩 기부해요', reward: { coins: 150 } },
+  { ev: 'auction_won', need: 1, text: '경매장에서 동물 낙찰받기', hint: '마감 때 가장 높은 값을 부른 사람이 가져가요', reward: { coins: 100, items: { clover4: 2 } } },
+  { ev: 'contest_win', need: 1, match: (d) => d >= 1, text: '지역 품평회에서 1등 하기', hint: '동네 품평회에서 1등을 하면 지역 품평회가 열려요', reward: { coins: 300 } },
+  { ev: 'island', need: 1, text: '구름 정류장을 짓고 새 섬 띄우기', hint: '마을 탭에서 구름 정류장을 지으면 섬을 살 수 있어요', reward: { coins: 300 } },
   { ev: 'dex', need: 30, text: '도감 30종 채우기', hint: '귀한 색과 띠무늬는 야생 동물의 숨은 유전자에 있어요', reward: { coins: 250 }, count: true },
   { ev: 'legend', need: 1, text: '전설의 별빛 동물 얻기', hint: '희귀 동물끼리, 네잎클로버를 먹여 짝지으면 별빛이 잘 나와요', reward: { coins: 500 } },
 ];
 
+// 0.3에서 끼워 넣은 목표: 이 자리(NEW_AT)부터 NEW_N개
+export const QUEST_VER = 2;
+const NEW_AT = 22, NEW_N = 5;
+
 export class Quests {
-  constructor() { this.idx = 0; this.prog = 0; }
+  constructor() { this.idx = 0; this.prog = 0; this.skip = []; }
   get cur() { return QUESTS[this.idx] || null; }
   // 완료되면 끝낸 퀘스트를 돌려준다
   event(type, data, value) {
@@ -36,9 +46,23 @@ export class Quests {
     if (!q || q.ev !== type) return null;
     if (q.match && !q.match(data)) return null;
     if (q.count) this.prog = value; else this.prog += value ?? 1;
-    if (this.prog >= q.need) { this.idx++; this.prog = 0; return q; }
+    if (this.prog >= q.need) { this.next(); return q; }
     return null;
   }
-  toJSON() { return { idx: this.idx, prog: this.prog }; }
-  static from(o) { const q = new Quests(); if (o) { q.idx = o.idx | 0; q.prog = o.prog | 0; } return q; }
+  next() {
+    this.idx++; this.prog = 0;
+    while (this.skip.includes(this.idx)) this.idx++; // 예전에 이미 끝낸 목표는 건너뛴다
+  }
+  toJSON() { return { v: QUEST_VER, idx: this.idx, prog: this.prog, skip: this.skip }; }
+  static from(o) {
+    const q = new Quests();
+    if (!o) return q;
+    q.idx = o.idx | 0; q.prog = o.prog | 0; q.skip = Array.isArray(o.skip) ? o.skip : [];
+    // 예전 저장 파일: 새 목표 뒤에 있던 목표를 하던 중이면 새 목표부터 하고, 끝낸 목표는 건너뛴다
+    if ((o.v || 1) < 2 && q.idx >= NEW_AT) {
+      for (let k = NEW_AT; k < q.idx; k++) q.skip.push(k + NEW_N);
+      q.idx = NEW_AT; q.prog = 0;
+    }
+    return q;
+  }
 }

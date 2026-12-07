@@ -1,8 +1,11 @@
 // 복셀 세계: 블록 배열 + 작물 + 젖은 밭
-import { WORLD, CROP } from './config.js';
-import { B, BLOCKS } from './blocks.js';
+import { WORLD, CROP, FACILITY, TROUGH } from './config.js';
+import { B, BLOCKS, isStore } from './blocks.js';
 import { bytesToB64, b64ToBytes } from './util.js';
-import { Inventory } from './items.js';
+import { Inventory, ITEMS } from './items.js';
+
+// 위치를 따로 모아 두는 시설 블록
+const FAC = { [B.SPRINKLER]: 'sprinklers', [B.FEEDER]: 'feeders', [B.NURSERY]: 'nurseries', [B.COLLECTOR]: 'collectors' };
 
 const { SX, SY, SZ, CHUNK } = WORLD;
 const GRASS_RATE = 2000; // 초당 살피는 칸 수 (흙 한 칸이 풀이 되기까지 평균 5분쯤)
@@ -14,7 +17,8 @@ export class World {
     this.crops = new Map();   // idx → { kind, stage, t }
     this.wet = new Map();     // idx → 마르는 시각(게임 초)
     this.troughs = new Map(); // idx → { 아이템: 개수 }  (여물통에 든 먹이)
-    this.chests = new Map();  // idx → Inventory (상자에 든 물건)
+    this.chests = new Map();  // idx → Inventory (상자·급식기·수거함에 든 물건)
+    this.sprinklers = new Set(); this.feeders = new Set(); this.nurseries = new Set(); this.collectors = new Set();
     this.farms = new Set();   // 밭 블록 위치 (비가 오면 젖는다)
     this.fruit = new Set();   // 사과나무 잎 위치 (가끔 사과가 떨어진다)
     this.dirty = new Set();   // 다시 그려야 할 청크 번호
@@ -29,13 +33,16 @@ export class World {
   set(x, y, z, v) {
     if (!this.inside(x, y, z)) return false;
     const i = this.idx(x, y, z);
-    if (this.blocks[i] === v) return true;
+    const old = this.blocks[i];
+    if (old === v) return true;
     this.blocks[i] = v;
+    if (FAC[old]) this[FAC[old]].delete(i);
+    if (FAC[v]) this[FAC[v]].add(i);
     if (v !== B.CROP) this.crops.delete(i);
     if (v !== B.FARM_WET) this.wet.delete(i);
     if (v !== B.TROUGH) this.troughs.delete(i);
     else if (!this.troughs.has(i)) this.troughs.set(i, {});
-    if (v !== B.CHEST) this.chests.delete(i);
+    if (!isStore(v)) this.chests.delete(i);
     else if (!this.chests.has(i)) this.chests.set(i, new Inventory());
     if (v === B.FARM || v === B.FARM_WET) this.farms.add(i); else this.farms.delete(i);
     if (v === B.APPLE_LEAVES) this.fruit.add(i); else this.fruit.delete(i);
@@ -93,7 +100,58 @@ export class World {
     return null;
   }
 
-  chest(x, y, z) { return this.get(x, y, z) === B.CHEST ? this.chests.get(this.idx(x, y, z)) : null; }
+  // 물건을 넣는 블록(상자·급식기·수거함)의 Inventory
+  chest(x, y, z) { return isStore(this.get(x, y, z)) ? this.chests.get(this.idx(x, y, z)) : null; }
+
+  // set 안에서 (x,y,z)에 가장 가까운, 거리 r 안·높이 차 dy 안의 위치 [x,y,z] (없으면 null)
+  nearest(set, x, y, z, r, dy = 4) {
+    let best = null, bd = r;
+    for (const i of set) {
+      const [bx, by, bz] = this.xyz(i);
+      if (Math.abs(by - y) > dy) continue;
+      const d = Math.hypot(bx + 0.5 - x, bz + 0.5 - z);
+      if (d <= bd) { bd = d; best = [bx, by, bz]; }
+    }
+    return best;
+  }
+
+  // 스프링클러: 둘레 밭에 물을 준다. 물 준 칸 수
+  sprinkle(now) {
+    const R = FACILITY.SPRINKLER_R;
+    let n = 0;
+    for (const i of this.sprinklers) {
+      const [x, y, z] = this.xyz(i);
+      for (let dy = -2; dy <= 0; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+        if (this.get(x + dx, y + dy, z + dz) === B.FARM && this.water(x + dx, y + dy, z + dz, now)) n++;
+      }
+    }
+    return n;
+  }
+
+  // 자동 급식기: 안에 든 먹이로 둘레 여물통을 채운다. 옮긴 개수
+  feed() {
+    let moved = 0;
+    for (const fi of this.feeders) {
+      const inv = this.chests.get(fi);
+      if (!inv || !inv.slots.some((sl) => sl && ITEMS[sl.id].food && !ITEMS[sl.id].treat)) continue;
+      const [fx, fy, fz] = this.xyz(fi);
+      for (const [ti, t] of this.troughs) {
+        const [tx, ty, tz] = this.xyz(ti);
+        if (Math.abs(ty - fy) > 3 || Math.hypot(tx - fx, tz - fz) > FACILITY.FEEDER_R) continue;
+        if (this.troughTotal(t) >= FACILITY.FEEDER_FILL) continue;
+        // 먹이 종류마다 조금씩 섞어 넣는다 (여러 동물이 함께 먹도록)
+        for (let k = 0; k < inv.slots.length; k++) {
+          const sl = inv.slots[k];
+          if (!sl || !ITEMS[sl.id].food || ITEMS[sl.id].treat) continue;
+          const put = this.troughAdd(tx, ty, tz, sl.id, Math.min(sl.n, 16), TROUGH.MAX);
+          if (!put) break;
+          sl.n -= put; moved += put;
+          if (sl.n <= 0) inv.slots[k] = null;
+        }
+      }
+    }
+    return moved;
+  }
 
   // 하늘이 뚫린 밭은 비에 젖는다. 젖은 칸 수를 돌려준다
   rain(now) {
@@ -135,6 +193,8 @@ export class World {
   // 작물 자라기, 밭 마르기. 바뀐 것이 있으면 true
   tick(dt, now) {
     let changed = this.spreadGrass(dt) > 0;
+    if (this.sprinklers.size && this.sprinkle(now)) changed = true;
+    if (this.feeders.size && this.feed()) changed = true;
     for (const [i, until] of this.wet) {
       if (now >= until) {
         const [x, y, z] = this.xyz(i);
@@ -195,14 +255,16 @@ export class World {
     }
     if (i !== b.length) throw new Error('세계 데이터 길이가 맞지 않습니다');
     this.crops.clear(); this.wet.clear(); this.troughs.clear(); this.chests.clear(); this.farms.clear(); this.fruit.clear();
+    for (const k of Object.values(FAC)) this[k].clear();
     for (const [k, kind, stage, t] of o.crops || []) if (b[k] === B.CROP && CROP[kind]) this.crops.set(k, { kind, stage, t });
     for (const [k, t] of o.wet || []) if (b[k] === B.FARM_WET) this.wet.set(k, t);
     for (const [k, t] of o.troughs || []) if (b[k] === B.TROUGH && t && typeof t === 'object') this.troughs.set(k, t);
-    for (const [k, slots] of o.chests || []) if (b[k] === B.CHEST) this.chests.set(k, Inventory.from({ slots }));
+    for (const [k, slots] of o.chests || []) if (isStore(b[k])) this.chests.set(k, Inventory.from({ slots }));
     for (let k = 0; k < b.length; k++) {
       const v = b[k];
+      if (FAC[v]) this[FAC[v]].add(k);
       if (v === B.TROUGH && !this.troughs.has(k)) this.troughs.set(k, {});
-      else if (v === B.CHEST && !this.chests.has(k)) this.chests.set(k, new Inventory());
+      else if (isStore(v) && !this.chests.has(k)) this.chests.set(k, new Inventory());
       else if (v === B.FARM || v === B.FARM_WET) this.farms.add(k);
       else if (v === B.APPLE_LEAVES) this.fruit.add(k);
     }

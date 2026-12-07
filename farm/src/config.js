@@ -42,7 +42,7 @@ export const VARIANT_MUL = { gold: 16, rainbow: 30, star: 80 };
 export const PRICES = {
   egg_gold: 90, milk_gold: 120,
   wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22, wool_g: 110, wool_r: 160, wool_x: 420,
-  wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12,
+  wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12, feed: 1, cake: 30,
 };
 for (const k in PRODUCT_PRICE) {
   PRICES[k] = PRODUCT_PRICE[k];
@@ -63,6 +63,34 @@ export const SHOP = [
   { id: 'bed', n: 1, price: 40 },
 ];
 
+// 건축·장식 (출하 상자 → 건축)
+export const SHOP_BUILD = [
+  { id: 'glass', n: 8, price: 30 },
+  { id: 'door', n: 1, price: 25 },
+  { id: 'slab_stone', n: 8, price: 16 },
+  { id: 'slab_planks', n: 8, price: 14 },
+  { id: 'stone_brick', n: 16, price: 24 },
+  { id: 'lantern', n: 2, price: 30 },
+  { id: 'pot', n: 2, price: 18 },
+  { id: 'sand', n: 16, price: 10 },
+];
+// 시설 (출하 상자 → 시설). bag: 가방 9칸 늘리기 (단계별 값)
+export const SHOP_FACILITY = [
+  { id: 'sprinkler', n: 1, price: 250 },
+  { id: 'feeder', n: 1, price: 600 },
+  { id: 'nursery', n: 1, price: 900 },
+  { id: 'collector', n: 1, price: 1800 },
+];
+export const BAG = { STEP: 9, PRICES: [500, 1500] };
+export const FACILITY = {
+  SPRINKLER_R: 2,      // 스프링클러: 둘레 칸 수 (2면 5×5)
+  FEEDER_R: 8,         // 자동 급식기: 여물통을 채우는 거리
+  FEEDER_FILL: 32,     // 여물통이 이보다 적으면 채운다
+  NURSERY_R: 8,        // 육아방: 새끼가 빨리 자라는 거리
+  NURSERY_MUL: 2,
+  COLLECTOR_R: 7,      // 수거함: 떨어진 물건을 모으는 거리
+};
+
 export const TROUGH = {
   MAX: 64,        // 여물통 하나에 넣을 수 있는 먹이 수
   RANGE: 12,      // 이 거리 안의 동물이 먹으러 온다
@@ -78,6 +106,14 @@ export const RECIPES = [
   { out: 'bread', n: 1, need: { wheat: 3 } },
   // wool: 아무 색 양털
   { out: 'bed', n: 1, need: { planks: 3, wool: 3 } },
+  { out: 'door', n: 1, need: { planks: 6 } },
+  { out: 'slab_planks', n: 6, need: { planks: 3 } },
+  { out: 'slab_stone', n: 6, need: { stone: 3 } },
+  { out: 'glass', n: 2, need: { sand: 3 } },
+  ...['w', 'k', 'b', 'p', 'g', 'r', 'x'].map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
+  // 방앗간을 지어야 만들 수 있다
+  { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 }, req: 'mill' },
+  { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
 ];
 
 export const WEATHER = {
@@ -89,4 +125,45 @@ export const WEATHER = {
 export const BOARD = {
   ORDERS: 3,                  // 게시판에 걸리는 주문 수
   CONTEST_DAYS: 3,            // 품평회 주제가 바뀌는 날 수
+};
+
+// 품평회 등급: 동네 → 지역 → 전국. 아래 등급에서 1등을 해야 다음 등급이 열린다
+// top: 경쟁자 1등 점수 [바탕, 오를 때마다 더할 값, 최대]
+export const CONTEST_TIERS = [
+  { name: '동네', fee: 0, top: [42, 5, 94] },
+  { name: '지역', fee: 200, top: [66, 3, 96], prize: [[700, 3], [320, 1], [120, 0]] },
+  { name: '전국', fee: 1000, top: [82, 2, 99], prize: [[3500, 6], [1500, 2], [500, 0]] },
+];
+
+// 구름마을 발전: 코인을 기부해 건물을 짓는다
+export const VILLAGE = [
+  { id: 'auction', name: '경매장', cost: 1200, desc: '마을 사람들과 동물을 사고팔아요. 원하는 동물을 의뢰할 수도 있어요.' },
+  { id: 'station', name: '구름 정류장', cost: 3000, desc: '코인을 내고 고향섬 둘레에 새 섬을 띄워요.' },
+  { id: 'mill', name: '방앗간', cost: 5000, desc: '사료(모든 동물이 먹음)와 케이크(새끼는 바로 자람, 어른은 바로 번식)를 만들 수 있어요.' },
+];
+
+// 경매장
+export const AUCTION = {
+  LOTS: 4,                    // 매일 아침 올라오는 동물 수
+  SPECIAL_DAYS: 7,            // 이 날마다 황금 이상만 나오는 특별 경매
+  END: [0.30, 0.55],          // 아침 6시부터 마감까지 (하루 비율)
+  LIST_TIME: 0.35,            // 내 동물 출품 기간 (하루 비율)
+  SNIPE: 30,                  // 마감 직전 입찰이 들어오면 이만큼(초) 늘린다
+  FEE: 0.05,                  // 내 동물이 팔리면 떼는 수수료
+  MAX_LIST: 3,                // 한 번에 올릴 수 있는 내 동물 수
+  MAX_REQ: 2,                 // 한 번에 맡길 수 있는 의뢰 수
+  MYSTERY: 0.2,               // 숨은 유전자를 알 수 없는 동물의 비율
+};
+
+// 구름 정류장에서 띄우는 섬 (자리는 정해져 있고, 가까운 곳부터 채운다)
+export const ISLAND_SHOP = {
+  PRICES: [1000, 2500, 5000, 9000, 15000, 22000, 30000, 40000],
+  SLOTS: [[87, 84], [41, 104], [110, 84], [91, 107], [30, 21], [18, 104], [114, 107], [114, 18]],
+  R: 8,
+  KINDS: {
+    field: { name: '들판섬', desc: '평평한 빈 섬. 목장을 넓히기 좋아요.' },
+    flower: { name: '꽃섬', desc: '꽃이 가득하고, 은회색·띠무늬 유전자를 가진 야생 토끼가 살아요.' },
+    lake: { name: '호수섬', desc: '맑은 호수가 있고, 하늘빛 유전자를 가진 야생 오리가 살아요.' },
+    grove: { name: '숲속섬', desc: '사과나무와 나무가 많고, 크림색 유전자를 가진 야생 돼지가 살아요.' },
+  },
 };

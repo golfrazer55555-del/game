@@ -3,6 +3,10 @@ export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
   FARM: 8, FARM_WET: 9, FENCE: 10, SHIPBOX: 11, CROP: 12, FLOWER: 13, TALLGRASS: 14, BRICK: 15,
   TROUGH: 16, BED: 17, WATER: 18, CHEST: 19, BOARD: 20, APPLE_LEAVES: 21,
+  // 0.3: 건축·장식, 시설, 마을 건물
+  GLASS: 22, DOOR: 23, DOOR_OPEN: 24, SLAB_STONE: 25, SLAB_PLANKS: 26, LANTERN: 27, POT: 28,
+  WOOL_W: 29, WOOL_K: 30, WOOL_B: 31, WOOL_P: 32, WOOL_G: 33, WOOL_R: 34, WOOL_X: 35,
+  SPRINKLER: 36, FEEDER: 37, NURSERY: 38, COLLECTOR: 39, AUCTION: 40, STATION: 41, MILL: 42,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -12,9 +16,14 @@ export const T = {
   WHEAT: 16, CARROT: 20, CLOVER: 24, BRICK: 28,
   TROUGH: 29, HAY: 30, BED_TOP: 31, BED_SIDE: 32, CARROT_PILE: 33, CLOVER_PILE: 34,
   WATER: 35, CHEST_TOP: 36, CHEST_SIDE: 37, BOARD: 38, APPLE_PILE: 39, BREAD_PILE: 40, LEAVES_APPLE: 41,
+  GLASS: 42, DOOR_LOW: 43, DOOR_TOP: 44, LANTERN: 45, POT: 46,
+  WOOL_W: 47, WOOL_K: 48, WOOL_B: 49, WOOL_P: 50, WOOL_G: 51, WOOL_R: 52, WOOL_X: 53,
+  METAL: 54, FEEDER_TOP: 55, FEEDER_SIDE: 56, NURSERY_TOP: 57, NURSERY_SIDE: 58, COLLECTOR_TOP: 59, COLLECTOR_SIDE: 60,
+  AUCTION_TOP: 61, AUCTION_SIDE: 62, STATION_TOP: 63, STATION_SIDE: 64, MILL_TOP: 65, MILL_SIDE: 66, FEED_PILE: 67,
 };
 
-// shape: cube | cross | fence | trough | bed | water | none
+// shape: cube | cross | fence | trough | bed | water | door | slab | model | none
+// model: boxes [[x0,y0,z0,x1,y1,z1(16분의 1), 타일]] 로 그리는 작은 물건. glow면 밤에도 밝다
 // height: 몸이 부딪히는 높이 (여물통·침대는 반 칸)
 // solid: 몸이 막히는가   opaque: 옆 면을 가리는가
 // hard: 맨손으로 캐는 시간(초)   drop: 캤을 때 얻는 아이템
@@ -52,7 +61,43 @@ def(B.BOARD, { tiles: [T.PLANKS, T.BOARD, T.PLANKS], hard: 9999, name: '게시�
 // 사과나무 잎: 과수원섬에 있다. 가끔 사과가 떨어지고, 캐면 사과가 잘 나온다
 def(B.APPLE_LEAVES, { tiles: [T.LEAVES_APPLE, T.LEAVES_APPLE, T.LEAVES_APPLE], opaque: false, hard: 0.2, drop: null, name: '사과나무 잎' });
 
+// ───── 0.3: 건축·장식 ─────
+def(B.GLASS, { tiles: [T.GLASS, T.GLASS, T.GLASS], opaque: false, hard: 0.4, drop: 'glass', name: '유리' });
+// 문: 두 칸 높이. 닫히면 막히고, 열리면 지나갈 수 있다 (탭해서 여닫기)
+def(B.DOOR, { shape: 'door', opaque: false, tiles: [T.DOOR_LOW, T.DOOR_TOP], hard: 0.8, drop: 'door', name: '문' });
+def(B.DOOR_OPEN, { shape: 'door', solid: false, opaque: false, tiles: [T.DOOR_LOW, T.DOOR_TOP], hard: 0.8, drop: 'door', name: '열린 문', open: true });
+def(B.SLAB_STONE, { shape: 'slab', height: 0.5, opaque: false, tiles: [T.STONE, T.STONE, T.STONE], hard: 1.2, drop: 'slab_stone', name: '돌 반 블록' });
+def(B.SLAB_PLANKS, { shape: 'slab', height: 0.5, opaque: false, tiles: [T.PLANKS, T.PLANKS, T.PLANKS], hard: 0.7, drop: 'slab_planks', name: '판자 반 블록' });
+def(B.LANTERN, { shape: 'model', solid: false, opaque: false, glow: true, hard: 0.2, drop: 'lantern', name: '랜턴',
+  boxes: [[5, 0, 5, 11, 8, 11, T.LANTERN], [6, 8, 6, 10, 9, 10, T.METAL], [7, 9, 7, 9, 11, 9, T.METAL]] });
+def(B.POT, { shape: 'model', solid: false, opaque: false, hard: 0.2, drop: 'pot', name: '화분', plant: T.FLOWER,
+  boxes: [[5, 0, 5, 11, 6, 11, T.POT]] });
+const WOOL_NAME = { W: '흰', K: '검은', B: '갈색', P: '분홍', G: '황금', R: '무지개', X: '별빛' };
+for (const c of Object.keys(WOOL_NAME)) {
+  def(B['WOOL_' + c], { tiles: [T['WOOL_' + c], T['WOOL_' + c], T['WOOL_' + c]], hard: 0.4, drop: 'woolblock_' + c.toLowerCase(), name: WOOL_NAME[c] + ' 양털 블록' });
+}
+
+// ───── 0.3: 시설 ─────
+// 스프링클러: 둘레 5×5 밭을 늘 젖게 한다
+def(B.SPRINKLER, { shape: 'model', solid: false, opaque: false, hard: 0.5, drop: 'sprinkler', name: '스프링클러',
+  boxes: [[3, 0, 3, 13, 2, 13, T.METAL], [7, 2, 7, 9, 10, 9, T.METAL], [5, 10, 5, 11, 12, 11, T.METAL]] });
+// 자동 급식기: 안에 넣은 먹이를 근처 여물통에 채워 준다 (상자처럼 연다)
+def(B.FEEDER, { tiles: [T.FEEDER_TOP, T.FEEDER_SIDE, T.PLANKS], hard: 0.9, drop: 'feeder', name: '자동 급식기', store: true });
+// 육아방: 근처 새끼가 두 배 빨리 자란다
+def(B.NURSERY, { tiles: [T.NURSERY_TOP, T.NURSERY_SIDE, T.PLANKS], hard: 0.9, drop: 'nursery', name: '육아방' });
+// 생산물 수거함: 근처 바닥에 떨어진 생산물을 모아 둔다 (상자처럼 연다)
+def(B.COLLECTOR, { tiles: [T.COLLECTOR_TOP, T.COLLECTOR_SIDE, T.PLANKS], hard: 0.9, drop: 'collector', name: '생산물 수거함', store: true });
+
+// ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
+def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 9999, name: '경매장' });
+def(B.STATION, { tiles: [T.STATION_TOP, T.STATION_SIDE, T.STONE], hard: 9999, name: '구름 정류장' });
+def(B.MILL, { tiles: [T.MILL_TOP, T.MILL_SIDE, T.PLANKS], hard: 9999, name: '방앗간' });
+def(B.CHEST, Object.assign(BLOCKS[B.CHEST], { store: true }));
+
 export const isSolid = (id) => BLOCKS[id].solid;
+// 물건을 넣어 두는 블록 (상자·급식기·수거함)
+export const isStore = (id) => !!BLOCKS[id].store;
+export const isDoor = (id) => id === B.DOOR || id === B.DOOR_OPEN;
 export const isOpaque = (id) => BLOCKS[id].opaque;
 // 위에 놓을 수 있는 땅 (작물·풀은 비켜 감)
 export const isReplaceable = (id) => id === B.AIR || id === B.TALLGRASS || id === B.FLOWER || id === B.WATER;

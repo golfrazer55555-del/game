@@ -169,6 +169,88 @@ TILES[T.BREAD_PILE] = (p) => {
   p.fill([120, 86, 50], 6);
   for (let k = 0; k < 5; k++) { const x = 1 + ((p.r() * 10) | 0), y = 1 + ((p.r() * 12) | 0); p.rect(x, y, x + 4, y + 2, [206, 150, 76], 8); p.line(x + 1, y, x + 3, y, [236, 190, 110]); }
 };
+// ───── 0.3: 건축·장식 ─────
+TILES[T.GLASS] = (p) => {
+  clear(p);
+  const fr = [196, 222, 234];
+  p.rect(0, 0, 15, 0, fr); p.rect(0, 15, 15, 15, fr); p.rect(0, 0, 0, 15, fr); p.rect(15, 0, 15, 15, fr);
+  for (const [x, y] of [[3, 5], [4, 4], [5, 3], [9, 12], [10, 11], [11, 10], [12, 9]]) p.set(x, y, [238, 248, 252]);
+};
+function doorBase(p) {
+  for (let x = 0; x < S; x++) { const c = x % 5 === 0 ? [128, 88, 50] : [170, 122, 70]; for (let y = 0; y < S; y++) p.set(x, y, p.jit(c, 6)); }
+  const e = [96, 64, 36];
+  p.rect(0, 0, 0, 15, e); p.rect(15, 0, 15, 15, e);
+}
+TILES[T.DOOR_LOW] = (p) => { doorBase(p); p.rect(0, 15, 15, 15, [96, 64, 36]); p.rect(2, 6, 13, 6, [128, 88, 50]); p.rect(12, 1, 13, 2, [214, 190, 96]); };
+TILES[T.DOOR_TOP] = (p) => {
+  doorBase(p); p.rect(0, 0, 15, 0, [96, 64, 36]);
+  for (const [x0, y0] of [[3, 3], [9, 3], [3, 9], [9, 9]]) for (let y = y0; y < y0 + 4; y++) for (let x = x0; x < x0 + 4; x++) p.set(x, y, [0, 0, 0], 0);
+};
+TILES[T.LANTERN] = (p) => {
+  p.fill([255, 214, 110], 14); p.ellipse(8, 8, 4, 5, [255, 246, 196], 6);
+  const f = [58, 52, 50];
+  for (const x of [0, 7, 8, 15]) p.rect(x, 0, x, 15, f);
+  p.rect(0, 0, 15, 1, f); p.rect(0, 14, 15, 15, f);
+};
+TILES[T.POT] = (p) => { p.fill([186, 98, 58], 8); p.rect(0, 0, 15, 2, [214, 126, 82]); p.speck([150, 76, 44], 0.08, 4); };
+const WOOLB = { W: [236, 233, 224], K: [56, 54, 60], B: [138, 90, 54], P: [242, 168, 196], G: [238, 190, 46] };
+function woolTex(p, c) {
+  p.fill(c, 9);
+  for (let k = 0; k < 18; k++) {
+    const x = (p.r() * 14) | 0, y = (p.r() * 14) | 0;
+    p.set(x, y, p.jit([c[0] + 18, c[1] + 18, c[2] + 18], 4)); p.set(x + 1, y + 1, p.jit([c[0] - 22, c[1] - 22, c[2] - 22], 4));
+  }
+}
+for (const k in WOOLB) TILES[T['WOOL_' + k]] = (p) => woolTex(p, WOOLB[k]);
+TILES[T.WOOL_R] = (p) => {
+  const cs = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, p.jit(cs[Math.min(5, ((y + (x >> 3)) / 2.7) | 0)], 8));
+};
+TILES[T.WOOL_X] = (p) => {
+  woolTex(p, [40, 46, 108]);
+  for (let k = 0; k < 9; k++) { const x = 1 + ((p.r() * 14) | 0), y = 1 + ((p.r() * 14) | 0); p.set(x, y, [255, 236, 150]); if (k % 3 === 0) { p.set(x + 1, y, [255, 250, 220]); p.set(x, y + 1, [255, 250, 220]); } }
+};
+
+// ───── 0.3: 시설·마을 건물 ─────
+const WOODE = [96, 64, 36];
+function frame(p, c = WOODE) { p.rect(0, 0, 15, 0, c); p.rect(0, 15, 15, 15, c); p.rect(0, 0, 0, 15, c); p.rect(15, 0, 15, 15, c); }
+TILES[T.METAL] = (p) => { p.fill([150, 162, 178], 6); p.rect(0, 0, 15, 1, [190, 200, 212]); for (const [x, y] of [[2, 4], [13, 4], [2, 12], [13, 12]]) p.set(x, y, [96, 104, 116]); };
+TILES[T.FEEDER_TOP] = (p) => { TILES[T.PLANKS](p); p.rect(3, 3, 12, 12, [214, 182, 84], 12); p.speck([180, 140, 60], 0.15, 6); frame(p); };
+TILES[T.FEEDER_SIDE] = (p) => {
+  TILES[T.PLANKS](p); frame(p);
+  p.rect(3, 10, 12, 13, [60, 42, 28]); p.rect(4, 11, 11, 12, [214, 182, 84], 10);
+  p.line(5, 3, 8, 7, [80, 140, 60]); p.line(10, 3, 8, 7, [80, 140, 60]); p.ellipse(8, 7.5, 2, 1.5, [236, 128, 40]);
+};
+TILES[T.NURSERY_TOP] = (p) => { p.fill([214, 182, 84], 12); for (let k = 0; k < 20; k++) { const x = (p.r() * 14) | 0, y = (p.r() * 15) | 0; p.line(x, y, x + 2, y, [180, 140, 60], 6); } frame(p, [150, 108, 64]); };
+TILES[T.NURSERY_SIDE] = (p) => {
+  TILES[T.PLANKS](p); frame(p);
+  const h = [236, 110, 150];
+  p.rect(5, 6, 6, 7, h); p.rect(9, 6, 10, 7, h); p.rect(4, 7, 11, 8, h); p.rect(5, 9, 10, 9, h); p.rect(6, 10, 9, 10, h); p.rect(7, 11, 8, 11, h);
+};
+function weave(p, a, b) { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, p.jit(((x >> 2) + (y >> 2)) % 2 ? a : b, 6)); }
+TILES[T.COLLECTOR_TOP] = (p) => { weave(p, [176, 132, 76], [150, 108, 60]); p.ellipse(6, 7, 2.4, 3, [246, 236, 214]); p.ellipse(10.5, 9, 2.4, 3, [204, 232, 222]); p.ellipse(9, 5, 2, 2.4, [240, 192, 44]); frame(p, [110, 78, 44]); };
+TILES[T.COLLECTOR_SIDE] = (p) => { weave(p, [176, 132, 76], [150, 108, 60]); p.rect(0, 0, 15, 1, [110, 78, 44]); p.rect(0, 14, 15, 15, [110, 78, 44]); };
+TILES[T.AUCTION_TOP] = (p) => { p.fill([176, 40, 48], 8); frame(p, [222, 182, 70]); p.ellipse(8, 8, 3, 3, [240, 196, 60]); p.ellipse(8, 8, 1.6, 1.6, [200, 150, 30]); };
+TILES[T.AUCTION_SIDE] = (p) => {
+  p.fill([110, 70, 40], 6); frame(p, [222, 182, 70]);
+  p.rect(4, 4, 9, 7, [150, 104, 60]); p.rect(4, 4, 9, 4, [190, 140, 84]); p.line(7, 8, 11, 12, [120, 80, 44]); p.line(8, 8, 12, 12, [96, 64, 36]);
+  p.rect(3, 12, 8, 13, [230, 190, 80]);
+};
+TILES[T.STATION_TOP] = (p) => { TILES[T.STONE](p); p.ellipse(8, 8, 6, 6, [120, 170, 230], 6); p.ellipse(8, 8, 3.5, 3.5, [244, 248, 252], 4); };
+TILES[T.STATION_SIDE] = (p) => {
+  p.fill([120, 170, 230], 8); frame(p, [80, 84, 92]);
+  for (const [x, y, r] of [[5, 9, 3], [9, 8, 3.6], [12, 10, 2.4], [7, 11, 2.6]]) p.ellipse(x, y, r, r * 0.8, [250, 252, 255], 3);
+  p.rect(2, 2, 13, 3, [244, 210, 90]);
+};
+TILES[T.MILL_TOP] = (p) => { TILES[T.PLANKS](p); frame(p); p.ellipse(8, 8, 4, 4, [236, 230, 214], 6); };
+TILES[T.MILL_SIDE] = (p) => {
+  TILES[T.PLANKS](p); frame(p);
+  p.ellipse(8, 8, 6, 6, [96, 64, 36]); p.ellipse(8, 8, 5, 5, [190, 150, 96], 6);
+  p.line(3, 8, 13, 8, [96, 64, 36]); p.line(8, 3, 8, 13, [96, 64, 36]); p.line(4, 4, 12, 12, [96, 64, 36]); p.line(12, 4, 4, 12, [96, 64, 36]);
+  p.ellipse(8, 8, 1.5, 1.5, [60, 42, 28]);
+};
+TILES[T.FEED_PILE] = (p) => { p.fill([150, 110, 64], 6); for (let k = 0; k < 40; k++) { const x = (p.r() * 15) | 0, y = (p.r() * 15) | 0; p.set(x, y, p.jit([196, 156, 92], 10)); p.set(x + 1, y, p.jit([120, 86, 48], 8)); } };
+
 for (let s = 0; s < 4; s++) {
   TILES[T.WHEAT + s] = (p) => wheat(p, s);
   TILES[T.CARROT + s] = (p) => carrot(p, s);
@@ -228,7 +310,10 @@ const icons = new Map();
 const ICON_TILES = {
   dirt: [T.DIRT, T.DIRT], stone: [T.STONE, T.STONE], sand: [T.SAND, T.SAND], log: [T.LOG_TOP, T.LOG_SIDE],
   planks: [T.PLANKS, T.PLANKS], stone_brick: [T.BRICK, T.BRICK], chest: [T.CHEST_TOP, T.CHEST_SIDE],
+  glass: [T.GLASS, T.GLASS], feeder: [T.FEEDER_TOP, T.FEEDER_SIDE], nursery: [T.NURSERY_TOP, T.NURSERY_SIDE], collector: [T.COLLECTOR_TOP, T.COLLECTOR_SIDE],
+  slab_stone: [T.STONE, T.STONE, 0.5], slab_planks: [T.PLANKS, T.PLANKS, 0.5],
 };
+for (const c of ['w', 'k', 'b', 'p', 'g', 'r', 'x']) ICON_TILES['woolblock_' + c] = [T['WOOL_' + c.toUpperCase()], T['WOOL_' + c.toUpperCase()]];
 const WOOLC = { wool_w: [238, 235, 226], wool_k: [58, 56, 62], wool_b: [138, 90, 54], wool_p: [243, 169, 196], wool_g: [240, 192, 42] };
 // 생산물 그림 (색을 받아 그린다) + 희귀 색
 const GOLD = [240, 192, 44], NAVY = [44, 50, 116];
@@ -263,6 +348,15 @@ const ICON_DRAW = {
   seed_clover: (p) => seeds(p, [110, 180, 80]),
   apple: (p) => { p.ellipse(8, 9.5, 5, 4.8, [214, 52, 46]); p.ellipse(6, 8, 1.4, 1.6, [250, 140, 130]); p.line(8, 5, 9, 2, [100, 70, 36]); p.rect(10, 2, 12, 3, [90, 170, 70]); },
   bread: (p) => { p.ellipse(8, 9, 6.5, 4, [206, 150, 76]); p.ellipse(8, 8, 5.5, 2.8, [226, 176, 98]); for (const x of [5, 8, 11]) p.line(x - 1, 9, x + 1, 7, [170, 116, 52]); },
+  door: (p) => {
+    p.rect(4, 1, 11, 14, [170, 122, 70], 6); p.rect(4, 1, 4, 14, [96, 64, 36]); p.rect(11, 1, 11, 14, [96, 64, 36]); p.rect(4, 1, 11, 1, [96, 64, 36]); p.rect(4, 14, 11, 14, [96, 64, 36]);
+    p.rect(6, 3, 9, 6, [150, 200, 230]); p.rect(4, 8, 11, 8, [128, 88, 50]); p.set(10, 10, [230, 200, 100]);
+  },
+  lantern: (p) => { p.rect(5, 5, 10, 13, [255, 214, 110]); p.ellipse(7.5, 9, 2, 3, [255, 248, 210]); p.rect(5, 5, 10, 5, [58, 52, 50]); p.rect(5, 13, 10, 13, [58, 52, 50]); p.rect(7, 2, 8, 4, [58, 52, 50]); p.rect(5, 5, 5, 13, [58, 52, 50]); p.rect(10, 5, 10, 13, [58, 52, 50]); },
+  pot: (p) => { p.rect(4, 9, 11, 14, [186, 98, 58], 6); p.rect(3, 8, 12, 9, [214, 126, 82]); p.line(8, 8, 8, 3, [70, 140, 50]); p.ellipse(8, 3, 2, 2, [236, 150, 200]); p.ellipse(5.5, 5.5, 1.5, 1.2, [90, 176, 70]); p.ellipse(10.5, 5.5, 1.5, 1.2, [90, 176, 70]); },
+  sprinkler: (p) => { p.rect(3, 12, 12, 14, [130, 140, 156]); p.rect(7, 5, 8, 12, [150, 162, 178]); p.rect(5, 4, 10, 5, [170, 180, 194]); for (const [x, y] of [[2, 2], [5, 1], [10, 1], [13, 2], [3, 0], [12, 0]]) p.set(x, y, [110, 180, 240]); },
+  feed: (p) => { p.ellipse(8, 10, 5.5, 4.5, [214, 196, 150]); p.rect(6, 3, 10, 6, [200, 180, 134]); p.rect(6, 6, 10, 6, [150, 120, 80]); for (const [x, y] of [[6, 9], [9, 10], [7, 12], [10, 12], [8, 8]]) p.set(x, y, [150, 110, 64]); },
+  cake: (p) => { p.rect(2, 8, 13, 13, [240, 226, 196]); p.rect(2, 7, 13, 8, [250, 250, 246]); p.rect(2, 11, 13, 11, [236, 120, 150]); for (const x of [4, 8, 12]) p.ellipse(x, 6.5, 1.2, 1.2, [220, 40, 60]); p.rect(2, 13, 13, 13, [200, 180, 150]); },
   wool_x: (p) => { wool(p, NAVY); p.__stars = true; },
   wool_r: (p) => { const cs = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]]; wool(p, [255, 255, 255]); p.__rainbow = cs; },
 };
@@ -346,15 +440,16 @@ function isoCube(ctx, id) {
     ctx.drawImage(atlas, sx, sy, 16, 3, 7, 19, 18, 3);
     return;
   }
-  const [top, side] = ICON_TILES[id];
+  const [top, side, half] = ICON_TILES[id];
   const tile = (t) => [(t % 16) * S, ((t / 16) | 0) * S];
   const [tx, ty] = tile(top), [sx, sy] = tile(side);
   // 윗면
-  ctx.save(); ctx.setTransform(0.9, 0.45, -0.9, 0.45, 16, 2); ctx.drawImage(atlas, tx, ty, S, S, 0, 0, S, S); ctx.restore();
+  const sh = half ? S / 2 : S, oy = half ? S / 2 : 0;
+  ctx.save(); ctx.setTransform(0.9, 0.45, -0.9, 0.45, 16, 2 + oy); ctx.drawImage(atlas, tx, ty, S, S, 0, 0, S, S); ctx.restore();
   // 왼쪽
-  ctx.save(); ctx.setTransform(0.9, 0.45, 0, 1, 1.6, 9.2); ctx.drawImage(atlas, sx, sy, S, S, 0, 0, S, S);
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(0, 0, S, S); ctx.restore();
+  ctx.save(); ctx.setTransform(0.9, 0.45, 0, 1, 1.6, 9.2 + oy); ctx.drawImage(atlas, sx, sy, S, sh, 0, 0, S, sh);
+  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(0, 0, S, sh); ctx.restore();
   // 오른쪽
-  ctx.save(); ctx.setTransform(0.9, -0.45, 0, 1, 16, 16.4); ctx.drawImage(atlas, sx, sy, S, S, 0, 0, S, S);
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, S, S); ctx.restore();
+  ctx.save(); ctx.setTransform(0.9, -0.45, 0, 1, 16, 16.4 + oy); ctx.drawImage(atlas, sx, sy, S, sh, 0, 0, S, sh);
+  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, S, sh); ctx.restore();
 }

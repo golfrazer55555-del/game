@@ -1,6 +1,6 @@
 // 게시판: 마을 사람들의 주문과 품평회 (그래픽과 무관한 순수 로직)
 import { SPECIES, TRAITS, PRODUCE, productOf, allPhenotypes, stars, VARIANT } from './genetics.js';
-import { PRICES, ANIMAL, BOARD } from './config.js';
+import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
 
@@ -110,11 +110,13 @@ export function contestScore(theme, a) {
   return Math.round(a.genes[theme] * 100);
 }
 
-export function makeContest(period, info, r, level) {
+// tier: 0 동네, 1 지역, 2 전국 (CONTEST_TIERS). 높을수록 상대가 강하다
+export function makeContest(period, info, r, level, tier = 0) {
   const species = Object.keys(info.adults || {}).filter((k) => info.adults[k] > 0);
   const sp = species.length ? pick(r, species) : 'chicken';
   const theme = pick(r, Object.keys(THEMES));
-  const top = clamp(42 + level * 5, 42, 94);
+  const [base, inc, max] = CONTEST_TIERS[tier].top;
+  const top = clamp(base + level * inc, base, max);
   const names = [...RIVALS];
   const rivals = [];
   for (let i = 0; i < 3; i++) {
@@ -122,10 +124,15 @@ export function makeContest(period, info, r, level) {
     rivals.push({ name, score: clamp(Math.round(top - i * 9 + (r() - 0.5) * 8), 15, 99) });
   }
   rivals.sort((a, b) => b.score - a.score);
-  return { period, species: sp, theme, rivals, entered: null };
+  return { period, species: sp, theme, rivals, entered: null, tier };
 }
 
-export function contestReward(place, level) {
+export function contestReward(place, level, tier = 0) {
+  const prize = CONTEST_TIERS[tier].prize;
+  if (prize) {
+    const p = prize[place - 1];
+    return p ? { coins: p[0], items: p[1] ? { clover4: p[1] } : {} } : { coins: 0, items: {} };
+  }
   if (place === 1) return { coins: Math.min(260, 45 + level * 15), items: { clover4: 2 } };
   if (place === 2) return { coins: Math.min(140, 22 + level * 8), items: { clover4: 1 } };
   if (place === 3) return { coins: Math.min(70, 10 + level * 4), items: {} };
@@ -137,11 +144,17 @@ export class Board {
     this.orders = [];
     this.nextId = 1;
     this.day = -1;        // 마지막으로 주문을 채운 날
-    this.contest = null;
-    this.level = 0;       // 품평회 상대의 실력 (나갈수록, 이길수록 오른다)
-    this.trophies = [0, 0, 0];
+    const n = CONTEST_TIERS.length;
+    this.contests = new Array(n).fill(null);      // 등급별 품평회
+    this.levels = new Array(n).fill(0);           // 등급별 상대의 실력 (나갈수록, 이길수록 오른다)
+    this.cups = CONTEST_TIERS.map(() => [0, 0, 0]); // 등급별 금·은·동 트로피
     this.done = 0;
   }
+  // 예전 코드와 맞추기: 동네 품평회
+  get contest() { return this.contests[0]; }
+  get trophies() { return this.cups[0]; }
+  // 아래 등급에서 1등을 한 번 해야 열린다
+  unlocked(tier) { return tier === 0 || this.cups[tier - 1][0] > 0; }
   // 아침마다 빈 주문 자리를 채우고, 품평회 기간이 바뀌면 새 품평회를 연다
   update(day, info, r) {
     let changed = false;
@@ -152,29 +165,42 @@ export class Board {
       changed = true;
     }
     const period = Math.floor(day / BOARD.CONTEST_DAYS);
-    if (!this.contest || this.contest.period !== period) { this.contest = makeContest(period, info, r, this.level); changed = true; }
+    for (let t = 0; t < this.contests.length; t++) {
+      if (this.contests[t] && this.contests[t].period === period) continue;
+      this.contests[t] = makeContest(period, info, r, this.levels[t], t);
+      changed = true;
+    }
     return changed;
   }
-  // 품평회에 나가기: 순위와 보상을 돌려준다
-  enter(a) {
-    const c = this.contest;
-    if (!c || c.entered || a.species !== c.species || !a.tamed || a.age < 1) return null;
+  // 품평회에 나가기 (참가비는 부르는 쪽에서 낸다): 순위와 보상을 돌려준다
+  enter(a, tier = 0) {
+    const c = this.contests[tier];
+    if (!c || c.entered || !this.unlocked(tier) || a.species !== c.species || !a.tamed || a.age < 1) return null;
     const score = contestScore(c.theme, a);
     const place = 1 + c.rivals.filter((v) => v.score > score).length;
-    const reward = contestReward(place, this.level);
+    const reward = contestReward(place, this.levels[tier], tier);
     c.entered = { id: a.id, name: a.name, label: a.ph.label, score, place };
-    this.level += place === 1 ? 2 : 1;
-    if (place <= 3) this.trophies[place - 1]++;
-    return { score, place, reward };
+    this.levels[tier] += place === 1 ? 2 : 1;
+    if (place <= 3) this.cups[tier][place - 1]++;
+    return { score, place, reward, tier };
   }
-  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contest: this.contest, level: this.level, trophies: this.trophies, done: this.done }; }
+  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done }; }
   static from(o) {
     const b = new Board();
     if (!o) return b;
     const okItem = (id) => !!ITEMS[id];
+    const okC = (c) => (c && SPECIES[c.species] && Array.isArray(c.rivals) ? c : null);
     b.orders = (o.orders || []).filter((x) => (x.type === 'item' ? okItem(x.item) : SPECIES[x.species]));
-    b.nextId = o.nextId || 1; b.day = o.day ?? -1; b.contest = o.contest && SPECIES[o.contest.species] ? o.contest : null;
-    b.level = o.level || 0; b.trophies = o.trophies || [0, 0, 0]; b.done = o.done || 0;
+    b.nextId = o.nextId || 1; b.day = o.day ?? -1; b.done = o.done || 0;
+    if (Array.isArray(o.contests)) {
+      b.contests = b.contests.map((_, t) => okC(o.contests[t]));
+      b.levels = b.levels.map((_, t) => (o.levels && o.levels[t]) || 0);
+      b.cups = b.cups.map((c, t) => (o.cups && Array.isArray(o.cups[t]) ? o.cups[t].slice(0, 3) : c));
+    } else { // 0.2까지: 품평회가 하나뿐
+      b.contests[0] = okC(o.contest);
+      b.levels[0] = o.level || 0;
+      if (Array.isArray(o.trophies)) b.cups[0] = o.trophies.slice(0, 3);
+    }
     return b;
   }
 }

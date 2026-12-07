@@ -20,6 +20,21 @@ export const ITEMS = {
   trough:     { name: '여물통', kind: 'block', block: B.TROUGH, stack: 16, desc: '먹이를 들고 탭하면 넣을 수 있어요. 근처의 길들인 동물이 배고플 때 와서 먹어요.' },
   bed:        { name: '침대', kind: 'block', block: B.BED, stack: 1, desc: '밤에 탭하면 아침까지 잡니다. 떨어지면 침대에서 다시 시작해요.' },
   chest:      { name: '상자', kind: 'block', block: B.CHEST, stack: 16, desc: '놓고 탭하면 물건을 27칸까지 넣어 둘 수 있어요. 캐면 안에 든 물건도 함께 돌려받아요.' },
+  // 건축·장식
+  glass:      { name: '유리', kind: 'block', block: B.GLASS, desc: '속이 비쳐 보이는 블록이에요. 창문을 만들어 보세요.' },
+  door:       { name: '문', kind: 'block', block: B.DOOR, stack: 16, desc: '두 칸 높이 문이에요. 탭하면 열리고 닫혀요. 닫힌 문은 동물이 지나가지 못해요.' },
+  slab_stone: { name: '돌 반 블록', kind: 'block', block: B.SLAB_STONE, desc: '반 칸 높이 블록. 계단이나 낮은 담을 만들 때 좋아요.' },
+  slab_planks:{ name: '판자 반 블록', kind: 'block', block: B.SLAB_PLANKS, desc: '반 칸 높이 블록. 계단이나 낮은 담을 만들 때 좋아요.' },
+  lantern:    { name: '랜턴', kind: 'block', block: B.LANTERN, desc: '밤에도 환하게 빛나요.' },
+  pot:        { name: '화분', kind: 'block', block: B.POT, desc: '꽃이 핀 작은 화분이에요.' },
+  // 시설
+  sprinkler:  { name: '스프링클러', kind: 'block', block: B.SPRINKLER, stack: 16, desc: '둘레 5×5칸의 밭을 늘 젖게 해 줘요. 밭과 같은 높이나 한 칸 위에 놓으세요.' },
+  feeder:     { name: '자동 급식기', kind: 'block', block: B.FEEDER, stack: 4, desc: '탭해서 먹이를 넣어 두면 둘레 8칸 안의 여물통을 알아서 채워요.' },
+  nursery:    { name: '육아방', kind: 'block', block: B.NURSERY, stack: 4, desc: '둘레 8칸 안의 새끼가 두 배 빨리 자라요.' },
+  collector:  { name: '생산물 수거함', kind: 'block', block: B.COLLECTOR, stack: 4, desc: '둘레 7칸 안 바닥에 떨어진 달걀·송로버섯 같은 생산물을 모아 둬요. 탭해서 꺼내요.' },
+  // 방앗간에서 만드는 먹이
+  feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
+  cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true },
   seed_clover:{ name: '클로버 씨앗', kind: 'seed', crop: 'clover' },
@@ -50,23 +65,30 @@ for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
   ITEMS[k] = { name, kind: 'product', sell: true, desc };
   for (const [v, pre] of Object.entries(VARIANTS)) ITEMS[`${k}_${v}`] = { name: `${pre} ${name}`, kind: 'product', sell: true, base: k, variant: v, desc: `희귀한 ${pre}색 동물만 내놓아요. 비싸게 팔려요.` };
 }
-// 네잎클로버는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
+// 네잎클로버·케이크는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
 ITEMS.clover4.food = true;
 ITEMS.clover4.treat = true;
+ITEMS.cake.treat = true;
+// 양털 블록 (양털 2개로 만든다)
+const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', g: '황금', r: '무지개', x: '별빛' };
+for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;
   if (!it.stack) it.stack = 64;
 }
 
-export const SLOTS = 27;     // 가방 전체 (앞 9칸이 단축바)
+export const SLOTS = 27;     // 가방 기본 크기 (앞 9칸이 단축바). 상점에서 9칸씩 늘릴 수 있다
 export const HOTBAR = 9;
 
 export class Inventory {
-  constructor() {
-    this.slots = new Array(SLOTS).fill(null); // { id, n }
+  constructor(size = SLOTS) {
+    this.slots = new Array(size).fill(null); // { id, n }
     this.sel = 0;
   }
+  get size() { return this.slots.length; }
+  // 칸 수를 늘린다 (줄이지는 않는다)
+  grow(size) { while (this.slots.length < size) this.slots.push(null); }
   get held() { return this.slots[this.sel]; }
   count(id) { let n = 0; for (const s of this.slots) if (s && s.id === id) n += s.n; return n; }
   // 넣지 못한 개수를 돌려준다
@@ -76,14 +98,14 @@ export class Inventory {
       if (n <= 0) break;
       if (s && s.id === id && s.n < max) { const k = Math.min(max - s.n, n); s.n += k; n -= k; }
     }
-    for (let i = 0; i < SLOTS && n > 0; i++) {
+    for (let i = 0; i < this.slots.length && n > 0; i++) {
       if (!this.slots[i]) { const k = Math.min(max, n); this.slots[i] = { id, n: k }; n -= k; }
     }
     return n;
   }
   remove(id, n = 1) {
     if (this.count(id) < n) return false;
-    for (let i = SLOTS - 1; i >= 0 && n > 0; i--) {
+    for (let i = this.slots.length - 1; i >= 0 && n > 0; i--) {
       const s = this.slots[i];
       if (s && s.id === id) { const k = Math.min(s.n, n); s.n -= k; n -= k; if (s.n <= 0) this.slots[i] = null; }
     }
@@ -98,9 +120,9 @@ export class Inventory {
   }
   swap(a, b) { const t = this.slots[a]; this.slots[a] = this.slots[b]; this.slots[b] = t; }
   toJSON() { return { slots: this.slots, sel: this.sel }; }
-  static from(o) {
-    const inv = new Inventory();
-    if (o && Array.isArray(o.slots)) for (let i = 0; i < SLOTS; i++) {
+  static from(o, size = SLOTS) {
+    const inv = new Inventory(Math.max(size, SLOTS, (o && Array.isArray(o.slots) && o.slots.length) || 0));
+    if (o && Array.isArray(o.slots)) for (let i = 0; i < inv.slots.length; i++) {
       const s = o.slots[i];
       inv.slots[i] = s && ITEMS[s.id] && s.n > 0 ? { id: s.id, n: s.n } : null;
     }

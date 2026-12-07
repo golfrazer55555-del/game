@@ -1,6 +1,6 @@
 // 동물: 행동, 길들이기, 번식, 생산
-import { ANIMAL, PLAYER, TROUGH } from './config.js';
-import { SPECIES, TREATS, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars } from './genetics.js';
+import { ANIMAL, PLAYER, TROUGH, FACILITY } from './config.js';
+import { SPECIES, TREATS, UNIVERSAL, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars, animalValue } from './genetics.js';
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
@@ -28,6 +28,17 @@ export const WILD = {
   hill: { species: 'rabbit', count: 5, min: 3, pool: { color: { B: 5, W: 3, K: 2, A: 0.8 }, pattern: { N: 4, S: 2, T: 0.8 }, carrier: 0.25 } },
   pond: { species: 'duck', count: 4, min: 2, pool: { color: { M: 6, W: 3, K: 1, U: 0.8 }, pattern: { N: 5, S: 1, T: 0.8 }, carrier: 0.25 } },
 };
+// 구름 정류장에서 띄운 섬의 야생 동물: 귀한 색과 띠무늬가 훨씬 흔하다
+const EXTRA_WILD = {
+  flower: { species: 'rabbit', count: 4, min: 2, pool: { color: { B: 3, W: 3, K: 1, A: 2.5 }, pattern: { N: 3, S: 2, T: 2 }, carrier: 0.45 } },
+  lake: { species: 'duck', count: 4, min: 2, pool: { color: { M: 4, W: 3, K: 1, U: 2.5 }, pattern: { N: 4, S: 2, T: 1.5 }, carrier: 0.45 } },
+  grove: { species: 'pig', count: 4, min: 2, pool: { color: { P: 4, K: 2, O: 2, C: 2.5 }, pattern: { N: 4, S: 2, T: 1.5 }, carrier: 0.45 } },
+};
+// 띄운 섬 목록에 맞춰 WILD를 고친다 (list: [{ id, kind }])
+export function setExtraWild(list) {
+  for (const k of Object.keys(WILD)) if (WILD[k].extra) delete WILD[k];
+  for (const e of list) if (EXTRA_WILD[e.kind]) WILD[e.id] = { ...EXTRA_WILD[e.kind], extra: true };
+}
 
 export class Animals {
   constructor(scene, ctx) {
@@ -98,7 +109,9 @@ export class Animals {
   }
 
   // ───── 상호작용 ─────
-  likes(a, item) { return SPECIES[a.species].likes.includes(item) || TREATS.includes(item); }
+  likes(a, item) { return SPECIES[a.species].likes.includes(item) || TREATS.includes(item) || UNIVERSAL.includes(item); }
+  // 여물통에서 먹는 순서: 좋아하는 것 → 사료
+  eats(a) { return [...SPECIES[a.species].likes, ...UNIVERSAL]; }
 
   feed(a, item) {
     const sp = SPECIES[a.species];
@@ -116,6 +129,19 @@ export class Animals {
         return { ok: true, msg: `${j(sp.name, '을/를')} 길들였어요! 이름은 「${a.name}」. 지금은 당신을 따라옵니다.` };
       }
       return { ok: true, msg: `${j(sp.name, '이/가')} 조금 마음을 열었어요 (${Math.min(99, Math.round(a.affection))}%)` };
+    }
+    if (item === 'cake') {
+      a.hunger = 100;
+      ctx.fx.hearts(a, 6);
+      if (a.age < 1) {
+        a.age = 1; this.applyDims(a);
+        ctx.event('grown', a);
+        return { ok: true, msg: `${j(a.name, '이가/가')} 케이크를 먹고 단숨에 다 자랐어요!` };
+      }
+      a.cooldown = 0;
+      a.love = ANIMAL.LOVE_TIME; a.loveFood = item;
+      ctx.event('feed', a);
+      return { ok: true, msg: `${j(a.name, '이가/가')} 케이크를 먹고 기운이 넘쳐요! 바로 짝을 찾아요 ♥` };
     }
     if (a.age < 1) {
       a.age = Math.min(1, a.age + 0.12); a.hunger = 100;
@@ -170,13 +196,8 @@ export class Animals {
 
   // 동물 값: 종류 × 수치(크기·생산량·온순함) × 색의 희귀도 × 무늬 × 나이
   price(a) {
-    const base = ANIMAL.PRICE[a.species];
-    const g = a.genes;
-    const q = 0.6 + g.size * 0.5 + g.yld * 0.7 + g.temper * 0.2;
-    const rare = ANIMAL.RARE_MUL[a.ph.crare] || 1;
-    const pat = { S: 1.15, T: 1.5 }[a.ph.pattern] || 1;
     const age = a.age < 1 ? 0.4 + 0.6 * a.age : 1;
-    return Math.max(1, Math.round(base * q * rare * pat * age));
+    return Math.max(1, Math.round(animalValue(a.species, a.genes) * age));
   }
   // 겉으로 드러난 점수 (별 합, 3~15)
   score(a) { return stars(a.genes.size) + stars(a.genes.yld) + stars(a.genes.temper); }
@@ -219,7 +240,7 @@ export class Animals {
     // 상태 수치
     if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
     if (a.age < 1) {
-      a.age = Math.min(1, a.age + dt / ANIMAL.GROW_TIME);
+      a.age = Math.min(1, a.age + (dt * this.growMul(a, dt)) / ANIMAL.GROW_TIME);
       this.applyDims(a);
       if (a.age >= 1) ctx.event('grown', a);
     }
@@ -239,6 +260,18 @@ export class Animals {
       if (a.tamed) ctx.toast(`${j(a.name, '이가/가')} 섬 아래로 떨어졌다가 ${j(is.name, '으로/로')} 돌아왔어요.`);
     }
     this.sync(a, dt);
+  }
+
+  // 육아방 근처의 새끼는 빨리 자란다 (몇 초에 한 번만 찾아본다)
+  growMul(a, dt = 0) {
+    const w = this.world;
+    if (!w.nurseries.size) return 1;
+    a.nurT = (a.nurT || 0) - dt;
+    if (a.nurT <= 0 || a.nurMul === undefined) {
+      a.nurT = 2;
+      a.nurMul = w.nearest(w.nurseries, a.pos[0], a.pos[1], a.pos[2], FACILITY.NURSERY_R) ? FACILITY.NURSERY_MUL : 1;
+    }
+    return a.nurMul;
   }
 
   // 겹친 동물끼리 살짝 밀어낸다. 벽 안이나 낭떠러지 밖으로는 밀지 않는다.
@@ -326,7 +359,7 @@ export class Animals {
       if (tr) {
         const d = Math.hypot(tr.x + 0.5 - a.pos[0], tr.z + 0.5 - a.pos[2]);
         if (d < 1.15 + a.body.hw && Math.abs(tr.y - a.pos[1]) < 1.2) {
-          const item = this.world.troughTake(tr.i, SPECIES[a.species].likes);
+          const item = this.world.troughTake(tr.i, this.eats(a));
           if (item) { a.hunger = 100; a.affection = Math.min(100, a.affection + 1); a.eatT = 1.6; a.troughWait = 0; }
           a.path = []; a.target = null;
           a.yawT = Math.atan2(tr.x + 0.5 - a.pos[0], tr.z + 0.5 - a.pos[2]);
@@ -410,7 +443,7 @@ export class Animals {
 
   // 좋아하는 먹이가 든 가장 가까운 여물통
   findTrough(a) {
-    const likes = SPECIES[a.species].likes, w = this.world;
+    const likes = this.eats(a), w = this.world;
     let best = null, bd = TROUGH.RANGE;
     for (const [i, t] of w.troughs) {
       if (!likes.some((k) => t[k] > 0)) continue;
@@ -430,9 +463,9 @@ export class Animals {
         if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
         if (a.tamed && a.hunger < TROUGH.HUNGRY) {
           const tr = this.findTrough(a);
-          if (tr && this.world.troughTake(tr.i, SPECIES[a.species].likes)) a.hunger = 100;
+          if (tr && this.world.troughTake(tr.i, this.eats(a))) a.hunger = 100;
         }
-        if (a.age < 1) a.age = Math.min(1, a.age + dt / ANIMAL.GROW_TIME);
+        if (a.age < 1) a.age = Math.min(1, a.age + (dt * this.growMul(a, 99)) / ANIMAL.GROW_TIME);
         a.cooldown = Math.max(0, a.cooldown - dt);
         if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
       }
@@ -514,13 +547,16 @@ export class Animals {
   }
 
   // ───── 저장 ─────
-  toJSON() {
-    return this.list.map((a) => ({
+  // 한 마리의 저장용 정보 (경매에 올린 동물도 이것으로 맡겨 둔다)
+  one(a) {
+    return {
       id: a.id, species: a.species, genes: a.genes, name: a.name, tamed: a.tamed, affection: Math.round(a.affection), hunger: Math.round(a.hunger),
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
-    }));
+      trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined,
+    };
   }
+  toJSON() { return this.list.map((a) => this.one(a)); }
   load(list) {
     for (const a of [...this.list]) this.remove(a);
     for (const o of list || []) {
