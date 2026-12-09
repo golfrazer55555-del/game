@@ -1,4 +1,6 @@
 // 블록 정의. id는 저장 파일에 들어가므로 순서를 바꾸지 말 것.
+import { MUTANTS } from './mutants.js';
+
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
   FARM: 8, FARM_WET: 9, FENCE: 10, SHIPBOX: 11, CROP: 12, FLOWER: 13, TALLGRASS: 14, BRICK: 15,
@@ -7,6 +9,9 @@ export const B = {
   GLASS: 22, DOOR: 23, DOOR_OPEN: 24, SLAB_STONE: 25, SLAB_PLANKS: 26, LANTERN: 27, POT: 28,
   WOOL_W: 29, WOOL_K: 30, WOOL_B: 31, WOOL_P: 32, WOOL_G: 33, WOOL_R: 34, WOOL_X: 35,
   SPRINKLER: 36, FEEDER: 37, NURSERY: 38, COLLECTOR: 39, AUCTION: 40, STATION: 41, MILL: 42,
+  // 0.6: 새 돌연변이 양털 블록, 자동 수확기
+  WOOL_V: 43, WOOL_Y: 44, WOOL_E: 45, WOOL_Q: 46, WOOL_D: 47, WOOL_Z: 48, WOOL_F: 49, WOOL_I: 50,
+  HARVESTER: 51,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -20,6 +25,8 @@ export const T = {
   WOOL_W: 47, WOOL_K: 48, WOOL_B: 49, WOOL_P: 50, WOOL_G: 51, WOOL_R: 52, WOOL_X: 53,
   METAL: 54, FEEDER_TOP: 55, FEEDER_SIDE: 56, NURSERY_TOP: 57, NURSERY_SIDE: 58, COLLECTOR_TOP: 59, COLLECTOR_SIDE: 60,
   AUCTION_TOP: 61, AUCTION_SIDE: 62, STATION_TOP: 63, STATION_SIDE: 64, MILL_TOP: 65, MILL_SIDE: 66, FEED_PILE: 67,
+  WOOL_V: 68, WOOL_Y: 69, WOOL_E: 70, WOOL_Q: 71, WOOL_D: 72, WOOL_Z: 73, WOOL_F: 74, WOOL_I: 75,
+  HARVESTER_TOP: 76, HARVESTER_SIDE: 77,
 };
 
 // shape: cube | cross | fence | trough | bed | water | door | slab | model | none
@@ -72,7 +79,7 @@ def(B.LANTERN, { shape: 'model', solid: false, opaque: false, glow: true, hard: 
   boxes: [[5, 0, 5, 11, 8, 11, T.LANTERN], [6, 8, 6, 10, 9, 10, T.METAL], [7, 9, 7, 9, 11, 9, T.METAL]] });
 def(B.POT, { shape: 'model', solid: false, opaque: false, hard: 0.2, drop: 'pot', name: '화분', plant: T.FLOWER,
   boxes: [[5, 0, 5, 11, 6, 11, T.POT]] });
-const WOOL_NAME = { W: '흰', K: '검은', B: '갈색', P: '분홍', G: '황금', R: '무지개', X: '별빛' };
+const WOOL_NAME = { W: '흰', K: '검은', B: '갈색', P: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k, m.n])) };
 for (const c of Object.keys(WOOL_NAME)) {
   def(B['WOOL_' + c], { tiles: [T['WOOL_' + c], T['WOOL_' + c], T['WOOL_' + c]], hard: 0.4, drop: 'woolblock_' + c.toLowerCase(), name: WOOL_NAME[c] + ' 양털 블록' });
 }
@@ -87,6 +94,8 @@ def(B.FEEDER, { tiles: [T.FEEDER_TOP, T.FEEDER_SIDE, T.PLANKS], hard: 0.9, drop:
 def(B.NURSERY, { tiles: [T.NURSERY_TOP, T.NURSERY_SIDE, T.PLANKS], hard: 0.9, drop: 'nursery', name: '육아방' });
 // 생산물 수거함: 근처 바닥에 떨어진 생산물을 모아 둔다 (상자처럼 연다)
 def(B.COLLECTOR, { tiles: [T.COLLECTOR_TOP, T.COLLECTOR_SIDE, T.PLANKS], hard: 0.9, drop: 'collector', name: '생산물 수거함', store: true });
+// 0.6 자동 수확기: 둘레의 다 자란 작물을 거두고 다시 심어, 거둔 것을 안에 모은다 (상자처럼 연다)
+def(B.HARVESTER, { tiles: [T.HARVESTER_TOP, T.HARVESTER_SIDE, T.PLANKS], hard: 0.9, drop: 'harvester', name: '자동 수확기', store: true });
 
 // ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
 def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 9999, name: '경매장' });

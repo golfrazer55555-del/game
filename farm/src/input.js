@@ -18,6 +18,11 @@ export class Input {
     this.onKey = null; // (code) => bool : 처리했으면 true
     this.sneakToggle = false;
     this.touchJump = false;
+    // 달리기: PC는 W 두 번 빠르게(누르고 있는 동안) 또는 R로 켜고 끄기, 휴대폰은 달리기 단추
+    this.run = false;
+    this.runToggle = false;
+    this.runHold = false;
+    this.lastW = 0;
     this.bind(ui);
   }
 
@@ -30,11 +35,13 @@ export class Input {
       if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) return;
       if (this.onKey && this.onKey(e.code, e)) { e.preventDefault(); return; }
       if (!this.enabled) return;
+      if (e.code === 'KeyW' && !e.repeat) { const now = performance.now(); if (now - this.lastW < 300) this.runHold = true; this.lastW = now; }
+      if (e.code === 'KeyR' && !e.repeat) this.setRun(!this.runToggle);
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.breaking = false; this.useHeld = false; });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyW') this.runHold = false; });
+    addEventListener('blur', () => { this.keys.clear(); this.breaking = false; this.useHeld = false; this.runHold = false; });
 
     c.addEventListener('mousedown', (e) => {
       if (this.touch && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
@@ -123,7 +130,11 @@ export class Input {
     const tapSneak = () => { this.sneakToggle = !this.sneakToggle; ui.sneakBtn.classList.toggle('on', this.sneakToggle); };
     ui.sneakBtn.addEventListener('touchstart', (e) => { e.preventDefault(); tapSneak(); }, { passive: false });
     ui.sneakBtn.addEventListener('click', tapSneak);
+    this.runBtn = ui.runBtn;
+    ui.runBtn.addEventListener('touchstart', (e) => { e.preventDefault(); this.setRun(!this.runToggle); }, { passive: false });
+    ui.runBtn.addEventListener('click', () => this.setRun(!this.runToggle));
   }
+  setRun(on) { this.runToggle = !!on; if (this.runBtn) this.runBtn.classList.toggle('on', this.runToggle); }
 
   requestLock() {
     if (this.touch) return;
@@ -143,6 +154,7 @@ export class Input {
     }
     this.jump = k.has('Space') || this.touchJump;
     this.sneak = k.has('ShiftLeft') || k.has('ShiftRight') || this.sneakToggle;
+    this.run = (this.runHold || this.runToggle) && !this.sneak;
   }
 
   takeLook() { const l = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = 0; this.look.dy = 0; return l; }

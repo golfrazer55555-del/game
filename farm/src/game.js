@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
-import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory } from './items.js';
-import { World, chunkXYZ, CX, CY, CZ } from './world.js';
-import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear } from './terrain.js';
+import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable } from './items.js';
+import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF } from './world.js';
+import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
 import { meshChunk } from './mesher.js';
 import { unstick, escape, collides } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
@@ -18,15 +18,16 @@ import { Quests } from './quests.js';
 import { FX, Rain } from './fx.js';
 import { Sky } from './sky.js';
 import { Audio } from './audio.js';
-import { UI, starHTML, geneText, hiddenText, esc } from './ui.js';
+import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
-import { RARE_NAME } from './genetics.js';
+import { RARE_NAME, MUTANTS } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded } from './storage.js';
 import { lan } from './net/lan.js';
 import { NetHost, cleanName } from './net/host.js';
 import { cleanChat } from './net/rpc.js';
 import { NetClient } from './net/client.js';
 import { Avatars } from './avatars.js';
+import { machineWork, machinePlan, machineSeed, MACHINE_GROUND } from './machines.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
 const PROFILE_KEY = 'cloudisle.profile.v1'; // 같이하기에서 쓰는 이 기기의 이름표 (id, 별명)
@@ -60,7 +61,8 @@ export class Game {
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer = r;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(touch ? 78 : 72, 1, 0.05, 260);
+    this.baseFov = touch ? 78 : 72;
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, 1, 0.05, 260);
     this.camera.rotation.order = 'YXZ';
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -86,6 +88,7 @@ export class Game {
     const sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
     sel.visible = false;
     this.scene.add(sel);
+    sel.renderOrder = 10;
     this.selBox = sel;
     this.chunks = new Map();
     this.drops = [];
@@ -662,7 +665,7 @@ export class Game {
     try {
       this.time += dt;
       this.worldTickT += dt;
-      if (this.worldTickT >= 0.5) { this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; }
+      if (this.worldTickT >= 0.5) { this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
       this.animals.update(dt);
       this.updateDrops(dt);
       this.updateWeather(dt);
@@ -705,6 +708,9 @@ export class Game {
     const e = p.eye();
     this.camera.position.set(e[0], e[1], e[2]);
     this.camera.rotation.set(p.pitch, p.yaw, 0);
+    // 달리면 시야가 조금 넓어진다
+    const fov = this.baseFov + (p.running && Math.hypot(pb.vel[0], pb.vel[2]) > PLAYER.WALK * 0.9 ? 8 : 0);
+    if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 8); this.camera.updateProjectionMatrix(); }
 
     this.fx.update(dt);
     this.aim(dt);
@@ -1012,6 +1018,27 @@ export class Game {
     return true;
   }
 
+  // 띄운 섬 넓히기 (구름 정류장)
+  expandIsland(id) {
+    const e = this.extraIslands.find((x) => x.id === id);
+    if (!e) return false;
+    const lv = e.lv | 0, step = ISLAND_SHOP.EXPAND[lv];
+    if (!step) { this.toast('이 섬은 더 넓힐 수 없어요.'); return false; }
+    if (this.coins < step.price) { this.toast(`${step.price.toLocaleString()}코인이 모자라요.`); this.sound('deny'); return false; }
+    this.coins -= step.price;
+    e.lv = lv + 1; e.r = step.r;
+    setExtraIslands(this.extraIslands);
+    const n = expandIsland(this.world, e);
+    escape(this.player.body, this.world);
+    for (const a of this.animals.list) escape(a.body, this.world);
+    this.ui.buildCompass();
+    const is = ISLANDS.find((i) => i.id === e.id);
+    this.toast(`${j(is ? is.name : '섬', '이/가')} 넓어졌어요! 땅이 ${n}칸 늘었어요.`, 'gold', 6);
+    this.fx.sparkle(e.cx + 0.5, e.top + 2, e.cz + 0.5, 30);
+    this.sound('quest');
+    return true;
+  }
+
   // ───── 가방 늘리기 ─────
   buyBag() {
     const price = BAG.PRICES[this.bagLevel];
@@ -1081,7 +1108,7 @@ export class Game {
     if (this.isNight()) this.tip('night', '밤이 됐어요', '밤에는 동물이 쉬어요. <b>침대</b>(판자 3 + 양털 3)를 만들어 탭하면 아침까지 잘 수 있어요. 자는 동안에도 작물은 자라요.');
     const a = this.targetAnimal;
     if (a && !a.tamed) this.tip('wild', '야생 동물', `야생 ${j(SPECIES[a.species].name, '은/는')} 좋아하는 먹이로 길들여요. 먹이를 들고 있으면 따라오고, 여러 번 주면 마음을 열어요.`);
-    if (a && carriers(a.species, a.genes).length) this.tip('hidden', '숨은 유전자', '겉으로 안 보이는 <b>숨은 유전자</b>가 노란 글씨로 보여요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.');
+    if (a && carriers(a.species, a.genes).length) this.tip('hidden', '숨은 유전자', '겉으로 안 보이는 <b>숨은 유전자</b>가 보여요. 황금·무지개·별빛 같은 <b>돌연변이 색은 그 색 글씨</b>로, 점박이 같은 흔한 것은 회색으로 보여요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.');
     if (this.targetBlock && this.targetBlock.id === B.BOARD) this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요. 탭해서 열어 보세요.');
   }
 
@@ -1146,8 +1173,20 @@ export class Game {
 
     if (this.targetBlock) {
       const h = this.targetBlock;
+      const held = this.inv.held, area = held && ITEMS[held.id].area;
+      const g = area && this.machineGround(h);
       this.selBox.visible = true;
-      this.selBox.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
+      const mat = this.selBox.material;
+      if (g) { // 농기계: 일할 넓이를 노란 네모로 보여 준다
+        const n = area * 2 + 1;
+        this.selBox.position.set(g[0] + 0.5, g[1] + 0.5, g[2] + 0.5);
+        this.selBox.scale.set(n, 1.02, n);
+        mat.color.setHex(0xffe14a); mat.opacity = 0.95; mat.depthTest = false;
+      } else {
+        this.selBox.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
+        this.selBox.scale.set(1, 1, 1);
+        mat.color.setHex(0x000000); mat.opacity = 0.55; mat.depthTest = true;
+      }
     } else this.selBox.visible = false;
 
     // 정보 카드
@@ -1184,7 +1223,7 @@ export class Game {
       const rare = ph.rare ? ` <span class="rare r${ph.rare}">${RARE_NAME[ph.rare]}</span>` : '';
       const name = (a.tamed ? `${esc(a.name)} <span class="wild">· ${esc(ph.label)}${a.age < 1 ? ' (새끼)' : ''}</span>` : `<span class="wild">야생</span> ${esc(ph.label)}`) + rare;
       const traits = Object.keys(TRAITS).map((k) => `${TRAITS[k]}${starHTML(a.genes[k])}`).join(' ');
-      const hid = hiddenText(a);
+      const hid = hiddenHTML(a);
       let bars = '';
       if (a.tamed) bars = `<div class="bars"><span>배 <span class="bar"><i style="width:${a.hunger}%;background:#e8a23c"></i></span></span>${a.age < 1 ? `<span>성장 <span class="bar"><i style="width:${a.age * 100}%;background:#7cc95a"></i></span></span>` : prodBar(this.animals, a)}</div>`;
       else bars = `<div class="bars"><span>마음 <span class="bar"><i style="width:${Math.min(100, a.affection)}%;background:#ff8fb3"></i></span></span></div>`;
@@ -1192,9 +1231,17 @@ export class Game {
       if (a.love > 0) status = '♥ 짝을 찾는 중';
       else if (a.tamed && a.age >= 1 && a.cooldown > 0) status = `다시 번식까지 ${Math.ceil(a.cooldown)}초`;
       const act = this.actionHint(a);
-      return `<div class="tn">${name}</div><div>${traits}</div><div class="dim">${esc(geneText(a))}</div>${hid ? `<div class="gl">${esc(hid)}</div>` : ''}${bars}${status ? `<div style="color:#ff8fb3">${status}</div>` : ''}${act ? `<div class="act">${act}</div>` : ''}`;
+      return `<div class="tn">${name}</div><div>${traits}</div><div class="dim">${geneHTML(a)}</div>${hid ? `<div>${hid}</div>` : ''}${bars}${status ? `<div style="color:#ff8fb3">${status}</div>` : ''}${act ? `<div class="act">${act}</div>` : ''}`;
     }
     const h = this.targetBlock;
+    const mh = this.inv.held && ITEMS[this.inv.held.id];
+    const mg = h && mh && mh.area && this.machineGround(h);
+    if (mg) {
+      const g = mg, n = mh.area * 2 + 1;
+      const { ripe, grass, dry, empty, seed } = machinePlan(this.world, this.inv, g[0], g[1], g[2], mh.area);
+      const jobs = [ripe && `거둘 작물 ${ripe}`, grass && `갈 땅 ${grass}`, dry && `마른 밭 ${dry}`, empty && `빈 밭 ${empty}`].filter(Boolean).join(' · ') || '할 일이 없어요';
+      return `<div class="tn">${mh.name} ${n}×${n}</div><div class="dim">${jobs}</div><div class="dim">심을 씨앗: ${seed ? `${ITEMS[seed].name} ×${this.inv.count(seed)}` : '없음 (가방에 씨앗을 넣어 두세요)'}</div><div class="act">탭: 거두기 · 갈기 · 물 주기 · 씨 뿌리기</div>`;
+    }
     if (h) {
       if (h.id === B.CROP) {
         const c = this.world.crop(h.x, h.y, h.z);
@@ -1213,7 +1260,7 @@ export class Game {
       if (isStore(h.id)) {
         const c = this.world.chest(h.x, h.y, h.z);
         const n = c ? c.slots.filter(Boolean).length : 0;
-        const what = { [B.FEEDER]: ' · 둘레 여물통을 채워요', [B.COLLECTOR]: ' · 떨어진 생산물을 모아요' }[h.id] || '';
+        const what = { [B.FEEDER]: ' · 둘레 여물통을 채워요', [B.COLLECTOR]: ' · 떨어진 생산물을 모아요', [B.HARVESTER]: ' · 둘레 9×9칸 작물을 거두고 다시 심어요' }[h.id] || '';
         return `<div class="tn">${BLOCKS[h.id].name}</div><div class="dim">${n}/${c ? c.slots.length : 27}칸${what} · 탭해서 열기</div>`;
       }
       if (isDoor(h.id)) return `<div class="tn">문</div><div class="dim">${h.id === B.DOOR_OPEN ? '열려 있어요' : '닫혀 있어요'} · 탭해서 ${h.id === B.DOOR_OPEN ? '닫기' : '열기'}</div>`;
@@ -1322,6 +1369,8 @@ export class Game {
       return;
     }
     if (h.id === B.BED && !(it && it.kind === 'block')) { this.useBed(h.x, h.y, h.z); return; }
+    const mg = it && it.area && this.machineGround(h);
+    if (mg) { this.machineWork(mg[0], mg[1], mg[2], it.area, it.name); this.swing(); return; }
     if (h.id === B.CROP) {
       const c = w.crop(h.x, h.y, h.z);
       if (c && c.stage >= 3) { this.harvest(h.x, h.y, h.z); this.swing(); return; }
@@ -1377,7 +1426,7 @@ export class Game {
       if (it.block === B.FENCE) this.questEvent('fence');
       this.questEvent('place', hid);
       if (it.block === B.CHEST) this.tip('chest', '상자', '상자를 탭하면 열려요. 칸을 누르면 그 묶음이 가방과 상자 사이를 옮겨 가요.');
-      if ([B.SPRINKLER, B.FEEDER, B.NURSERY, B.COLLECTOR].includes(it.block)) {
+      if ([B.SPRINKLER, B.FEEDER, B.NURSERY, B.COLLECTOR, B.HARVESTER].includes(it.block)) {
         this.questEvent('facility', hid);
         if (it.block === B.SPRINKLER && w.sprinkle(this.time)) { this.fx.water(x + 0.5, y - 0.5, z + 0.5); this.sound('water'); }
         const tips = {
@@ -1385,6 +1434,7 @@ export class Game {
           [B.FEEDER]: ['자동 급식기', '탭해서 먹이를 넣어 두면 둘레 8칸 안의 여물통이 비어 갈 때마다 알아서 채워 줘요.'],
           [B.NURSERY]: ['육아방', '둘레 8칸 안에 있는 새끼가 두 배 빨리 자라요. 새끼들이 모이는 우리 가운데에 놓아 보세요.'],
           [B.COLLECTOR]: ['생산물 수거함', '둘레 7칸 안 바닥에 떨어진 달걀·송로버섯·네잎클로버를 알아서 주워 모아요. 탭해서 꺼내세요.'],
+          [B.HARVESTER]: ['자동 수확기', '둘레 9×9칸(가운데에서 4칸씩, 높이 2칸 아래~1칸 위)의 다 자란 작물을 알아서 거두어 안에 모아요. 거둔 씨앗으로 그 자리에 다시 심어요. <b>스프링클러</b>와 함께 두면 저절로 돌아가는 밭이 돼요. 탭해서 꺼내세요.'],
         }[it.block];
         this.tip('fac_' + it.block, tips[0], tips[1]);
       }
@@ -1666,16 +1716,52 @@ export class Game {
     w.set(x, y, z, B.AIR);
     const r = this.r;
     if (c.stage < 3) {
-      this.give({ wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover' }[c.kind], 1);
+      this.give(SEED_OF[c.kind], 1);
     } else {
-      if (c.kind === 'wheat') { this.give('wheat', 1 + (r() < 0.3 ? 1 : 0)); this.give('seed_wheat', 1 + (r() < 0.6 ? 1 : 0)); }
-      if (c.kind === 'carrot') this.give('carrot', 2 + (r() < 0.5 ? 1 : 0));
-      if (c.kind === 'clover') { this.give('clover', 2); this.give('seed_clover', 1 + (r() < 0.3 ? 1 : 0)); }
+      for (const [id, n] of cropYield(c.kind, r)) this.give(id, n);
       this.questEvent('harvest', c.kind);
       this.fx.sparkle(x + 0.5, y + 0.3, z + 0.5, 4);
     }
     this.fx.burst(x, y, z, c.kind === 'carrot' ? 0xec8028 : c.kind === 'wheat' ? 0xe0bc50 : 0x6ab050, 6);
     this.sound('pickup');
+  }
+
+  // 자동 수확기가 거둔 자리에 반짝이 (가까울 때만)
+  autoHarvestFx() {
+    const list = this.world.harvested;
+    if (!list || !list.length) return;
+    const p = this.player.body.pos;
+    let k = 0;
+    for (const [x, y, z, kind] of list) {
+      if (k >= 12 || Math.hypot(x - p[0], z - p[2]) > 24) continue;
+      this.fx.burst(x, y, z, kind === 'carrot' ? 0xec8028 : kind === 'wheat' ? 0xe0bc50 : 0x6ab050, 3);
+      k++;
+    }
+    list.length = 0;
+  }
+
+  // ───── 농기계 ─────
+  // 농기계로 가리킨 땅 칸 (작물·풀이면 그 아래). 풀밭·흙·밭이 아니면 null
+  machineGround(h) {
+    if (!h) return null;
+    const gy = BLOCKS[h.id].shape === 'cross' ? h.y - 1 : h.y;
+    return MACHINE_GROUND.has(this.world.get(h.x, gy, h.z)) ? [h.x, gy, h.z] : null;
+  }
+  machineWork(gx, gy, gz, R, name) {
+    const res = machineWork(this.world, this.inv, gx, gy, gz, R, this.time, this.r, (id, n) => this.give(id, n));
+    const { reaped, tilled, wet, sown } = res;
+    const col = { carrot: 0xec8028, wheat: 0xe0bc50 };
+    reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 10) this.fx.burst(x, y, z, col[kind] || 0x6ab050, 4); });
+    tilled.forEach(([x, y, z], i) => { this.questEvent('till'); if (i < 10) this.fx.burst(x, y + 0.6, z, 0x7a5434, 3); });
+    if (wet) { this.questEvent('water', null, wet); this.fx.water(gx + 0.5, gy, gz + 0.5); }
+    for (let i = 0; i < sown; i++) this.questEvent('plant');
+    const parts = [reaped.length && `거두기 ${reaped.length}`, tilled.length && `갈기 ${tilled.length}`, wet && `물 ${wet}`, sown && `심기 ${sown}`].filter(Boolean);
+    if (!parts.length) { this.toast(`${j(name, '이/가')} 할 일이 없어요. 풀밭이나 밭을 가리켜 보세요.`); this.sound('deny'); return false; }
+    this.toast(`${name}: ${parts.join(' · ')}`, 'good');
+    this.sound(reaped.length ? 'pickup' : sown ? 'plant' : tilled.length ? 'till' : 'water');
+    if (res.bare && !machineSeed(this.inv)) this.tip('machine-seed', '씨앗이 없어요', '농기계는 가방에서 처음 나오는 <b>씨앗</b>(밀 씨앗·당근·클로버 씨앗)을 빈 밭에 심어요. 거둔 자리에는 같은 작물을 다시 심어요.');
+    this.ui.netRefresh();
+    return true;
   }
 
   give(id, n = 1) {
@@ -1710,7 +1796,7 @@ export class Game {
       if (!s) return;
       this.drops.push({ nid: (this.dropNid = (this.dropNid || 0) + 1), id, pos: pos.slice(), vy: 2, sprite: s, age: 0 });
     }
-    if (id === 'egg_gold') this.fx.sparkle(pos[0], pos[1], pos[2], 8);
+    if (ITEMS[id] && ITEMS[id].variant) this.fx.sparkle(pos[0], pos[1], pos[2], 8);
   }
   updateDrops(dt) {
     const near = this.simPlayers().map((q) => [q.pos, this.playerById(q.id) || this.me]);
@@ -1729,7 +1815,7 @@ export class Game {
           this.scene.remove(d.sprite); this.drops.splice(i, 1);
           this.withActor(who[1], () => {
             this.sound('pickup');
-            if (d.id === 'egg_gold') this.toast('황금 달걀을 주웠어요!', 'gold');
+            if (ITEMS[d.id] && ITEMS[d.id].variant) this.toast(`${j(ITEMS[d.id].name, '을/를')} 주웠어요!`, 'gold');
           });
           continue;
         }
@@ -1776,11 +1862,24 @@ export class Game {
     this.questEvent('sell');
   }
 
-  buy(e) {
-    if (this.coins < e.price) return;
-    if (this.inv.add(e.id, e.n) > 0) { this.toast('가방이 가득 찼어요.'); }
-    this.coins -= e.price;
+  buy(e) { return this.buyMany(e, 1) > 0; }
+  // 상점: k묶음을 한꺼번에 (가진 돈·가방 빈자리만큼만). 산 묶음 수
+  buyMany(e, k = 1) {
+    k = Math.max(1, Math.min(999, k | 0));
+    const can = buyable(e, k, this.coins, this.inv);
+    if (can <= 0) {
+      this.toast(this.coins < e.price ? `${e.price.toLocaleString()}코인이 모자라요.` : '가방에 빈자리가 없어요.');
+      this.sound('deny');
+      return 0;
+    }
+    this.inv.add(e.id, e.n * can);
+    this.coins -= e.price * can;
     this.sound('coin');
+    const it = ITEMS[e.id];
+    if (k > 1) this.toast(`${it.name} ${e.n * can}개를 ${(e.price * can).toLocaleString()}코인에 샀어요.${can < k ? ' (돈·가방 자리만큼만 샀어요)' : ''}`, 'good');
+    if (it.area) this.tip('machine', it.name, `${j(it.name, '을/를')} 들고 풀밭이나 밭을 탭하면 ${it.area * 2 + 1}×${it.area * 2 + 1}칸을 한 번에 <b>거두고 · 갈고 · 물 주고 · 씨를 뿌려요</b>. 빈 밭에는 가방에서 처음 나오는 씨앗을 심고, 거둔 자리에는 같은 작물을 다시 심어요. 가리킨 곳 둘레에 일할 넓이가 네모로 보여요.`);
+    this.ui.netRefresh();
+    return can;
   }
   // 재료 수. 'wool'은 아무 색 양털
   countNeed(k) { return k === 'wool' ? WOOLS.reduce((s, w) => s + this.inv.count(w), 0) : this.inv.count(k); }
@@ -1809,10 +1908,10 @@ export class Game {
       this.toast(`${j(parents[0].name, '과/와')} ${parents[1].name} 사이에서 「${baby.name}」(${j(baby.ph.label, '이/가')}) 태어났어요!${isNew ? ' 도감에 새로 올랐어요.' : ''}`, 'love', 5);
       if (mutated) this.toast('돌연변이가 일어났어요! 유전자를 살펴보세요.', 'gold', 5);
       if (baby.ph.mutant) {
-        this.toast(`${baby.ph.color === 'X' ? '전설의' : '희귀한'} ${j(baby.ph.label, '이/가')} 태어났어요!`, 'gold', 6);
-        this.fx.sparkle(baby.pos[0], baby.pos[1], baby.pos[2], 14);
+        this.toast(`${['', '', '희귀한', '아주 희귀한', '전설의', '신화 속'][baby.ph.crare] || '희귀한'} ${j(baby.ph.label, '이/가')} 태어났어요!`, 'gold', 6);
+        this.fx.sparkle(baby.pos[0], baby.pos[1], baby.pos[2], 14 + baby.ph.crare * 4);
         this.questEvent('mutant');
-        if (baby.ph.color === 'X') this.questEvent('legend');
+        if (baby.ph.crare >= 4) this.questEvent('legend');
       }
       this.questEvent('birth', baby);
       this.tip('baby', '새끼가 태어났어요', '새끼는 부모에게서 색·무늬 유전자를 하나씩 물려받아요. 크기·생산량·온순함은 부모의 평균 근처로 나와요. 먹인 먹이에 따라 새끼가 달라져요: <b>클로버</b> 돌연변이, <b>당근</b> 크기, <b>밀</b> 생산량.');
@@ -1867,8 +1966,10 @@ const WOOLS = ['wool_w', 'wool_k', 'wool_b', 'wool_g', 'wool_r']; // 만들기�
 const BURST = {
   [B.GRASS]: 0x6aa84a, [B.DIRT]: 0x86603f, [B.STONE]: 0x8a8c92, [B.SAND]: 0xdccc96, [B.LOG]: 0x6a4e30, [B.LEAVES]: 0x4a9a3a, [B.PLANKS]: 0xb08a54, [B.FARM]: 0x6a4a32, [B.FARM_WET]: 0x4a3222, [B.FENCE]: 0xc29a62, [B.BRICK]: 0x8c8e94,
   [B.GLASS]: 0xcfe8f0, [B.SLAB_STONE]: 0x8a8c92, [B.SLAB_PLANKS]: 0xb08a54, [B.LANTERN]: 0xffd070, [B.POT]: 0xb0603a, [B.SPRINKLER]: 0x9aa0a8,
-  [B.WOOL_W]: 0xeeebe2, [B.WOOL_K]: 0x343238, [B.WOOL_B]: 0x8a5a36, [B.WOOL_P]: 0xf3a9c4, [B.WOOL_G]: 0xf0c02a, [B.WOOL_R]: 0xff6fb0, [B.WOOL_X]: 0x2a3070,
+  [B.WOOL_W]: 0xeeebe2, [B.WOOL_K]: 0x343238, [B.WOOL_B]: 0x8a5a36, [B.WOOL_P]: 0xf3a9c4, [B.WOOL_X]: 0x2a3070,
+  [B.HARVESTER]: 0x5c9654,
 };
+for (const m of MUTANTS) if (m.k !== 'X') BURST[B['WOOL_' + m.k]] = m.cols ? m.cols[1] : m.hex;
 
 function prodBar(animals, a) {
   const lab = PRODUCE[a.species].label;

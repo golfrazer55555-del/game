@@ -149,6 +149,7 @@ export class NetHost {
     if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) return;
     P.body.pos = p.slice();
     P.body.yaw = +o.y || 0; P.body.pitch = +o.pi || 0;
+    P.crouch = !!o.c;
     if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.inv.sel = o.sel;
   }
 
@@ -242,7 +243,7 @@ export class NetHost {
     for (const P of g.players.values()) {
       if (P.local || !P.online || !P.body) continue;
       ids.add(P.id);
-      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0);
+      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch);
     }
     g.avatars.keep(ids);
     this.infoT -= dt;
@@ -269,8 +270,8 @@ export class NetHost {
     const msg = { t: 's', tm: Math.round(g.time * 10) / 10, p: [] };
     for (const P of g.players.values()) {
       if (!P.online) continue;
-      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch)]);
-      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0)]);
+      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0]);
+      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0]);
     }
     const a = [];
     for (const an of g.animals.list) {

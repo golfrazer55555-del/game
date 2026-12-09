@@ -27,7 +27,7 @@ export const ISLAND_SUB = {
 // 구름 정류장에서 띄운 섬. list: [{ id, kind, cx, cz, top }] (저장 파일에 들어간다)
 export function extraIsland(e, n) {
   const k = ISLAND_SHOP.KINDS[e.kind] || ISLAND_SHOP.KINDS.field;
-  return { id: e.id, name: k.name + (n > 1 ? ' ' + n : ''), cx: e.cx, cz: e.cz, r: ISLAND_SHOP.R, top: e.top, hill: e.kind === 'field' ? 1 : 2, kind: e.kind, extra: true };
+  return { id: e.id, name: k.name + (n > 1 ? ' ' + n : ''), cx: e.cx, cz: e.cz, r: e.r || ISLAND_SHOP.R, top: e.top, hill: e.kind === 'field' ? 1 : 2, kind: e.kind, extra: true };
 }
 export function setExtraIslands(list) {
   for (let i = ISLANDS.length - 1; i >= 0; i--) if (ISLANDS[i].extra) { delete ISLAND_SUB[ISLANDS[i].id]; ISLANDS.splice(i, 1); }
@@ -45,6 +45,33 @@ export function raiseIsland(world, e, seed = 20261204) {
   carve(world, is, seed, true);
   decorate(world, is, rng(seed + is.cx * 31 + is.cz));
   return is;
+}
+
+// 띄운 섬 넓히기: 반지름 e.r 안의 빈 하늘에만 평평한 땅을 더한다.
+// 원래 땅·지은 것·다리·다른 섬이 있는 기둥은 건드리지 않는다. 늘어난 칸 수
+export function expandIsland(world, e, seed = 20261204) {
+  const r = e.r || ISLAND_SHOP.R, top = e.top;
+  const s = seed + e.cx * 13 + e.cz * 7;
+  const rand = rng(s + r * 101);
+  const R = Math.ceil(r * 1.15);
+  const flowerP = e.kind === 'flower' ? 0.25 : 0.01, grassP = e.kind === 'field' ? 0.03 : 0.07;
+  let n = 0;
+  for (let x = e.cx - R; x <= e.cx + R; x++) for (let z = e.cz - R; z <= e.cz + R; z++) {
+    if (!world.inside(x, top, z)) continue;
+    const d = Math.hypot(x - e.cx, z - e.cz) / r + (fbm2(x * 0.16, z * 0.16, s + 9) - 0.5) * 0.22;
+    if (d >= 1) continue;
+    const t = 1 - d;
+    const depth = Math.round(3 + Math.pow(t, 0.8) * r * 0.45 * (0.6 + 0.6 * fbm2(x * 0.3, z * 0.3, s + 3)));
+    let empty = true;
+    for (let y = Math.max(0, top - depth - 2); y <= top + 3 && empty; y++) if (world.get(x, y, z) !== B.AIR) empty = false;
+    if (!empty) continue;
+    for (let y = Math.max(1, top - depth); y <= top; y++) world.set(x, y, z, y === top ? B.GRASS : y > top - 3 ? B.DIRT : B.STONE);
+    const v = rand();
+    if (v < flowerP) world.set(x, top + 1, z, B.FLOWER);
+    else if (v < flowerP + grassP) world.set(x, top + 1, z, B.TALLGRASS);
+    n++;
+  }
+  return n;
 }
 
 export function islandAt(x, z) {

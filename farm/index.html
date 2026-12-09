@@ -114,7 +114,8 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 #touch-ui .tbtn { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: #0005; border: 2px solid #fff7; font-weight: bold; font-size: 11px; }
 #b-jump { right: calc(var(--sr) + 22px); bottom: calc(var(--sb) + 80px); font-size: 22px !important; }
 #b-sneak { right: calc(var(--sr) + 92px); bottom: calc(var(--sb) + 30px); }
-#b-sneak.on { background: #4f8f3aaa; border-color: var(--grn); }
+#b-sneak.on, #b-run.on { background: #4f8f3aaa; border-color: var(--grn); }
+#b-run { right: calc(var(--sr) + 92px); bottom: calc(var(--sb) + 100px); }
 #touch-help { position: absolute; left: calc(var(--sl) + 10px); bottom: calc(var(--sb) + 10px); font-size: 11px; color: #fffc; text-shadow: 1px 1px 0 #000; line-height: 1.5; }
 #play-hint { position: absolute; inset: 0; display: grid; place-items: center; background: #0005; font-size: 18px; font-weight: bold; text-shadow: 2px 2px 0 #000; pointer-events: auto; cursor: pointer; }
 #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(transparent 60%, rgba(10,20,40,0.35)); }
@@ -139,6 +140,15 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .row { display: flex; align-items: center; gap: 8px; background: #0003; padding: 5px 8px; border: 2px solid #0000; }
 .row canvas { width: 28px; height: 28px; image-rendering: pixelated; }
 .row .grow { flex: 1; }
+.buy-row.open { flex-wrap: wrap; border-color: var(--edge); }
+.buy-row .more { flex: none; }
+.bulk { flex-basis: 100%; display: flex; flex-direction: column; gap: 5px; padding: 6px 0 2px; border-top: 1px dashed #fff3; }
+.bulk-line { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.bulk input { font: inherit; font-size: 14px; width: 72px; padding: 4px 6px; background: #fff; color: #222; border: 2px solid var(--edge); user-select: text; -webkit-user-select: text; }
+.bulk .bad { color: #ff8a7a; }
+.lvls { display: inline-flex; gap: 2px; vertical-align: middle; }
+.lvls i { width: 10px; height: 8px; background: #0006; border: 1px solid #fff4; }
+.lvls i.on { background: #6fbf5a; }
 .dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .dex { padding: 6px 8px; background: #0003; border: 2px solid #0000; display: flex; gap: 8px; align-items: center; }
 .dex i { width: 18px; height: 18px; border: 2px solid #0008; flex: none; }
@@ -175,6 +185,8 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .rare.r2 { color: #ffe066; border-color: #c9a227; }
 .rare.r3 { color: #ffa6d8; border-color: #d06aa6; }
 .rare.r4 { color: #c8d4ff; border-color: #8c9cff; background: #1d235088; }
+.rare.r5 { color: #ffd6fb; border-color: #c08cff; background: linear-gradient(90deg, #3a1a6aaa, #1d2a5aaa); box-shadow: 0 0 4px #b070ff; }
+.gn { color: #9a9fa8; }
 .gene { font-size: 11px; color: var(--dim); }
 .hid { color: var(--yel); }
 .btn-col { display: grid; gap: 4px; }
@@ -194,7 +206,7 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .row.lot.closed { opacity: 0.6; }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs button { flex: none; }
-.dex.r1 { border-color: #6c9ac0; } .dex.r2 { border-color: #c9a227; } .dex.r3 { border-color: #d06aa6; } .dex.r4 { border-color: #8c9cff; }
+.dex.r1 { border-color: #6c9ac0; } .dex.r2 { border-color: #c9a227; } .dex.r3 { border-color: #d06aa6; } .dex.r4 { border-color: #8c9cff; } .dex.r5 { border-color: #c08cff; box-shadow: 0 0 4px #b070ff; }
 #tip { position: absolute; left: calc(var(--sl) + 8px); top: 50%; transform: translateY(-50%); width: min(300px, 40vw); padding: 8px 10px; line-height: 1.55; border-color: var(--yel); }
 body.sheet-open #tip { display: none; }
 /* 채팅 (같이하기) */
@@ -256,6 +268,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
       <div id="stick" hidden><i id="knob"></i></div>
       <button id="b-jump" class="tbtn">▲</button>
       <button id="b-sneak" class="tbtn">웅크리기</button>
+      <button id="b-run" class="tbtn">달리기</button>
     </div>
     <div id="tip" class="panel" hidden><div class="tt"></div><div class="tb"></div><button class="px-btn small primary">알겠어요</button></div>
     <div id="play-hint" hidden>클릭해서 계속하기</div>

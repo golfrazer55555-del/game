@@ -1,4 +1,5 @@
 // 밸런스 값은 되도록 이 파일 한 곳에서 조정한다.
+import { MUTANTS } from './mutants.js';
 export const WORLD = { SX: 128, SY: 64, SZ: 128, CHUNK: 16 };
 
 export const TIME = {
@@ -8,7 +9,7 @@ export const TIME = {
 
 export const PLAYER = {
   WIDTH: 0.6, HEIGHT: 1.8, EYE: 1.62,
-  WALK: 4.3, SNEAK: 1.7, JUMP: 8.6, GRAVITY: 28,
+  WALK: 4.3, SNEAK: 1.7, RUN: 6.6, JUMP: 8.6, GRAVITY: 28,
   REACH: 5.5,
   VOID_Y: -24,
 };
@@ -33,17 +34,18 @@ export const ANIMAL = {
   MUTATION: 0.02,          // 유전자 하나가 돌연변이를 일으킬 확률
   // 동물 값의 바탕 (종류별), 희귀도(0~4)별 배수
   PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40 },
-  RARE_MUL: [1, 1.8, 6, 9, 20],
+  RARE_MUL: [1, 1.8, 6, 9, 20, 55],
 };
 
-// 생산물의 바탕값. 희귀한 색(황금·무지개·별빛)의 생산물은 배수만큼 비싸다
+// 생산물의 바탕값. 돌연변이 색(황금·무지개·별빛…)의 생산물은 배수만큼 비싸다 (mutants.js)
 export const PRODUCT_PRICE = { egg: 5, duck_egg: 7, truffle: 22, clover4: 14, milk: 12 };
-export const VARIANT_MUL = { gold: 16, rainbow: 30, star: 80 };
+export const VARIANT_MUL = Object.fromEntries(MUTANTS.map((m) => [m.v, m.mul]));
 export const PRICES = {
   egg_gold: 90, milk_gold: 120,
-  wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22, wool_g: 110, wool_r: 160, wool_x: 420,
+  wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22,
   wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12, feed: 1, cake: 30,
 };
+for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
 for (const k in PRODUCT_PRICE) {
   PRICES[k] = PRODUCT_PRICE[k];
   for (const v in VARIANT_MUL) PRICES[`${k}_${v}`] ??= Math.round(PRODUCT_PRICE[k] * VARIANT_MUL[v]);
@@ -80,8 +82,16 @@ export const SHOP_FACILITY = [
   { id: 'feeder', n: 1, price: 600 },
   { id: 'nursery', n: 1, price: 900 },
   { id: 'collector', n: 1, price: 1800 },
+  { id: 'harvester', n: 1, price: 12000 },
 ];
-export const BAG = { STEP: 9, PRICES: [500, 1500] };
+// 농기계 (출하 상자 → 농기계). 한 번 탭으로 넓은 밭을 갈고·물 주고·심고·거둔다
+export const SHOP_MACHINE = [
+  { id: 'tiller', n: 1, price: 3000 },
+  { id: 'tractor', n: 1, price: 20000 },
+  { id: 'combine', n: 1, price: 80000 },
+  { id: 'skyfarmer', n: 1, price: 300000 },
+];
+export const BAG = { STEP: 9, PRICES: [500, 1500, 5000, 15000] };
 export const FACILITY = {
   SPRINKLER_R: 2,      // 스프링클러: 둘레 칸 수 (2면 5×5)
   FEEDER_R: 8,         // 자동 급식기: 여물통을 채우는 거리
@@ -89,6 +99,9 @@ export const FACILITY = {
   NURSERY_R: 8,        // 육아방: 새끼가 빨리 자라는 거리
   NURSERY_MUL: 2,
   COLLECTOR_R: 7,      // 수거함: 떨어진 물건을 모으는 거리
+  HARVESTER_R: 4,      // 자동 수확기: 둘레 칸 수 (4면 9×9)
+  HARVESTER_DY: [-2, 1],
+  HARVESTER_T: 3,      // 몇 초마다 살펴보는가
 };
 
 export const TROUGH = {
@@ -96,6 +109,9 @@ export const TROUGH = {
   RANGE: 12,      // 이 거리 안의 동물이 먹으러 온다
   HUNGRY: 55,     // 배고픔이 이보다 낮으면 먹으러 간다
 };
+
+// 양털 색 (보통 색 + 돌연변이 색). 양털 2개로 같은 색 양털 블록을 만든다
+export const WOOL_COLORS = ['w', 'k', 'b', 'p', ...MUTANTS.map((m) => m.k.toLowerCase())];
 
 export const RECIPES = [
   { out: 'planks', n: 4, need: { log: 1 } },
@@ -110,7 +126,7 @@ export const RECIPES = [
   { out: 'slab_planks', n: 6, need: { planks: 3 } },
   { out: 'slab_stone', n: 6, need: { stone: 3 } },
   { out: 'glass', n: 2, need: { sand: 3 } },
-  ...['w', 'k', 'b', 'p', 'g', 'r', 'x'].map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
+  ...WOOL_COLORS.map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
   // 방앗간을 지어야 만들 수 있다
   { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 }, req: 'mill' },
   { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
@@ -160,6 +176,8 @@ export const ISLAND_SHOP = {
   PRICES: [1000, 2500, 5000, 9000, 15000, 22000, 30000, 40000],
   SLOTS: [[87, 84], [41, 104], [110, 84], [91, 107], [30, 21], [18, 104], [114, 107], [114, 18]],
   R: 8,
+  // 넓히기: 단계마다 반지름과 값 (빈 하늘에만 평평한 땅을 더한다)
+  EXPAND: [{ r: 11, price: 15000 }, { r: 14, price: 40000 }, { r: 17, price: 100000 }, { r: 20, price: 250000 }],
   KINDS: {
     field: { name: '들판섬', desc: '평평한 빈 섬. 목장을 넓히기 좋아요.' },
     flower: { name: '꽃섬', desc: '꽃이 가득하고, 은회색·띠무늬 유전자를 가진 야생 토끼가 살아요.' },

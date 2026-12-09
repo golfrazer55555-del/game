@@ -553,8 +553,8 @@ export class Animals {
     const sw = Math.sin(a.walk) * Math.min(0.7, (a.speedNow || 0) * 0.5);
     // 토끼는 깡충깡충
     if (a.species === 'rabbit') m.inner.position.y = (a.speedNow || 0) > 0.2 ? Math.abs(Math.sin(a.walk * 0.8)) * 0.22 : 0;
-    // 별빛 동물은 가끔 반짝인다
-    if (a.ph.color === 'X' && Math.random() < dt * 0.9) (this.ctx.fxLocal ? this.ctx.fxLocal() : this.ctx.fx).sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
+    // 전설·신화 동물은 가끔 반짝인다
+    if (a.ph.crare >= 4 && Math.random() < dt * (a.ph.crare >= 5 ? 1.6 : 0.9)) (this.ctx.fxLocal ? this.ctx.fxLocal() : this.ctx.fx).sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
     m.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i >> 1) % 2 ? 1 : -1) * sw; });
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;

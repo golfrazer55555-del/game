@@ -2,23 +2,18 @@
 // 그래픽과 무관한 순수 로직이라 테스트에서 바로 불러 쓴다.
 import { clamp, gauss, weighted, pick } from './util.js';
 import { ANIMAL } from './config.js';
+import { MUTANTS, MUTANT } from './mutants.js';
 
 // dom이 클수록 우성.
-// rare: 희귀도 (0 흔함, 1 귀함, 2 희귀, 3 아주 희귀, 4 전설)
-// mut: 돌연변이로 생길 때의 가중치 (돌연변이로만 생기는 유전자)
-// 글자는 저장 파일에 들어가므로 바꾸지 말 것. 무늬 글자(N,S,T)와 겹치지 않게.
-const MUTANTS = {
-  G: { n: '황금', rare: 2, mut: 10 },
-  R: { n: '무지개', rare: 3, mut: 3 },
-  X: { n: '별빛', rare: 4, mut: 1, hex: 0x1d2350 },
-};
+// rare: 희귀도 (0 흔함, 1 귀함, 2 희귀, 3 아주 희귀, 4 전설, 5 신화)
+// mutant: 돌연변이로만 생기는 색 (mutants.js의 목록). 글자는 저장 파일에 들어가므로 바꾸지 말 것.
 function colors(list, gold) {
   const out = {};
   let dom = list.length + 1;
   for (const [k, n, hex, rare = 0] of list) out[k] = { n, dom: dom--, hex, rare };
-  out.G = { ...MUTANTS.G, dom: 0, hex: gold };
-  out.R = { ...MUTANTS.R, dom: -1, hex: 0xff6fb0 };
-  out.X = { ...MUTANTS.X, dom: -2 };
+  MUTANTS.forEach((m, i) => {
+    out[m.k] = { n: m.n, dom: -i, hex: m.k === 'G' ? gold : m.hex, rare: m.rare, mut: m.mut, boost: m.boost, mutant: true };
+  });
   return out;
 }
 function patterns(spot, band) {
@@ -92,7 +87,7 @@ export const UNIVERSAL = ['feed'];
 
 export const LOCI = ['color', 'pattern'];
 export const TRAITS = { size: '크기', yld: '생산량', temper: '온순함' };
-export const RARE_NAME = ['', '귀함', '희귀', '아주 희귀', '전설'];
+export const RARE_NAME = ['', '귀함', '희귀', '아주 희귀', '전설', '신화'];
 
 export function expressed(species, locus, pair) {
   const al = SPECIES[species].loci[locus];
@@ -133,10 +128,15 @@ export function carriers(species, g) {
 
 export const stars = (v) => 1 + Math.min(4, Math.floor(v * 5));
 
+// 돌연변이로 나올 색과 무게. boostRare: 희귀 동물끼리 짝지을 때 (더 희귀한 쪽으로, 은하수는 이때만)
 function mutTable(species, locus, boostRare) {
   const al = SPECIES[species].loci[locus];
   const t = {};
-  for (const k in al) if (al[k].mut) t[k] = al[k].mut * (boostRare && al[k].rare >= 3 ? 3 : 1);
+  for (const k in al) {
+    if (!al[k].mutant) continue;
+    const w = boostRare ? (al[k].boost ?? al[k].mut * (al[k].rare >= 3 ? 3 : 1)) : al[k].mut;
+    if (w > 0) t[k] = w;
+  }
   return Object.keys(t).length ? t : null;
 }
 
@@ -160,15 +160,16 @@ export function breed(species, a, b, r, opts = {}) {
 }
 
 // 야생 동물. pool: { color: {W:8,K:1,...}, pattern: {...}, carrier: 희귀 유전자 보인자 확률, base: 수치 평균 }
-// 야생에서 숨어 있을 수 있는 돌연변이는 황금(가끔 무지개)뿐. 별빛은 번식으로만 생긴다.
+// 야생에서 숨어 있을 수 있는 돌연변이는 희귀(황금·은빛·루비)와 가끔 아주 희귀. 전설·신화는 번식으로만 생긴다.
+export const WILD_CARRIER = { G: 10, V: 7, Y: 6, R: 1, E: 0.8, Q: 0.8, D: 0.6 };
 export function wild(species, r, pool = {}) {
   const g = {};
   for (const locus of LOCI) {
     const al = SPECIES[species].loci[locus];
-    const table = (pool[locus]) || Object.fromEntries(Object.keys(al).filter((k) => !al[k].mut).map((k) => [k, 1]));
+    const table = (pool[locus]) || Object.fromEntries(Object.keys(al).filter((k) => !al[k].mutant).map((k) => [k, 1]));
     g[locus] = [weighted(r, table), weighted(r, table)];
   }
-  if (r() < (pool.carrier || 0)) g.color[1] = weighted(r, { G: 10, R: 1 });
+  if (r() < (pool.carrier || 0)) g.color[1] = weighted(r, WILD_CARRIER);
   const base = pool.base ?? 0.35;
   for (const t in TRAITS) g[t] = round2(clamp(base + gauss(r) * 0.12, 0.05, 0.85));
   return g;
@@ -196,7 +197,8 @@ export const PRODUCE = {
   sheep: { item: 'wool', how: 'shear', time: 210, label: '털' },
   cow: { item: 'milk', how: 'milk', time: 180, label: '우유' },
 };
-export const VARIANT = { G: 'gold', R: 'rainbow', X: 'star' };
+export const VARIANT = Object.fromEntries(MUTANTS.map((m) => [m.k, m.v]));
+export { MUTANTS, MUTANT };
 
 // 이 동물이 내놓는 생산물 아이템 id (색에 따라 달라진다)
 export function productOf(species, color) {

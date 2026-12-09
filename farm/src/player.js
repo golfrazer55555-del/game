@@ -8,6 +8,7 @@ export class Player {
     this.yaw = Math.PI; // -z를 보는 것이 0
     this.pitch = -0.15;
     this.sneak = false;
+    this.running = false;
     this.autoJump = true;
     this.bob = 0;
     this.eyeOff = 0;
@@ -23,7 +24,8 @@ export class Player {
     let mx = input.move.x, my = input.move.y;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
-    const speed = this.sneak ? PLAYER.SNEAK : PLAYER.WALK;
+    this.running = !!input.run && !this.sneak && ml > 0.1;
+    const speed = this.sneak ? PLAYER.SNEAK : this.running ? PLAYER.RUN : PLAYER.WALK;
     const tx = (fx * my + rx * mx) * speed, tz = (fz * my + rz * mx) * speed;
     const k = Math.min(1, dt * (b.onGround ? 14 : 4));
     b.vel[0] += (tx - b.vel[0]) * k;

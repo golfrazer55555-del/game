@@ -34,18 +34,22 @@ export function lotValue(species, genes) {
   return v;
 }
 
-// 희귀도 단계(0 흔함, 1 귀함, 2 황금, 3 무지개, 4 별빛)에 맞는 유전자 만들기
+// 희귀도 단계(0 흔함, 1 귀함, 2 희귀, 3 아주 희귀, 4 전설)에 맞는 유전자 만들기
 export function makeGenes(species, tier, r, opts = {}) {
   const sp = SPECIES[species];
   const col = colorsOf(species);
   const keys = Object.keys(col);
   let color = opts.color, pattern = opts.pattern;
   if (!color) {
-    if (tier >= 2) color = { 2: 'G', 3: 'R', 4: 'X' }[tier];
+    if (tier >= 2) {
+      // 그 희귀도의 돌연변이 색 가운데 하나 (흔히 생기는 것일수록 자주)
+      const ms = keys.filter((k) => col[k].mutant && col[k].rare === tier);
+      color = ms.length ? weighted(r, Object.fromEntries(ms.map((k) => [k, col[k].mut || 0.2]))) : 'G';
+    }
     else {
       const want = tier === 1 && r() < 0.6 ? 1 : 0;
-      const pool = keys.filter((k) => col[k].rare === want && !col[k].mut);
-      color = pick(r, pool.length ? pool : keys.filter((k) => !col[k].mut));
+      const pool = keys.filter((k) => col[k].rare === want && !col[k].mutant);
+      color = pick(r, pool.length ? pool : keys.filter((k) => !col[k].mutant));
     }
   }
   if (!pattern) pattern = tier === 1 && col[color].rare === 0 ? 'T' : weighted(r, { N: 6, S: 3, T: tier >= 2 ? 1 : 0.3 });
@@ -55,7 +59,7 @@ export function makeGenes(species, tier, r, opts = {}) {
     const lower = Object.keys(al).filter((k) => al[k].dom <= al[ex].dom && k !== ex);
     if (!lower.length || r() > 0.55) return [ex, ex];
     const rare = lower.filter((k) => al[k].rare > 0);
-    const other = rare.length && r() < hideP ? weighted(r, Object.fromEntries(rare.map((k) => [k, al[k].mut ? al[k].mut : 4]))) : pick(r, lower);
+    const other = rare.length && r() < hideP ? weighted(r, Object.fromEntries(rare.map((k) => [k, al[k].mutant ? (al[k].mut || 0.1) : 4]))) : pick(r, lower);
     return r() < 0.5 ? [ex, other] : [other, ex];
   };
   const g = { color: pair(col, color), pattern: pair(sp.loci.pattern, pattern) };

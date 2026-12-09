@@ -5,7 +5,16 @@ import { bytesToB64, b64ToBytes } from './util.js';
 import { Inventory, ITEMS } from './items.js';
 
 // 위치를 따로 모아 두는 시설 블록
-const FAC = { [B.SPRINKLER]: 'sprinklers', [B.FEEDER]: 'feeders', [B.NURSERY]: 'nurseries', [B.COLLECTOR]: 'collectors' };
+const FAC = { [B.SPRINKLER]: 'sprinklers', [B.FEEDER]: 'feeders', [B.NURSERY]: 'nurseries', [B.COLLECTOR]: 'collectors', [B.HARVESTER]: 'harvesters' };
+
+// 작물을 거두면 나오는 것 [[아이템, 개수]] (다 자랐을 때)
+export const SEED_OF = { wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover' };
+export function cropYield(kind, r = Math.random) {
+  if (kind === 'wheat') return [['wheat', 1 + (r() < 0.3 ? 1 : 0)], ['seed_wheat', 1 + (r() < 0.6 ? 1 : 0)]];
+  if (kind === 'carrot') return [['carrot', 2 + (r() < 0.5 ? 1 : 0)]];
+  if (kind === 'clover') return [['clover', 2], ['seed_clover', 1 + (r() < 0.3 ? 1 : 0)]];
+  return [];
+}
 
 const { SX, SY, SZ, CHUNK } = WORLD;
 const GRASS_RATE = 2000; // 초당 살피는 칸 수 (흙 한 칸이 풀이 되기까지 평균 5분쯤)
@@ -18,7 +27,7 @@ export class World {
     this.wet = new Map();     // idx → 마르는 시각(게임 초)
     this.troughs = new Map(); // idx → { 아이템: 개수 }  (여물통에 든 먹이)
     this.chests = new Map();  // idx → Inventory (상자·급식기·수거함에 든 물건)
-    this.sprinklers = new Set(); this.feeders = new Set(); this.nurseries = new Set(); this.collectors = new Set();
+    this.sprinklers = new Set(); this.feeders = new Set(); this.nurseries = new Set(); this.collectors = new Set(); this.harvesters = new Set();
     this.farms = new Set();   // 밭 블록 위치 (비가 오면 젖는다)
     this.fruit = new Set();   // 사과나무 잎 위치 (가끔 사과가 떨어진다)
     this.dirty = new Set();   // 다시 그려야 할 청크 번호
@@ -185,6 +194,38 @@ export class World {
     return n;
   }
 
+  // 자동 수확기: 둘레의 다 자란 작물을 거두어 안에 모으고, 거둔 씨앗(안에 든 씨앗)으로 그 자리에 다시 심는다.
+  // 거둔 자리 [[x, y, z, 종류]] (this.harvested에도 쌓아 둔다: 화면 효과용)
+  harvestAuto(dt, r = Math.random) {
+    this.harvestT = (this.harvestT || 0) + dt;
+    if (this.harvestT < FACILITY.HARVESTER_T) return [];
+    this.harvestT = 0;
+    const R = FACILITY.HARVESTER_R, [dy0, dy1] = FACILITY.HARVESTER_DY;
+    const done = [];
+    for (const hi of this.harvesters) {
+      const inv = this.chests.get(hi);
+      if (!inv) continue;
+      const [hx, hy, hz] = this.xyz(hi);
+      for (let dy = dy0; dy <= dy1; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+        const x = hx + dx, y = hy + dy, z = hz + dz;
+        if (this.get(x, y, z) !== B.CROP) continue;
+        const c = this.crops.get(this.idx(x, y, z));
+        if (!c || c.stage < 3) continue;
+        const out = cropYield(c.kind, r);
+        if (out.some(([id, n]) => inv.room(id) < n)) continue; // 가득 차면 거두지 않는다
+        for (const [id, n] of out) inv.add(id, n);
+        const below = this.get(x, y - 1, z);
+        const seed = SEED_OF[c.kind];
+        if ((below === B.FARM || below === B.FARM_WET) && inv.remove(seed, 1)) this.plant(x, y, z, c.kind);
+        else this.set(x, y, z, B.AIR);
+        this.touch(hx, hy, hz);
+        done.push([x, y, z, c.kind]);
+      }
+    }
+    if (done.length) (this.harvested ||= []).push(...done);
+    return done;
+  }
+
   // 자동 급식기: 안에 든 먹이로 둘레 여물통을 채운다. 옮긴 개수
   feed() {
     let moved = 0;
@@ -253,6 +294,7 @@ export class World {
     let changed = this.spreadGrass(dt) > 0;
     if (this.sprinklers.size && this.sprinkle(now)) changed = true;
     if (this.feeders.size && this.feed()) changed = true;
+    if (this.harvesters.size && this.harvestAuto(dt).length) changed = true;
     for (const [i, until] of this.wet) {
       if (now >= until) {
         const [x, y, z] = this.xyz(i);

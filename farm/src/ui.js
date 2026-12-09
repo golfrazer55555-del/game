@@ -2,8 +2,9 @@
 import { ITEMS, HOTBAR } from './items.js';
 import { THEMES, orderText, fits, contestScore } from './board.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, ISLAND_SHOP } from './config.js';
+import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, ISLAND_SHOP } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed } from './genetics.js';
+import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
 import { ISLANDS } from './terrain.js';
 import { j } from './util.js';
@@ -39,15 +40,43 @@ export function hiddenText(a) {
   const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return sp.loci[l][k].n || '민무늬'; });
   return hid.length ? `숨은 유전자: ${hid.join(', ')}` : '';
 }
+// 유전자 이름 하나 (HTML). 돌연변이 색은 그 색 글씨로, 나머지는 회색으로
+function geneName(sp, locus, k, plain) {
+  const name = esc(sp.loci[locus][k].n || '민무늬');
+  if (locus === 'color' && MUTANT[k]) return `<span class="gm gm-${k}">${name}</span>`;
+  return plain ? name : `<span class="gn">${name}</span>`;
+}
+// 색 흰/황금 · 무늬 점박이/민무늬 (돌연변이 색만 꾸민다)
+export function geneHTML(a) {
+  const sp = SPECIES[a.species], g = a.genes;
+  return `색 ${g.color.map((k) => geneName(sp, 'color', k, true)).join('/')} · 무늬 ${g.pattern.map((k) => geneName(sp, 'pattern', k, true)).join('/')}`;
+}
+// 숨은 유전자: 황금, 점박이 (돌연변이는 그 색, 흔한 것은 회색)
+export function hiddenHTML(a) {
+  const sp = SPECIES[a.species];
+  const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return geneName(sp, l, k, false); });
+  return hid.length ? `<span class="hid">숨은 유전자:</span> ${hid.join(', ')}` : '';
+}
+// 돌연변이 글씨 꾸미기 (mutants.js의 text·shadow로 만든다)
+(function mutantStyle() {
+  if (typeof document === 'undefined') return;
+  const st = document.createElement('style');
+  st.textContent = MUTANTS.map((m) => {
+    const grad = m.text.startsWith('linear');
+    const glow = m.shadow ? (grad ? `filter: drop-shadow(0 0 2px ${m.shadow});` : `text-shadow: 0 0 5px ${m.shadow};`) : '';
+    return `.gm-${m.k} { font-weight: bold; ${grad ? `background: ${m.text}; -webkit-background-clip: text; background-clip: text; color: transparent;` : `color: ${m.text};`} ${glow} }`;
+  }).join('\n');
+  document.head.appendChild(st);
+}());
 
 // 희귀도 표시 (귀함·희귀·아주 희귀·전설)
 export function rareTag(ph) { return ph.rare ? ` <span class="rare r${ph.rare}">${RARE_NAME[ph.rare]}</span>` : ''; }
 
-// 색 견본 (무지개·별빛은 무늬로)
+// 색 견본 (돌연변이는 띠·별·은하 무늬로)
 function swatch(color, hex) {
-  if (color === 'R') return 'linear-gradient(90deg,#f05454,#faa63c,#f6e04e,#5cc86e,#5a96f0,#aa6ee6)';
-  if (color === 'X') return 'radial-gradient(circle at 30% 30%, #ffe58a 1px, transparent 2px), radial-gradient(circle at 70% 60%, #fff 1px, transparent 2px), #1d2350';
-  return '#' + hex.toString(16).padStart(6, '0');
+  const m = MUTANT[color];
+  if (m && m.look !== 'shine' && m.look !== 'gem') return swatchCSS(m);
+  return css(hex);
 }
 
 // 종류 거르기 버튼 (가진 종류만)
@@ -80,8 +109,8 @@ function sortSelect(id, cur) {
 function animalLine(a, extraTags = []) {
   const t = Object.keys(TRAITS).map((k) => `${TRAITS[k].slice(0, 2)}${starHTML(a.genes[k])}`).join(' ');
   const tags = [a.age < 1 ? '새끼' : '', a.named ? '이름표' : '', a.trophy ? `🏆${CONTEST_TIERS[a.trophyTier || 0].name} ${a.trophy}등` : '', ...extraTags].filter(Boolean).join(' · ');
-  const hid = hiddenText(a);
-  return `<b>${esc(a.name)}</b> · ${esc(a.ph.label)}${rareTag(a.ph)}${tags ? ` <span class="gl">(${tags})</span>` : ''}<br><span style="font-size:11px">${t}</span><br><span class="gene">${esc(geneText(a))}${hid ? ` · <span class="hid">${esc(hid)}</span>` : ''}</span>`;
+  const hid = hiddenHTML(a);
+  return `<b>${esc(a.name)}</b> · ${esc(a.ph.label)}${rareTag(a.ph)}${tags ? ` <span class="gl">(${tags})</span>` : ''}<br><span style="font-size:11px">${t}</span><br><span class="gene">${geneHTML(a)}${hid ? ` · ${hid}` : ''}</span>`;
 }
 
 export class UI {
@@ -91,7 +120,7 @@ export class UI {
       hud: $('hud'), clock: $('clock'), coins: $('coins'), quest: $('quest'), cross: $('cross'), target: $('target'), toasts: $('toasts'),
       banner: $('banner'), hotbar: $('hotbar'), hotName: $('hotbar-name'), held: $('held'), compass: $('compass-strip'),
       layer: $('sheet-layer'), title: $('sheet-title'), tabs: $('sheet-tabs'), body: $('sheet-body'), playHint: $('play-hint'),
-      touch: $('touch-ui'), stick: $('stick'), knob: $('knob'), jumpBtn: $('b-jump'), sneakBtn: $('b-sneak'),
+      touch: $('touch-ui'), stick: $('stick'), knob: $('knob'), jumpBtn: $('b-jump'), sneakBtn: $('b-sneak'), runBtn: $('b-run'),
     };
     this.slots = [];
     for (let i = 0; i < HOTBAR; i++) {
@@ -317,7 +346,7 @@ export class UI {
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
-      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설']] },
+      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계']] },
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물']] },
       menu: { title: '메뉴', tabs: this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
@@ -326,7 +355,7 @@ export class UI {
       board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '품평회'], ['village', '마을']] },
       chest: { title: '상자', tabs: [['chest', '상자']] },
       auction: { title: '경매장', tabs: [['lots', '경매'], ['request', '의뢰'], ['listing', '출품']] },
-      station: { title: '구름 정류장', tabs: [['station', '섬 띄우기']] },
+      station: { title: '구름 정류장', tabs: [['station', '섬 띄우기'], ['expand', '섬 넓히기']] },
       mill: { title: '방앗간', tabs: [['mill', '만들기']] },
     };
     const d = defs[kind];
@@ -432,8 +461,8 @@ export class UI {
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
-      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility,
-      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, mill: this.renderMill,
+      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine,
+      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, expand: this.renderExpand, mill: this.renderMill,
       lan: this.renderLan, room: this.renderRoom,
     }[s.tab];
     fn.call(this, body);
@@ -559,7 +588,7 @@ export class UI {
 
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = shown.length ? `<div class="dim wide">'모두 선택'은 지금 보이는 동물 중 이름표를 단 동물과 희귀 동물(황금 이상)을 빼고 골라요. <span class="hid">노란 글씨</span>는 숨은 유전자예요.</div>` : '<div class="dim wide">길들인 동물이 없어요.</div>';
+    list.innerHTML = shown.length ? `<div class="dim wide">'모두 선택'은 지금 보이는 동물 중 이름표를 단 동물과 희귀 동물(황금·은빛·루비 이상 돌연변이)을 빼고 골라요. <span class="hid">숨은 유전자</span> 가운데 돌연변이 색은 그 색 글씨로, 흔한 것은 <span class="gn">회색</span>으로 보여요.</div>` : '<div class="dim wide">길들인 동물이 없어요.</div>';
     const sumEl = top.querySelector('#a-sum'), sellBtn = top.querySelector('#a-sell');
     const summary = () => {
       const sel = mine.filter((a) => s.sel.has(a.id));
@@ -598,24 +627,68 @@ export class UI {
   }
 
   renderBuy(body, items = SHOP, note = '') {
+    const g = this.g, s = this.sheet;
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = `<div class="dim wide">가진 돈: <span class="coin"></span>${this.g.coins}${note ? ` · ${note}` : ''}</div>`;
+    list.innerHTML = `<div class="dim wide">가진 돈: <span class="coin"></span>${g.coins.toLocaleString()}${note ? ` · ${note}` : ''}<br>값 단추는 한 묶음, <b>여러 개</b>는 수량이나 'n코인어치'로 한꺼번에 사요.</div>`;
     for (const e of items) {
       const row = document.createElement('div');
-      row.className = 'row';
+      const open = s.buyOpen === e.id;
+      row.className = 'row buy-row' + (open ? ' open' : '');
       row.appendChild(iconCanvas(e.id));
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[e.id].name} ${e.n}개</b><br><span class="dim">${esc(describe(e.id))}</span></span>`);
       const b = document.createElement('button');
-      b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${e.price}`;
-      b.disabled = this.g.coins < e.price;
-      b.addEventListener('click', async () => { await this.g.buy(e); this.refresh(); });
-      row.appendChild(b);
+      b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${e.price.toLocaleString()}`;
+      b.disabled = g.coins < e.price;
+      b.addEventListener('click', async () => { b.disabled = true; await g.buy(e); this.refresh(); });
+      const more = document.createElement('button');
+      more.className = 'px-btn small more'; more.textContent = open ? '닫기' : '여러 개';
+      more.addEventListener('click', () => { s.buyOpen = open ? null : e.id; s.buyQty = 1; this.refresh(); });
+      row.append(b, more);
+      if (open) row.appendChild(this.bulkPanel(e));
       list.appendChild(row);
     }
     body.appendChild(list);
     return list;
   }
+  // 한꺼번에 사기: 묶음 수를 고르거나, 'n코인어치'를 적으면 그만큼
+  bulkPanel(e) {
+    const g = this.g, s = this.sheet, it = ITEMS[e.id];
+    const byCoin = Math.floor(g.coins / e.price), byRoom = Math.floor(g.inv.room(e.id) / e.n);
+    const max = Math.max(0, Math.min(999, byCoin, byRoom));
+    const p = document.createElement('div');
+    p.className = 'bulk';
+    const chips = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000].filter((c) => c >= e.price).slice(0, 4);
+    const kn = (c) => (c >= 10000 ? `${c / 10000}만` : c >= 1000 ? `${c / 1000}천` : `${c}`);
+    p.innerHTML = `<div class="bulk-line"><button class="px-btn small" data-d="-10">−10</button><button class="px-btn small" data-d="-1">−</button><input class="bq" type="number" min="1" max="999" inputmode="numeric" aria-label="묶음 수"><span class="dim">묶음</span><button class="px-btn small" data-d="1">+</button><button class="px-btn small" data-d="10">+10</button><button class="px-btn small" data-max="1">최대</button></div>`
+      + `<div class="bulk-line"><input class="bc" type="number" min="0" inputmode="numeric" placeholder="얼마치?" aria-label="코인어치"><span class="dim">코인어치</span>${chips.map((c) => `<button class="px-btn small" data-c="${c}">${kn(c)}</button>`).join('')}</div>`
+      + `<div class="bulk-line"><span class="grow bs"></span><button class="px-btn small primary bb">사기</button></div>`;
+    const q = p.querySelector('.bq'), cIn = p.querySelector('.bc'), sum = p.querySelector('.bs'), go = p.querySelector('.bb');
+    const set = (v, typing) => {
+      s.buyQty = Math.max(1, Math.min(999, v | 0));
+      if (!typing) q.value = s.buyQty;
+      const n = s.buyQty, total = n * e.price;
+      const why = n > byCoin ? '돈이 모자라요' : n > byRoom ? `가방 자리가 모자라요 (최대 ${byRoom}묶음)` : '';
+      sum.innerHTML = `${esc(it.name)} <b>${(n * e.n).toLocaleString()}개</b> · <span class="coin"></span>${total.toLocaleString()}${why ? ` <span class="bad">${why}</span>` : ''}`;
+      go.disabled = !!why;
+    };
+    set(s.buyQty || 1);
+    p.addEventListener('click', (ev) => ev.stopPropagation());
+    p.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { cIn.value = ''; set(s.buyQty + +b.dataset.d); }));
+    p.querySelector('[data-max]').addEventListener('click', () => { cIn.value = ''; set(max || 1); });
+    p.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { cIn.value = b.dataset.c; set(Math.floor(+b.dataset.c / e.price)); }));
+    q.addEventListener('input', () => { cIn.value = ''; set(+q.value || 1, true); });
+    q.addEventListener('change', () => set(+q.value || 1));
+    cIn.addEventListener('input', () => set(Math.floor((+cIn.value || 0) / e.price)));
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      const got = await g.buyMany(e, s.buyQty);
+      if (got) s.buyOpen = null;
+      this.refresh();
+    });
+    return p;
+  }
+  renderMachine(body) { this.renderBuy(body, SHOP_MACHINE, '들고 밭을 탭하면 넓은 땅을 한 번에 거두고·갈고·물 주고·씨 뿌려요.'); }
   renderBuild(body) { this.renderBuy(body, SHOP_BUILD, '유리·문·반 블록·랜턴으로 집과 목장을 꾸며 보세요. 양털 블록은 양털 2개로 만들어요.'); }
   renderFacility(body) {
     const g = this.g;
@@ -659,7 +732,7 @@ export class UI {
       body.appendChild(grid);
     }
     body.insertAdjacentHTML('afterbegin', `<div class="dim">길들이거나 태어난 동물의 겉모습이 기록돼요. 모은 수: <b>${have}/${total}</b>.<br>
-      ★ 귀함(야생의 숨은 유전자) · ★★ 황금 · ★★★ 무지개 · ★★★★ 별빛(전설). 황금 이상은 돌연변이로 생겨요.</div>`);
+      ${rarityHTML()}</div>`);
   }
 
   // 내 동물: 거르기·정렬·찾기
@@ -1135,6 +1208,38 @@ export class UI {
     }
   }
 
+  // 띄운 섬 넓히기: 둘레 빈 하늘에 평평한 땅을 더한다
+  renderExpand(body) {
+    const g = this.g, E = ISLAND_SHOP.EXPAND;
+    body.insertAdjacentHTML('beforeend', `<div class="dim">띄운 섬 둘레의 빈 하늘에 평평한 땅을 더해 넓혀요. 원래 있던 땅과 지은 것은 그대로예요. 가진 돈: <span class="coin"></span>${g.coins.toLocaleString()}</div>`);
+    const list = document.createElement('div');
+    list.className = 'list two';
+    list.style.marginTop = '6px';
+    if (!g.extraIslands.length) list.innerHTML = '<div class="dim wide">아직 띄운 섬이 없어요. <b>섬 띄우기</b>에서 먼저 섬을 띄워 보세요.</div>';
+    for (const e of g.extraIslands) {
+      const is = ISLANDS.find((i) => i.id === e.id);
+      const lv = e.lv | 0, step = E[lv], r = e.r || ISLAND_SHOP.R;
+      const row = document.createElement('div');
+      row.className = 'row';
+      const bar = E.map((_, i) => `<i class="lvl${i < lv ? ' on' : ''}"></i>`).join('');
+      row.innerHTML = `<span class="grow"><b>${esc(is ? is.name : e.id)}</b> <span class="lvls">${bar}</span><br><span class="dim">${step ? `지름 ${r * 2}칸 → <b>${step.r * 2}칸</b>` : `지름 ${r * 2}칸 · 가장 크게 넓혔어요`}</span></span>`;
+      if (step) {
+        const b = document.createElement('button');
+        b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${step.price.toLocaleString()}`;
+        b.disabled = g.coins < step.price;
+        b.addEventListener('click', async () => {
+          if (!confirm(`${j(is ? is.name : '섬', '을/를')} ${step.price.toLocaleString()}코인에 넓힐까요?\n(지름 ${r * 2}칸 → ${step.r * 2}칸)`)) return;
+          b.disabled = true;
+          await g.expandIsland(e.id);
+          this.refresh();
+        });
+        row.appendChild(b);
+      }
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+
   // ───── 상자 ─────
   renderChest(body) {
     const g = this.g, d = this.sheet.data;
@@ -1341,8 +1446,8 @@ export class UI {
     body.innerHTML = `<div class="help">
       <h3>조작</h3>
       <table>
-        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐</td></tr>
-        <tr><td><b>PC</b></td><td>WASD: 이동 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · Esc: 메뉴</td></tr>
+        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요</td></tr>
+        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · Esc: 메뉴</td></tr>
       </table>
       <h3>농사</h3>
       괭이로 풀밭을 갈고 → 씨앗을 심고 → 물뿌리개로 물을 줍니다. <b>젖은 밭에서만</b> 자라고, 하루가 지나면 말라요.<br>
@@ -1366,17 +1471,20 @@ export class UI {
       품평회는 <b>동네 → 지역 → 전국</b> 세 등급이에요. 아래 등급에서 1등을 하면 다음 등급이 열려요. 지역(참가비 ${CONTEST_TIERS[1].fee})·전국(참가비 ${CONTEST_TIERS[2].fee}) 품평회는 상대가 강한 대신 상금이 커요.
       <h3>건축 · 시설</h3>
       출하 상자의 <b>건축</b> 탭에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
-      <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩).
+      <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>자동 수확기</b>(둘레 9×9칸 다 자란 작물을 거두어 모으고 다시 심음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩, ${BAG.PRICES.length}단계).<br>
+      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 풀밭이나 밭을 탭하면 그 넓이를 한 번에 거두고·갈고·물 주고·씨 뿌려요. 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요.<br>
+      상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요.
       <h3>구름마을 (게시판 → 마을)</h3>
       코인을 기부해 마을 건물을 지어요. 다 지으면 출하 상자 옆에 생기고, 탭해서 열어요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>
       · <b>의뢰</b>: 원하는 겉모습(과 능력)의 동물을 의뢰비를 내고 맡기면 며칠 뒤 경매에 올라와요. · <b>출품</b>: 내 동물을 최저가를 정해 올려요. 팔리면 수수료 ${Math.round(AUCTION.FEE * 100)}%를 떼요.<br>
-      <b>구름 정류장</b>: 코인을 내고 새 섬(들판섬·꽃섬·호수섬·숲속섬)을 띄워요. 새 섬의 야생 동물은 귀한 유전자를 많이 가지고 있어요.<br>
+      <b>구름 정류장</b>: 코인을 내고 새 섬(들판섬·꽃섬·호수섬·숲속섬)을 띄워요. 새 섬의 야생 동물은 귀한 유전자를 많이 가지고 있어요. <b>섬 넓히기</b> 탭에서 띄운 섬 둘레에 평평한 땅을 더해 ${ISLAND_SHOP.EXPAND.length}단계까지 넓힐 수 있어요(지름 ${ISLAND_SHOP.EXPAND[ISLAND_SHOP.EXPAND.length - 1].r * 2}칸까지).<br>
       <b>방앗간</b>: <b>사료</b>(밀 2 + 당근 1 → 6개, 모든 동물이 먹고 여물통에도 넣음)와 <b>케이크</b>(밀 3 + 달걀 2 + 우유 1, 새끼는 바로 다 자라고 어른은 바로 다시 번식)를 만들어요.
       <h3>유전과 품종 개량</h3>
       동물마다 <b>색·무늬 유전자 두 개</b>와 <b>크기·생산량·온순함</b> 수치가 있어요. 새끼는 부모에게서 하나씩 물려받아요.<br>
-      겉으로 안 보이는 <b>숨은 유전자</b>도 있어요(노란 글씨). 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
-      희귀도: <b>귀함</b>(라벤더·분홍·푸른빛 같은 색, 띠무늬 — 야생 동물의 숨은 유전자) → <b>희귀</b>(황금) → <b>아주 희귀</b>(무지개) → <b>전설</b>(별빛). 황금 이상은 돌연변이로 생겨요.<br>
+      겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 돌연변이 색은 그 색 글씨로, 흔한 것은 회색 글씨로 보여요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
+      희귀도: ${rarityHTML()} 은하수는 희귀 동물(황금 이상)끼리 짝지을 때만 생겨요.<br>
+      <b>네잎클로버</b> 얻는 법: 길들인 <b>토끼</b>가 가끔 찾아 와요(황금 토끼는 황금 네잎클로버) · 게시판 <b>동물 수집가</b> 주문 보상 · <b>품평회</b> 1~2등 상품 · 몇몇 <b>목표</b> 보상.<br>
       먹이에 따라 새끼가 달라져요: <b>클로버</b> → 돌연변이가 잘 생김 · <b>네잎클로버</b> → 돌연변이가 아주 잘 생김 · <b>당근</b> → 몸집이 커짐 · <b>밀</b> → 생산량이 늘어남. 희귀 동물끼리 짝지으면 더 희귀한 돌연변이가 잘 나와요.<br>
       생산량이 높을수록 생산물이 많이, 자주 나와요. 희귀 색 동물의 생산물은 아주 비싸게 팔려요.
       <h3>날씨 · 풀</h3>
@@ -1386,6 +1494,12 @@ export class UI {
       떨어져도 고향섬에서 다시 시작해요. 가진 물건은 그대로예요.
     </div>`;
   }
+}
+
+// 희귀도 설명 (돌연변이 목록에서)
+function rarityHTML() {
+  const names = (r) => MUTANTS.filter((m) => m.rare === r).map((m) => `<span class="gm gm-${m.k}">${m.n}</span>`).join('·');
+  return `★ 귀함(야생의 숨은 유전자) · ★★ 희귀 ${names(2)} · ★★★ 아주 희귀 ${names(3)} · ★★★★ 전설 ${names(4)} · ★★★★★ 신화 ${names(5)}. 희귀 이상은 돌연변이로 생겨요.`;
 }
 
 // 남은 시간 (게임 시계로)

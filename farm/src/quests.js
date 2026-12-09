@@ -12,7 +12,7 @@ export const QUESTS = [
   { ev: 'fence', need: 8, text: '울타리 8개로 목장 만들기', hint: '울타리는 동물이 넘지 못해요', reward: { coins: 20, items: { fence: 8 } } },
   { ev: 'tame', need: 1, match: (d) => d.species === 'cow', text: '북쪽 숲섬에서 당근으로 소 길들이기', hint: '숲섬에는 야생 당근이 자라요', reward: { coins: 30 } },
   { ev: 'shear', need: 1, text: '가위로 양털 깎기', hint: '길들인 다 큰 양에게 가위를 쓰세요', reward: { coins: 15 } },
-  { ev: 'mutant', need: 1, text: '희귀 유전자(황금·무지개) 동물 얻기', hint: '숨은 유전자끼리 짝지으면 나와요. 클로버를 먹이면 돌연변이가 잘 생겨요', reward: { coins: 100 } },
+  { ev: 'mutant', need: 1, text: '돌연변이 색(황금·은빛·루비…) 동물 얻기', hint: '숨은 유전자끼리 짝지으면 나와요. 클로버를 먹이면 돌연변이가 잘 생겨요', reward: { coins: 100 } },
   { ev: 'dex', need: 10, text: '도감 10종 채우기', hint: '여러 색과 무늬를 모아 보세요', reward: { coins: 150 }, count: true },
   // ── 새 섬과 게시판 ──
   { ev: 'order', need: 1, text: '게시판에서 주문 하나 들어주기', hint: '출하 상자 옆 게시판을 탭하세요', reward: { coins: 20, items: { nametag: 1 } } },
@@ -30,7 +30,7 @@ export const QUESTS = [
   { ev: 'contest_win', need: 1, match: (d) => d >= 1, text: '지역 품평회에서 1등 하기', hint: '동네 품평회에서 1등을 하면 지역 품평회가 열려요', reward: { coins: 300 } },
   { ev: 'island', need: 1, text: '구름 정류장을 짓고 새 섬 띄우기', hint: '마을 탭에서 구름 정류장을 지으면 섬을 살 수 있어요', reward: { coins: 300 } },
   { ev: 'dex', need: 30, text: '도감 30종 채우기', hint: '귀한 색과 띠무늬는 야생 동물의 숨은 유전자에 있어요', reward: { coins: 250 }, count: true },
-  { ev: 'legend', need: 1, text: '전설의 별빛 동물 얻기', hint: '희귀 동물끼리, 네잎클로버를 먹여 짝지으면 별빛이 잘 나와요', reward: { coins: 500 } },
+  { ev: 'legend', need: 1, text: '전설 동물(별빛·오로라·불꽃) 얻기', hint: '희귀 동물끼리, 네잎클로버를 먹여 짝지으면 전설 색이 잘 나와요', reward: { coins: 500 } },
 ];
 
 // 0.3에서 끼워 넣은 목표: 이 자리(NEW_AT)부터 NEW_N개

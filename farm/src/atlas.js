@@ -1,6 +1,7 @@
 // 픽셀 텍스처를 코드로 그린다 (이미지 파일 없음)
 import { T } from './blocks.js';
 import { rng, clamp } from './util.js';
+import { MUTANTS, BY_VARIANT, rgb } from './mutants.js';
 
 const S = 16;
 
@@ -202,14 +203,30 @@ function woolTex(p, c) {
   }
 }
 for (const k in WOOLB) TILES[T['WOOL_' + k]] = (p) => woolTex(p, WOOLB[k]);
-TILES[T.WOOL_R] = (p) => {
-  const cs = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]];
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, p.jit(cs[Math.min(5, ((y + (x >> 3)) / 2.7) | 0)], 8));
-};
-TILES[T.WOOL_X] = (p) => {
-  woolTex(p, [40, 46, 108]);
-  for (let k = 0; k < 9; k++) { const x = 1 + ((p.r() * 14) | 0), y = 1 + ((p.r() * 14) | 0); p.set(x, y, [255, 236, 150]); if (k % 3 === 0) { p.set(x + 1, y, [255, 250, 220]); p.set(x, y + 1, [255, 250, 220]); } }
-};
+// 돌연변이 양털 블록
+const lift = (c, d) => [c[0] + d, c[1] + d, c[2] + d];
+function starDots(p, n, cs) {
+  for (let k = 0; k < n; k++) { const x = 1 + ((p.r() * 14) | 0), y = 1 + ((p.r() * 14) | 0); p.set(x, y, cs[0]); if (k % 3 === 0) { p.set(x + 1, y, cs[1]); p.set(x, y + 1, cs[1]); } }
+}
+for (const m of MUTANTS) {
+  if (m.k === 'G') continue; // 황금은 위에서 (WOOLB)
+  const base = rgb(m.hex);
+  TILES[T['WOOL_' + m.k]] = (p) => {
+    if (m.look === 'stripes' || m.look === 'bands') {
+      const cs = m.cols.map(rgb), n = cs.length;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, p.jit(cs[Math.min(n - 1, (((y + (x >> 3)) * n) / 17) | 0)], 8));
+    } else if (m.look === 'stars') { woolTex(p, [40, 46, 108]); starDots(p, 9, [[255, 236, 150], [255, 250, 220]]); }
+    else if (m.look === 'galaxy') {
+      woolTex(p, base);
+      for (let k = 0; k < 26; k++) { const x = (p.r() * 16) | 0, y = (x * 0.6 + 3 + p.r() * 6) | 0; p.set(x, y, p.jit(rgb(m.cols[1 + (k % 3)]), 14)); }
+      starDots(p, 10, [[255, 255, 255], [255, 210, 244]]);
+    } else {
+      woolTex(p, base);
+      // 보석·금속: 밝게 빛나는 점
+      for (let k = 0; k < (m.look === 'gem' ? 7 : 4); k++) { const x = 1 + ((p.r() * 14) | 0), y = 1 + ((p.r() * 14) | 0); p.set(x, y, lift(base, 90)); p.set(x + 1, y, lift(base, 50)); }
+    }
+  };
+}
 
 // ───── 0.3: 시설·마을 건물 ─────
 const WOODE = [96, 64, 36];
@@ -230,6 +247,16 @@ TILES[T.NURSERY_SIDE] = (p) => {
 function weave(p, a, b) { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, p.jit(((x >> 2) + (y >> 2)) % 2 ? a : b, 6)); }
 TILES[T.COLLECTOR_TOP] = (p) => { weave(p, [176, 132, 76], [150, 108, 60]); p.ellipse(6, 7, 2.4, 3, [246, 236, 214]); p.ellipse(10.5, 9, 2.4, 3, [204, 232, 222]); p.ellipse(9, 5, 2, 2.4, [240, 192, 44]); frame(p, [110, 78, 44]); };
 TILES[T.COLLECTOR_SIDE] = (p) => { weave(p, [176, 132, 76], [150, 108, 60]); p.rect(0, 0, 15, 1, [110, 78, 44]); p.rect(0, 14, 15, 15, [110, 78, 44]); };
+// 0.6 자동 수확기: 초록 철판에 밀 이삭, 옆은 돌아가는 날
+TILES[T.HARVESTER_TOP] = (p) => {
+  p.fill([92, 150, 84], 6); frame(p, [60, 96, 56]);
+  for (let k = 0; k < 4; k++) { p.line(4 + k * 2, 13, 5 + k * 2, 5, [196, 166, 70]); p.rect(5 + k * 2, 3, 5 + k * 2, 6, [236, 200, 90]); }
+};
+TILES[T.HARVESTER_SIDE] = (p) => {
+  p.fill([92, 150, 84], 6); p.rect(0, 0, 15, 1, [60, 96, 56]); p.rect(0, 14, 15, 15, [60, 96, 56]);
+  p.ellipse(8, 8.5, 4.5, 4.5, [170, 180, 192]); p.ellipse(8, 8.5, 1.6, 1.6, [96, 104, 116]);
+  for (const [x, y] of [[8, 4], [12, 8], [8, 13], [4, 9]]) p.set(x, y, [230, 236, 244]);
+};
 TILES[T.AUCTION_TOP] = (p) => { p.fill([176, 40, 48], 8); frame(p, [222, 182, 70]); p.ellipse(8, 8, 3, 3, [240, 196, 60]); p.ellipse(8, 8, 1.6, 1.6, [200, 150, 30]); };
 TILES[T.AUCTION_SIDE] = (p) => {
   p.fill([110, 70, 40], 6); frame(p, [222, 182, 70]);
@@ -313,8 +340,9 @@ const ICON_TILES = {
   glass: [T.GLASS, T.GLASS], feeder: [T.FEEDER_TOP, T.FEEDER_SIDE], nursery: [T.NURSERY_TOP, T.NURSERY_SIDE], collector: [T.COLLECTOR_TOP, T.COLLECTOR_SIDE],
   slab_stone: [T.STONE, T.STONE, 0.5], slab_planks: [T.PLANKS, T.PLANKS, 0.5],
 };
-for (const c of ['w', 'k', 'b', 'p', 'g', 'r', 'x']) ICON_TILES['woolblock_' + c] = [T['WOOL_' + c.toUpperCase()], T['WOOL_' + c.toUpperCase()]];
-const WOOLC = { wool_w: [238, 235, 226], wool_k: [58, 56, 62], wool_b: [138, 90, 54], wool_p: [243, 169, 196], wool_g: [240, 192, 42] };
+for (const c of ['w', 'k', 'b', 'p', ...MUTANTS.map((m) => m.k.toLowerCase())]) ICON_TILES['woolblock_' + c] = [T['WOOL_' + c.toUpperCase()], T['WOOL_' + c.toUpperCase()]];
+ICON_TILES.harvester = [T.HARVESTER_TOP, T.HARVESTER_SIDE];
+const WOOLC = { wool_w: [238, 235, 226], wool_k: [58, 56, 62], wool_b: [138, 90, 54], wool_p: [243, 169, 196] };
 // 생산물 그림 (색을 받아 그린다) + 희귀 색
 const GOLD = [240, 192, 44], NAVY = [44, 50, 116];
 const PRODUCT_DRAW = {
@@ -331,7 +359,14 @@ const PRODUCT_DRAW = {
   }, [96, 186, 76]],
   milk: [(p, c) => bucket(p, c), [250, 250, 246]],
 };
-const VARIANT_COLOR = { gold: GOLD, rainbow: [255, 255, 255], star: NAVY };
+// 돌연변이 색 꾸미기: 바탕색을 칠한 뒤 아이콘 전체를 다시 칠할 표시를 남긴다
+function mutantPaint(p, m) {
+  if (m.look === 'stripes' || m.look === 'bands') p.__bands = m.cols.map(rgb);
+  else if (m.look === 'stars') p.__stars = true;
+  else if (m.look === 'galaxy') { p.__galaxy = m.cols.map(rgb); p.__stars = true; }
+  else if (m.look === 'gem' || m.look === 'shine') p.__gem = true;
+}
+const mutantBase = (m) => (m.k === 'G' ? GOLD : m.look === 'stars' ? NAVY : m.look === 'stripes' || m.look === 'bands' ? [255, 255, 255] : rgb(m.hex));
 
 const ICON_DRAW = {
   hoe: (p) => { p.line(3, 13, 11, 5, [140, 100, 56]); p.line(4, 13, 12, 5, [112, 80, 44]); p.rect(9, 2, 13, 3, [170, 174, 180]); p.rect(12, 4, 13, 5, [140, 144, 150]); },
@@ -357,10 +392,35 @@ const ICON_DRAW = {
   sprinkler: (p) => { p.rect(3, 12, 12, 14, [130, 140, 156]); p.rect(7, 5, 8, 12, [150, 162, 178]); p.rect(5, 4, 10, 5, [170, 180, 194]); for (const [x, y] of [[2, 2], [5, 1], [10, 1], [13, 2], [3, 0], [12, 0]]) p.set(x, y, [110, 180, 240]); },
   feed: (p) => { p.ellipse(8, 10, 5.5, 4.5, [214, 196, 150]); p.rect(6, 3, 10, 6, [200, 180, 134]); p.rect(6, 6, 10, 6, [150, 120, 80]); for (const [x, y] of [[6, 9], [9, 10], [7, 12], [10, 12], [8, 8]]) p.set(x, y, [150, 110, 64]); },
   cake: (p) => { p.rect(2, 8, 13, 13, [240, 226, 196]); p.rect(2, 7, 13, 8, [250, 250, 246]); p.rect(2, 11, 13, 11, [236, 120, 150]); for (const x of [4, 8, 12]) p.ellipse(x, 6.5, 1.2, 1.2, [220, 40, 60]); p.rect(2, 13, 13, 13, [200, 180, 150]); },
-  wool_x: (p) => { wool(p, NAVY); p.__stars = true; },
-  wool_r: (p) => { const cs = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]]; wool(p, [255, 255, 255]); p.__rainbow = cs; },
+  // 농기계
+  tiller: (p) => {
+    p.line(1, 3, 6, 8, [70, 70, 76]); p.line(1, 4, 6, 9, [90, 90, 96]); p.rect(0, 2, 2, 3, [40, 40, 44]);
+    p.rect(5, 6, 11, 10, [214, 58, 48], 6); p.rect(6, 5, 10, 6, [236, 96, 80]); p.rect(9, 3, 10, 5, [80, 80, 86]);
+    p.ellipse(9, 12, 3, 3, [40, 40, 44]); p.ellipse(9, 12, 1.2, 1.2, [150, 150, 156]);
+    for (const x of [3, 5, 13, 15]) p.line(x, 11, x - 1, 15, [150, 154, 162]);
+  },
+  tractor: (p) => {
+    p.rect(6, 3, 12, 8, [70, 168, 82], 6); p.rect(7, 4, 11, 6, [170, 220, 240]); p.rect(6, 2, 12, 2, [50, 130, 60]);
+    p.rect(1, 7, 12, 10, [70, 168, 82], 6); p.rect(1, 7, 5, 8, [96, 196, 104]); p.rect(3, 4, 3, 7, [60, 60, 66]);
+    p.ellipse(10, 11.5, 3.6, 3.6, [40, 40, 44]); p.ellipse(10, 11.5, 1.6, 1.6, [240, 200, 60]);
+    p.ellipse(3.5, 12.5, 2.4, 2.4, [40, 40, 44]); p.ellipse(3.5, 12.5, 1, 1, [240, 200, 60]);
+  },
+  combine: (p) => {
+    p.rect(5, 3, 14, 10, [238, 196, 48], 6); p.rect(10, 1, 14, 5, [238, 196, 48]); p.rect(11, 2, 13, 4, [170, 220, 240]);
+    p.rect(0, 8, 5, 11, [210, 160, 40]); for (let x = 0; x <= 4; x += 2) p.line(x, 7, x, 12, [120, 90, 30]);
+    p.ellipse(11, 12.5, 2.8, 2.8, [40, 40, 44]); p.ellipse(6.5, 13, 2, 2, [40, 40, 44]);
+    p.line(5, 3, 2, 0, [150, 150, 156]); p.rect(5, 6, 14, 6, [200, 150, 30]);
+  },
+  skyfarmer: (p) => {
+    for (const [x, y, r] of [[4, 11, 3.2], [8, 12, 3.6], [12, 11, 3.2], [8, 9.5, 3]]) p.ellipse(x, y, r, r, [246, 248, 255], 4);
+    p.rect(4, 4, 11, 8, [120, 196, 240], 6); p.rect(5, 5, 10, 6, [210, 240, 255]); p.rect(3, 3, 12, 3, [240, 200, 60]);
+    const rb = [[240, 80, 80], [250, 170, 60], [250, 230, 90], [100, 200, 110], [90, 150, 240], [160, 110, 230]];
+    rb.forEach((c, i) => p.set(2 + i * 2, 14, c)); rb.forEach((c, i) => p.set(3 + i * 2, 15, c));
+    p.set(1, 1, [255, 240, 150]); p.set(14, 0, [255, 240, 150]); p.set(14, 6, [255, 255, 255]);
+  },
 };
 for (const k in WOOLC) ICON_DRAW[k] = (p) => wool(p, WOOLC[k]);
+for (const m of MUTANTS) ICON_DRAW['wool_' + m.k.toLowerCase()] = (p) => { wool(p, mutantBase(m)); mutantPaint(p, m); };
 
 function bucket(p, fillc) {
   for (let y = 5; y <= 13; y++) { const i = (y - 5) >> 2; p.rect(3 + i, y, 12 - i, y, [150, 154, 162]); }
@@ -389,19 +449,14 @@ export function itemIcon(id) {
     const img = sctx.createImageData(S, S);
     const p = new Px(img, 0, 0, rng(id.length * 31 + id.charCodeAt(0)));
     (ICON_DRAW[id] || productIcon(id) || ((q) => q.rect(4, 4, 11, 11, [255, 0, 255])))(p);
-    if (p.__stars) { // 별빛: 남색 위에 반짝이는 점
-      const r = rng(id.length * 7);
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        const i = (y * S + x) * 4;
-        if (img.data[i + 3] && r() < 0.16) { img.data[i] = 255; img.data[i + 1] = 236; img.data[i + 2] = 140; }
-      }
+    const paint = (f) => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4; if (img.data[i + 3]) { const cc = f(x, y); if (cc) { img.data[i] = cc[0]; img.data[i + 1] = cc[1]; img.data[i + 2] = cc[2]; } } } };
+    if (p.__bands) { const cs = p.__bands, n = cs.length; paint((x, y) => cs[Math.min(n - 1, ((y * n) / S) | 0)]); } // 무지개·노을·오로라·불꽃: 띠로 다시 칠하기
+    if (p.__galaxy) { const cs = p.__galaxy; paint((x, y) => (Math.abs(y - x * 0.7 - 2) < 2.2 ? cs[2 + ((x >> 2) % 2)] : null)); } // 은하수: 비스듬한 빛 띠
+    if (p.__stars) { // 별빛·은하수: 반짝이는 점
+      const r = rng(id.length * 7), col = p.__galaxy ? [255, 255, 255] : [255, 236, 140];
+      paint(() => (r() < 0.16 ? col : null));
     }
-    if (p.__rainbow) { // 무지개 양털: 줄무늬로 다시 칠하기
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        const i = (y * S + x) * 4;
-        if (img.data[i + 3]) { const cc = p.__rainbow[Math.min(5, (y / 2.7) | 0)]; img.data[i] = cc[0]; img.data[i + 1] = cc[1]; img.data[i + 2] = cc[2]; }
-      }
-    }
+    if (p.__gem) { const r = rng(id.length * 13); paint(() => (r() < 0.07 ? [255, 255, 255] : null)); } // 보석·금속: 하얗게 빛나는 점
     // 테두리 그림자
     const out = sctx.createImageData(S, S);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -419,14 +474,14 @@ export function itemIcon(id) {
 
 // egg_gold, milk_star 같은 생산물 아이콘
 function productIcon(id) {
-  const m = /^(.+?)(?:_(gold|rainbow|star))?$/.exec(id);
-  const d = m && PRODUCT_DRAW[m[1]];
+  let base = id, mu = null;
+  const u = id.lastIndexOf('_');
+  if (u > 0 && BY_VARIANT[id.slice(u + 1)]) { base = id.slice(0, u); mu = BY_VARIANT[id.slice(u + 1)]; }
+  const d = PRODUCT_DRAW[base];
   if (!d) return null;
-  const v = m[2];
   return (p) => {
-    d[0](p, v ? VARIANT_COLOR[v] : d[1]);
-    if (v === 'rainbow') p.__rainbow = [[240, 80, 80], [250, 170, 60], [250, 230, 80], [90, 200, 110], [90, 150, 240], [170, 110, 230]];
-    if (v === 'star') p.__stars = true;
+    d[0](p, mu ? mutantBase(mu) : d[1]);
+    if (mu) mutantPaint(p, mu);
   };
 }
 

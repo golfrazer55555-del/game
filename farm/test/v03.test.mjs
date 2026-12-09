@@ -121,7 +121,7 @@ test('경매: 희귀도별 유전자와 값', () => {
     for (let tier = 0; tier <= 4; tier++) {
       const g = makeGenes(sp, tier, r);
       const ph = phenotype(sp, g);
-      if (tier >= 2) assert.equal(ph.color, { 2: 'G', 3: 'R', 4: 'X' }[tier]);
+      if (tier >= 2) assert.ok(ph.mutant && ph.crare === tier, `${sp} ${tier} ${ph.color}`);
       else assert.ok(ph.crare <= 1);
     }
   }

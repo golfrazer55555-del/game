@@ -79,16 +79,18 @@ export class Avatars {
     const H = PLAYER.HEIGHT; // 1.8 정도
     const legH = H * 0.4, bodyH = H * 0.36, headS = H * 0.24;
     // 다리와 팔은 어깨·엉덩이를 축으로 흔든다
-    const pivot = (y, x) => { const g = new THREE.Group(); g.position.set(x, y, 0); root.add(g); return g; };
+    const pivot = (y, x, parent = root) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
     const legL = pivot(legH, -0.11), legR = pivot(legH, 0.11);
     legL.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
     legR.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
-    root.add(box(0.44, bodyH, 0.24, body, 0, legH + bodyH / 2, 0));
-    const armL = pivot(legH + bodyH - 0.04, -0.3), armR = pivot(legH + bodyH - 0.04, 0.3);
+    // 윗몸 (웅크리면 엉덩이를 축으로 앞으로 숙인다). 안의 자리는 엉덩이 기준
+    const upper = pivot(legH, 0);
+    upper.add(box(0.44, bodyH, 0.24, body, 0, bodyH / 2, 0));
+    const armL = pivot(bodyH - 0.04, -0.3, upper), armR = pivot(bodyH - 0.04, 0.3, upper);
     armL.add(box(0.16, bodyH, 0.18, body, 0, -bodyH / 2 + 0.02, 0));
     armR.add(box(0.16, bodyH, 0.18, body, 0, -bodyH / 2 + 0.02, 0));
     const head = new THREE.Group();
-    head.position.set(0, legH + bodyH, 0);
+    head.position.set(0, bodyH, 0);
     head.add(box(headS, headS, headS, skin, 0, headS / 2, 0));
     head.add(box(headS + 0.02, headS * 0.28, headS + 0.02, hair, 0, headS * 0.88, 0));
     // 눈 (앞은 -z)
@@ -96,21 +98,21 @@ export class Avatars {
     head.add(box(0.05, 0.05, 0.01, eye, -0.06, headS * 0.55, -headS / 2 - 0.006));
     head.add(box(0.05, 0.05, 0.01, eye, 0.06, headS * 0.55, -headS / 2 - 0.006));
     mats.push([eye, 0x222222]);
-    root.add(head);
+    upper.add(head);
     const tag = nameTag(name);
     tag.position.set(0, H + 0.35, 0);
     root.add(tag);
     this.scene.add(root);
-    return { root, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0 };
+    return { root, upper, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0, crouch: false, cr: 0 };
   }
 
   // pos: 발 위치, yaw: 바라보는 쪽 (플레이어와 같은 뜻)
-  set(id, name, color, pos, yaw, pitch) {
+  set(id, name, color, pos, yaw, pitch, crouch) {
     let a = this.map.get(id);
     if (a && (a.name !== name || a.color !== color)) { this.remove(id); a = null; }
     if (!a) { a = this.make(id, name, color); this.map.set(id, a); }
     if (!a.pos) { a.pos = pos.slice(); a.yaw = yaw; }
-    a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0;
+    a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0; a.crouch = !!crouch;
   }
   // 이 목록에 없는 사람은 지운다
   keep(ids) { for (const id of [...this.map.keys()]) if (!ids.has(id)) this.remove(id); }
@@ -155,9 +157,17 @@ export class Avatars {
       a.yaw += d * Math.min(1, dt * 12);
       a.walk += dt * a.speed * 3.2;
       const sw = Math.sin(a.walk) * Math.min(0.8, a.speed * 0.25);
-      a.legL.rotation.x = sw; a.legR.rotation.x = -sw;
-      a.armL.rotation.x = -sw; a.armR.rotation.x = sw;
-      a.root.position.set(a.pos[0], a.pos[1], a.pos[2]);
+      // 웅크리기: 윗몸을 숙이고 무릎을 굽혀 낮아진다 (이름표도 내려가고 흐려진다)
+      a.cr += ((a.crouch ? 1 : 0) - a.cr) * Math.min(1, dt * 12);
+      const cr = a.cr;
+      a.upper.rotation.x = -0.5 * cr;
+      a.upper.position.z = 0.06 * cr;
+      a.legL.rotation.x = sw + 0.25 * cr; a.legR.rotation.x = -sw + 0.25 * cr;
+      a.armL.rotation.x = -sw - 0.3 * cr; a.armR.rotation.x = sw - 0.3 * cr;
+      a.tag.position.y = PLAYER.HEIGHT + 0.35 - 0.32 * cr;
+      a.tag.material.opacity = 1 - 0.5 * cr;
+      if (a.bubble) a.bubble.position.y = PLAYER.HEIGHT + 0.6 - 0.32 * cr;
+      a.root.position.set(a.pos[0], a.pos[1] - 0.12 * cr, a.pos[2]);
       a.root.rotation.y = a.yaw;
       a.head.rotation.x = Math.max(-0.8, Math.min(0.8, a.pitch));
       for (const [m, c] of a.mats) m.color.setHex(c).multiplyScalar(dl);

@@ -170,13 +170,18 @@ test('조금 파묻힌 몸은 꺼내진다', async () => {
   assert.ok(Math.abs(b.pos[0] - 2.705) < 0.06);
 });
 
-test('유전: 별빛은 모든 색에 열성이고, 돌연변이는 황금이 가장 흔하다', async () => {
-  const { productOf, carriers } = await import('../src/genetics.js');
+test('유전: 돌연변이 색은 보통 색에 열성이고 앞의 것이 우성, 돌연변이는 황금이 가장 흔하다', async () => {
+  const { productOf, carriers, MUTANTS } = await import('../src/genetics.js');
   for (const sp in SPECIES) {
     const cols = Object.keys(SPECIES[sp].loci.color);
-    for (const c of cols) if (c !== 'X') assert.equal(phenotype(sp, { color: [c, 'X'], pattern: ['N', 'N'] }).color, c, sp + c);
+    const plain = cols.filter((c) => !SPECIES[sp].loci.color[c].mutant);
+    // 보통 색은 어떤 돌연변이 색보다도 우성
+    for (const c of plain) for (const m of MUTANTS) assert.equal(phenotype(sp, { color: [m.k, c], pattern: ['N', 'N'] }).color, c, sp + c + m.k);
+    // 돌연변이끼리는 목록 앞의 것이 보인다 (황금 > … > 별빛 > 오로라 > 불꽃 > 은하수)
+    for (let i = 0; i + 1 < MUTANTS.length; i++) assert.equal(phenotype(sp, { color: [MUTANTS[i + 1].k, MUTANTS[i].k], pattern: ['N', 'N'] }).color, MUTANTS[i].k);
     assert.equal(phenotype(sp, { color: ['X', 'X'], pattern: ['T', 'T'] }).rare, 4);
-    assert.equal(allPhenotypes(sp).length, 21);
+    assert.equal(phenotype(sp, { color: ['I', 'I'], pattern: ['N', 'N'] }).rare, 5);
+    assert.equal(allPhenotypes(sp).length, (4 + MUTANTS.length) * 3);
     // 생산물 아이템이 모두 있다
     for (const c of cols) assert.ok(ITEMS[productOf(sp, c)], sp + c + productOf(sp, c));
   }

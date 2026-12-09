@@ -1,5 +1,6 @@
 // 아이템 정의
 import { B } from './blocks.js';
+import { MUTANTS } from './mutants.js';
 
 // kind: tool | block | seed | food | product
 // block: 놓을 때의 블록   crop: 심었을 때 자라는 작물   food: 먹이로 쓸 수 있는가
@@ -32,6 +33,12 @@ export const ITEMS = {
   feeder:     { name: '자동 급식기', kind: 'block', block: B.FEEDER, stack: 4, desc: '탭해서 먹이를 넣어 두면 둘레 8칸 안의 여물통을 알아서 채워요.' },
   nursery:    { name: '육아방', kind: 'block', block: B.NURSERY, stack: 4, desc: '둘레 8칸 안의 새끼가 두 배 빨리 자라요.' },
   collector:  { name: '생산물 수거함', kind: 'block', block: B.COLLECTOR, stack: 4, desc: '둘레 7칸 안 바닥에 떨어진 달걀·송로버섯 같은 생산물을 모아 둬요. 탭해서 꺼내요.' },
+  harvester:  { name: '자동 수확기', kind: 'block', block: B.HARVESTER, stack: 4, desc: '둘레 9×9칸의 다 자란 작물을 저절로 거두어 안에 모아 둬요. 안에 씨앗을 넣어 두면 거둔 자리에 다시 심어요.' },
+  // 농기계: 한 번 탭으로 넓은 밭을 갈고, 물 주고, 씨 뿌리고, 거둔다 (area: 둘레 칸 수)
+  tiller:     { name: '경운기', kind: 'tool', stack: 1, area: 1, desc: '3×3칸을 한 번에! 풀밭은 갈고, 마른 밭엔 물을 주고, 빈 밭엔 가방의 씨앗을 심고, 다 자란 작물은 거두어 다시 심어요.' },
+  tractor:    { name: '트랙터', kind: 'tool', stack: 1, area: 2, desc: '5×5칸을 한 번에! 갈기·물 주기·씨 뿌리기·거두기를 모두 해요.' },
+  combine:    { name: '콤바인', kind: 'tool', stack: 1, area: 3, desc: '7×7칸을 한 번에! 갈기·물 주기·씨 뿌리기·거두기를 모두 해요.' },
+  skyfarmer:  { name: '구름 농사선', kind: 'tool', stack: 1, area: 4, desc: '하늘을 나는 꿈의 농기계. 9×9칸을 한 번에 갈고, 물 주고, 심고, 거둬요.' },
   // 방앗간에서 만드는 먹이
   feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
   cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
@@ -48,11 +55,10 @@ export const ITEMS = {
   wool_k:     { name: '검은 양털', kind: 'product', sell: true },
   wool_b:     { name: '갈색 양털', kind: 'product', sell: true },
   wool_p:     { name: '분홍 양털', kind: 'product', sell: true },
-  wool_g:     { name: '황금 양털', kind: 'product', sell: true },
-  wool_r:     { name: '무지개 양털', kind: 'product', sell: true },
-  wool_x:     { name: '별빛 양털', kind: 'product', sell: true },
 };
-// 생산물과 그 희귀 색 (황금·무지개·별빛)
+// 돌연변이 양털 (황금·은빛·…·은하수)
+for (const m of MUTANTS) ITEMS['wool_' + m.k.toLowerCase()] = { name: `${m.n} 양털`, kind: 'product', sell: true, mutant: m.k, desc: `${m.n} 양이 내놓는 귀한 양털이에요. 비싸게 팔려요.` };
+// 생산물과 그 돌연변이 색 (황금·무지개·별빛…)
 const PRODUCTS = {
   egg: ['달걀', '닭이 낳아요.'],
   duck_egg: ['오리알', '오리가 낳아요.'],
@@ -60,22 +66,26 @@ const PRODUCTS = {
   clover4: ['네잎클로버', '토끼가 찾아 와요. 아무 동물에게나 먹일 수 있고, 먹고 태어난 새끼는 돌연변이가 아주 잘 생겨요.'],
   milk: ['우유', '소의 젖을 짜서 얻어요.'],
 };
-const VARIANTS = { gold: '황금', rainbow: '무지개', star: '별빛' };
 for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
   ITEMS[k] = { name, kind: 'product', sell: true, desc };
-  for (const [v, pre] of Object.entries(VARIANTS)) ITEMS[`${k}_${v}`] = { name: `${pre} ${name}`, kind: 'product', sell: true, base: k, variant: v, desc: `희귀한 ${pre}색 동물만 내놓아요. 비싸게 팔려요.` };
+  for (const m of MUTANTS) ITEMS[`${k}_${m.v}`] = { name: `${m.n} ${name}`, kind: 'product', sell: true, base: k, variant: m.v, mutant: m.k, desc: `${m.n}색 동물만 내놓아요. 비싸게 팔려요.` };
 }
 // 네잎클로버·케이크는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
 ITEMS.clover4.food = true;
 ITEMS.clover4.treat = true;
 ITEMS.cake.treat = true;
 // 양털 블록 (양털 2개로 만든다)
-const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', g: '황금', r: '무지개', x: '별빛' };
+const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
 for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;
   if (!it.stack) it.stack = 64;
+}
+
+// 상점: k묶음 가운데 실제로 살 수 있는 묶음 수 (가진 돈·가방 빈자리만큼, 한 번에 999묶음까지)
+export function buyable(e, k, coins, inv) {
+  return Math.max(0, Math.min(Math.max(1, Math.min(999, k | 0)), Math.floor(coins / e.price), Math.floor(inv.room(e.id) / e.n)));
 }
 
 export const SLOTS = 27;     // 가방 기본 크기 (앞 9칸이 단축바). 상점에서 9칸씩 늘릴 수 있다
@@ -95,6 +105,8 @@ export class Inventory {
   grow(size) { while (this.slots.length < size) this.slots.push(null); }
   get held() { return this.slots[this.sel]; }
   count(id) { let n = 0; for (const s of this.slots) if (s && s.id === id) n += s.n; return n; }
+  // id를 몇 개 더 넣을 수 있는가
+  room(id) { const max = ITEMS[id].stack; let n = 0; for (const s of this.slots) n += !s ? max : s.id === id ? Math.max(0, max - s.n) : 0; return n; }
   // 넣지 못한 개수를 돌려준다
   add(id, n = 1) {
     const max = ITEMS[id].stack;

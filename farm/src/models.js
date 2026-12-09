@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { phenotype } from './genetics.js';
+import { MUTANT, RAINBOW } from './mutants.js';
 import { rng } from './util.js';
 
 export const animalMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-const RAINBOW = [0xf05454, 0xfaa63c, 0xf6e04e, 0x5cc86e, 0x5a96f0, 0xaa6ee6];
 
 function boxGeo(w, h, d, x, y, z, color) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -30,26 +30,42 @@ function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); re
 const NAVY = 0x1d2350;
 const light = (hex) => { const c = new THREE.Color(hex); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.5; };
 
-// 몸통 상자를 색 띠(무지개)·별빛·얼룩·띠무늬로 꾸민다
+// 몸 겉에 붙이는 작은 점 (별·보석 반짝임). cs: 색 목록에서 고른다
+function dots(list, r, n, w, h, d, x, y, z, cs) {
+  for (let i = 0; i < n; i++) {
+    const side = (i % 3) - 1, s2 = 0.035 + r() * 0.03;
+    const zz = z + (r() - 0.5) * (d - 0.06), c = cs[(r() * cs.length) | 0];
+    if (side === 0) list.push(boxGeo(s2, 0.012, s2, x + (r() - 0.5) * (w - 0.06), y + h / 2 + 0.006, zz, c));
+    else list.push(boxGeo(0.012, s2, s2, x + side * (w / 2 + 0.006), y + (r() - 0.5) * (h - 0.06), zz, c));
+  }
+}
+// 동물 겉 색 (머리·다리): 띠 색 동물은 가운데 색
+export function mutantCols(ph) { const m = MUTANT[ph.color]; return m && m.cols ? (m.look === 'stripes' ? RAINBOW : m.cols) : null; }
+
+// 몸통 상자를 돌연변이 색(띠·별·보석·은하)과 얼룩·띠무늬로 꾸민다
 // band: 'belt'(가운데 넓은 띠 하나) | 'bars'(가는 줄 여러 개)
 function coat(list, w, h, d, x, y, z, ph, seed, spotBase, band = 'belt') {
   const r = rng(seed);
-  if (ph.color === 'R') {
-    const n = RAINBOW.length;
-    for (let i = 0; i < n; i++) list.push(boxGeo(w, h, d / n + 0.001, x, y, z - d / 2 + d / n * (i + 0.5), RAINBOW[i]));
+  const m = MUTANT[ph.color], look = m ? m.look : null;
+  if (look === 'stripes' || look === 'bands') {
+    // 무지개·노을·오로라·불꽃: 앞에서 뒤로 색 띠
+    const cs = mutantCols(ph), n = cs.length;
+    for (let i = 0; i < n; i++) list.push(boxGeo(w, h, d / n + 0.001, x, y, z - d / 2 + d / n * (i + 0.5), cs[i]));
   } else {
     list.push(boxGeo(w, h, d, x, y, z, ph.hex));
   }
-  if (ph.color === 'X') {
-    // 별빛: 남색 몸에 작은 별
-    for (let i = 0; i < 14; i++) {
-      const side = (i % 3) - 1, s2 = 0.035 + r() * 0.03;
-      const zz = z + (r() - 0.5) * (d - 0.06);
-      if (side === 0) list.push(boxGeo(s2, 0.012, s2, x + (r() - 0.5) * (w - 0.06), y + h / 2 + 0.006, zz, r() < 0.3 ? 0xffffff : 0xffe58a));
-      else list.push(boxGeo(0.012, s2, s2, x + side * (w / 2 + 0.006), y + (r() - 0.5) * (h - 0.06), zz, r() < 0.3 ? 0xffffff : 0xffe58a));
+  if (look === 'stars') dots(list, r, 14, w, h, d, x, y, z, [0xffffff, 0xffe58a, 0xffe58a]); // 별빛: 남색 몸에 작은 별
+  else if (look === 'galaxy') {
+    // 은하수: 비스듬한 빛 띠(분홍·파랑)와 하얀 별
+    for (let i = 0; i < 7; i++) {
+      const t = i / 6, zz = z - d / 2 + d * (0.1 + t * 0.8), yy = y - h * 0.3 + h * 0.6 * t;
+      for (const sg of [-1, 1]) list.push(boxGeo(0.012, h * 0.22, d * 0.14, x + sg * (w / 2 + 0.005), yy, zz, m.cols[2 + (i % 2)]));
     }
-  }
-  const mark = spotBase ?? (light(ph.hex) && ph.color !== 'X' ? 0x2c2a2e : 0xf1ede4);
+    list.push(boxGeo(w * 0.7, 0.012, d * 0.7, x, y + h / 2 + 0.005, z, m.cols[1]));
+    dots(list, r, 16, w, h, d, x, y, z, [0xffffff, 0xffd0f4, 0xffffff]);
+  } else if (look === 'gem') dots(list, r, 10, w, h, d, x, y, z, [0xffffff, shade(ph.hex, 1.8)]); // 보석: 하얗게 반짝이는 면
+  else if (look === 'shine') list.push(boxGeo(w * 0.42, 0.012, d * 0.86, x - w * 0.16, y + h / 2 + 0.006, z, shade(ph.hex, 1.3))); // 금속: 등에 빛 줄
+  const mark = spotBase ?? (light(ph.hex) ? 0x2c2a2e : 0xf1ede4);
   if (ph.pattern === 'S') {
     for (let i = 0; i < 6; i++) {
       const sw = w * (0.25 + r() * 0.25), sd = d * (0.15 + r() * 0.2), sh = h * (0.25 + r() * 0.3);
@@ -103,7 +119,7 @@ export function buildAnimal(a) {
     body = part(bl);
     const hl = [];
     hl.push(boxGeo(0.34, 0.36, 0.36, 0, 0, 0, face));
-    if (a.wool) hl.push(boxGeo(0.38, 0.14, 0.3, 0, 0.18, -0.04, ph.color === 'R' ? RAINBOW[0] : ph.hex));
+    if (a.wool) hl.push(boxGeo(0.38, 0.14, 0.3, 0, 0.18, -0.04, mutantCols(ph) ? mutantCols(ph)[0] : ph.hex));
     hl.push(boxGeo(0.36, 0.06, 0.04, 0, 0.04, 0.17, 0x111111));
     hl.push(boxGeo(0.08, 0.06, 0.04, -0.1, 0.04, 0.185, 0xf2f2f2));
     hl.push(boxGeo(0.08, 0.06, 0.04, 0.1, 0.04, 0.185, 0xf2f2f2));
@@ -219,9 +235,10 @@ export function buildAnimal(a) {
   inner.add(far);
   let glow = null;
   if (ph.mutant) {
-    // 희귀 개체: 은은하게 빛나는 둘레
-    const gc = { R: 0xff9ad0, X: 0x9fb4ff }[ph.color] || 0xffe066;
-    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: ph.color === 'X' ? 0.2 : 0.12, depthWrite: false }));
+    // 희귀 개체: 은은하게 빛나는 둘레 (전설·신화는 더 밝게)
+    const m = MUTANT[ph.color];
+    const gc = (m && m.glow) || 0xffe066;
+    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: ph.crare >= 5 ? 0.26 : ph.crare >= 4 ? 0.2 : 0.12, depthWrite: false }));
     glow.position.y = 0.6;
     inner.add(glow);
   }
