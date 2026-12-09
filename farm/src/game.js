@@ -4,7 +4,7 @@ import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLA
 import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
 import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable, moveItems } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF, CROP_NAME, CROP_COL } from './world.js';
-import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
+import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, placeNear } from './terrain.js';
 import { meshChunk, decorFacing } from './mesher.js';
 import { unstick, escape, collides, moveBody } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
@@ -18,6 +18,7 @@ import { Quests } from './quests.js';
 import { FX, Rain } from './fx.js';
 import { Sky } from './sky.js';
 import { Audio } from './audio.js';
+import { MUTANT } from './mutants.js';
 import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS } from './genetics.js';
@@ -327,6 +328,8 @@ export class Game {
     this.news03 = !s.village; // 0.2까지의 저장 파일: 새로 생긴 것을 한 번 알려 준다
     const v = s.village || {};
     this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {} };
+    this.stationGone = removeStation(w, this.village);
+    if (this.stationGone) this.coins += this.stationGone;
     this.auction = Auction.from(s.auction);
     // 0.3 저장 파일: 경매에서 부른 사람·올린 사람은 이 기기 주인
     for (const l of this.auction.lots) {
@@ -471,6 +474,30 @@ export class Game {
     } finally { this.devLoading = false; }
     return true;
   }
+  // 개발자 세계를 처음 상태로 (저장된 개발 세계를 지우고 새로 만든다)
+  async resetDev() {
+    if (!this.dev || this.devLoading) return false;
+    this.devLoading = true;
+    try {
+      this.playing = false;
+      this.ui.close();
+      if (this.photoMode) this.photoEnd(true);
+      if (this.drive) this.drive = null;
+      this.timeScale = 1;
+      await clearSave('dev');
+      rememberLoaded(null, 'dev');
+      this.slot = 'dev';
+      this.fresh();
+      const toast = this.toast, tip = this.tip;
+      this.toast = () => {}; this.tip = () => false;
+      try { devSetup(this); } finally { this.toast = toast; this.tip = tip; }
+      this.rebuildChunks();
+      this.start();
+      this.save();
+      this.ui.toast('개발자 세계를 처음 상태로 되돌렸어요', 'good');
+    } finally { this.devLoading = false; }
+    return true;
+  }
   async leaveDev() {
     this.playing = false;
     this.ui.close();
@@ -585,10 +612,11 @@ export class Game {
     this.ui.players();
     setTimeout(() => {
       this.tip('welcome', '구름섬 목장에 온 걸 환영해요!', (this.input.touch ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 짧게 탭하면 쓰고, 길게 누르면 캐요.' : 'WASD로 걷고 마우스로 둘러봐요. 오른쪽 클릭으로 쓰고, 왼쪽 클릭을 누르고 있으면 캐요.') + ' 왼쪽 위 <b>목표</b>를 하나씩 따라가면 목장 일을 배울 수 있어요.');
-      if (this.news03) this.tip('news03', '새로운 것이 생겼어요!', '출하 상자에 <b>건축</b>(유리·문·랜턴…)과 <b>시설</b>(스프링클러·자동 급식기·육아방·수거함·가방 늘리기) 탭이 생겼어요. 게시판의 <b>마을</b> 탭에서 코인을 기부하면 <b>경매장</b>·<b>구름 정류장</b>·<b>방앗간</b>을 지을 수 있어요. 품평회는 <b>지역·전국</b> 등급이 열렸어요.');
+      if (this.news03) this.tip('news03', '새로운 것이 생겼어요!', '출하 상자에 <b>건축</b>(유리·문·랜턴…)과 <b>시설</b>(스프링클러·자동 급식기·육아방·수거함·가방 늘리기) 탭이 생겼어요. 게시판의 <b>마을</b> 탭에서 코인을 기부하면 <b>경매장</b>·<b>방앗간</b>을 지을 수 있어요. 품평회는 <b>지역·전국</b> 등급이 열렸어요.');
       const mpText = '<b>동물·밭·상자는 함께</b> 쓰고 <b>가방과 코인은 사람마다 따로</b>예요. 물건은 상자에 넣어 나눠 가져요. 밤에는 <b>모두 잠들어야</b> 아침이 와요. <b>채팅</b> 단추(PC: Enter)로 이야기해요.';
       if (this.mode === 'host') this.tip('mp_host2', '방을 열었어요', `같은 Wi-Fi에 있는 친구가 <b>같이하기 → 방 찾기</b>에서 들어올 수 있어요. ${mpText} 이 세계는 이 폰에만 저장돼요.`);
       if (this.mode === 'client') this.tip('mp_join2', '같이하기', `${mpText} 세계는 방장 폰에 저장돼요.`);
+      if (this.stationGone != null) { this.tip('nostation', '구름 정류장이 없어졌어요', `이제 섬은 <b>흙</b>을 놓아 스스로 넓혀요. 섬 가장자리 옆면에 흙을 붙여 놓으면 땅이 넓어지고, 풀 옆의 흙은 시간이 지나면 풀이 돼요. 흙은 <b>출하 상자 → 건축</b>에서 사요. 전에 띄운 섬은 그대로 있어요.${this.stationGone ? ` 정류장에 기부한 <b>${this.stationGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.stationGone = null; }
       if (this.migrated && this.migrated.length) this.tip('newisle', '새 섬이 생겼어요!', `<b>과수원섬</b>(북동쪽, 돼지), <b>연못섬</b>(남쪽, 오리), <b>언덕섬</b>(서쪽, 토끼)이 떠올랐어요. 출하 상자 옆에는 주문과 품평회가 열리는 <b>게시판</b>이 생겼어요.`);
     }, 800);
     this.save();
@@ -1254,7 +1282,7 @@ export class Game {
   buildVillage(id) {
     const v = VILLAGE.find((x) => x.id === id);
     this.village.built[id] = true;
-    const block = { auction: B.AUCTION, station: B.STATION, mill: B.MILL }[id];
+    const block = { auction: B.AUCTION, mill: B.MILL }[id];
     const pb = this.actorBody().pos;
     const pos = placeNear(this.world, block, [pb, this.spawn]);
     if (pos) { this.village.pos[id] = pos; this.fx.sparkle(pos[0] + 0.5, pos[1] + 1, pos[2] + 0.5, 20); }
@@ -1263,7 +1291,6 @@ export class Game {
     this.questEvent('build', id);
     const tips = {
       auction: ['경매장', '매일 아침 6시에 동물이 올라오고, 정해진 시각에 마감해요. 마감 때 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>의뢰</b>를 맡기면 원하는 동물을 구해 오고, <b>출품</b>으로 내 동물을 팔 수도 있어요.'],
-      station: ['구름 정류장', '코인을 내고 고향섬 둘레에 <b>새 섬</b>을 띄울 수 있어요. 꽃섬·호수섬·숲속섬에는 귀한 유전자를 가진 야생 동물이 살아요.'],
       mill: ['방앗간', '방앗간을 탭하면 <b>사료</b>(모든 동물이 먹고 여물통에도 넣어요)와 <b>케이크</b>(새끼는 바로 자라고, 어른은 바로 다시 번식)를 만들 수 있어요.'],
     }[id];
     this.tip('built_' + id, tips[0], tips[1]);
@@ -1273,7 +1300,6 @@ export class Game {
     if (!this.village.built[id]) return;
     if (this.mode === 'client') { this.ui.open(id); return; } // 경매는 방장 폰이 흘린다
     if (id === 'auction') { this.updateAuction(0, true); this.openFor('auction'); }
-    else if (id === 'station') this.openFor('station');
     else if (id === 'mill') this.openFor('mill');
   }
 
@@ -1415,50 +1441,6 @@ export class Game {
     this.animals.remove(a);
     this.sound('coin');
     return res;
-  }
-
-  // ───── 구름 정류장: 새 섬 띄우기 ─────
-  buyIsland(kind) {
-    const n = this.extraIslands.length;
-    const price = ISLAND_SHOP.PRICES[n];
-    if (price === undefined || !ISLAND_SHOP.KINDS[kind]) return false;
-    if (this.coins < price) { this.toast(`${price}코인이 모자라요.`); return false; }
-    const [cx, cz] = ISLAND_SHOP.SLOTS[n];
-    const e = { id: 'isle' + n, kind, cx, cz, top: 29 + (n % 3) };
-    this.coins -= price;
-    this.extraIslands.push(e);
-    setExtraIslands(this.extraIslands); setExtraWild(this.extraIslands);
-    const is = raiseIsland(this.world, e);
-    escape(this.player.body, this.world);
-    for (const a of this.animals.list) escape(a.body, this.world);
-    if (WILD[e.id]) for (let i = 0; i < WILD[e.id].count; i++) this.animals.spawnWild(e.id);
-    this.ui.buildCompass();
-    const dir = compassDir(cx - 64, cz - 64);
-    this.toast(`${dir}쪽에 ${j(is.name, '이/가')} 떠올랐어요! 다리를 놓아 건너가 보세요.`, 'gold', 6);
-    this.sound('quest');
-    this.questEvent('island');
-    return true;
-  }
-
-  // 띄운 섬 넓히기 (구름 정류장)
-  expandIsland(id) {
-    const e = this.extraIslands.find((x) => x.id === id);
-    if (!e) return false;
-    const lv = e.lv | 0, step = ISLAND_SHOP.EXPAND[lv];
-    if (!step) { this.toast('이 섬은 더 넓힐 수 없어요.'); return false; }
-    if (this.coins < step.price) { this.toast(`${step.price.toLocaleString()}코인이 모자라요.`); this.sound('deny'); return false; }
-    this.coins -= step.price;
-    e.lv = lv + 1; e.r = step.r;
-    setExtraIslands(this.extraIslands);
-    const n = expandIsland(this.world, e);
-    escape(this.player.body, this.world);
-    for (const a of this.animals.list) escape(a.body, this.world);
-    this.ui.buildCompass();
-    const is = ISLANDS.find((i) => i.id === e.id);
-    this.toast(`${j(is ? is.name : '섬', '이/가')} 넓어졌어요! 땅이 ${n}칸 늘었어요.`, 'gold', 6);
-    this.fx.sparkle(e.cx + 0.5, e.top + 2, e.cz + 0.5, 30);
-    this.sound('quest');
-    return true;
   }
 
   // ───── 가방 늘리기 ─────
@@ -1712,7 +1694,6 @@ export class Game {
         const lead = this.auction.open().filter((l) => l.leader === 'me').length;
         return `<div class="tn">경매장</div><div class="dim">경매 중 ${open}마리${lead ? ` · 내가 1등 ${lead}건` : ''} · 탭해서 열기</div>`;
       }
-      if (h.id === B.STATION) return `<div class="tn">구름 정류장</div><div class="dim">띄운 섬 ${this.extraIslands.length}/${ISLAND_SHOP.SLOTS.length} · 탭해서 열기</div>`;
       if (h.id === B.KITCHEN) return '<div class="tn">조리대</div><div class="dim">탭해서 요리하기</div>';
       if (h.id === B.MILL) return '<div class="tn">방앗간</div><div class="dim">사료와 케이크를 만들어요 · 탭해서 열기</div>';
       if (h.id === B.APPLE_LEAVES) return '<div class="tn">사과나무 잎</div><div class="dim">길게 눌러 캐면 사과가 잘 나와요</div>';
@@ -1736,7 +1717,7 @@ export class Game {
     const sp = SPECIES[a.species];
     if (held && this.animals.likes(a, held)) {
       if (!a.tamed) return held === sp.tame ? '탭: 먹이 주기 (길들이기)' : `길들이려면 ${j(ITEMS[sp.tame].name, '이/가')} 필요해요`;
-      if (held === 'clover4' && a.age >= 1) return '탭: 네잎클로버 먹이기 (새끼에게 돌연변이가 잘 생겨요)';
+      if (held && held.startsWith('clover4') && a.age >= 1) return `탭: ${ITEMS[held].name} 먹이기 (새끼에게 돌연변이가 잘 생겨요${ITEMS[held].mutant ? ` · ${MUTANT[ITEMS[held].mutant].n}색이 잘 나와요` : ''})`;
       if (held === 'cake') return a.age < 1 ? '탭: 케이크 먹이기 (바로 다 자람)' : '탭: 케이크 먹이기 (바로 번식할 수 있음)';
       return a.age < 1 ? '탭: 먹이 주기 (빨리 자람)' : '탭: 먹이 주기 (번식)';
     }
@@ -1775,7 +1756,7 @@ export class Game {
     const kind = it && it.kind === 'block' ? BLOCKS[it.block].decor || null : null;
     if (!it || it.kind !== 'block' || !(RANGE[it.block] || kind) || t.animal || !h || !h.prev) { this.cancelPlace(); return false; }
     // 출하 상자·게시판·상자·문 같은 것을 누르면 그대로 연다
-    const opens = [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL].includes(h.id) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
+    const opens = [B.SHIPBOX, B.BOARD, B.AUCTION, B.MILL].includes(h.id) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
     if (opens) return false;
     const [x, y, z] = h.prev;
     const p = this.placing;
@@ -1912,7 +1893,6 @@ export class Game {
     if (h.id === B.SHIPBOX) { this.openFor('shop'); return; }
     if (h.id === B.BOARD) { this.updateBoard(); this.openFor('board'); this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요. <b>마을</b> 탭에서 코인을 기부해 마을 건물을 지을 수 있어요.'); return; }
     if (h.id === B.AUCTION) { this.village.built.auction = true; this.openBuilding('auction'); return; }
-    if (h.id === B.STATION) { this.village.built.station = true; this.openBuilding('station'); return; }
     if (h.id === B.MILL) { this.village.built.mill = true; this.openBuilding('mill'); return; }
     if (h.id === B.KITCHEN && !placing) { this.openFor('kitchen'); this.tip('kitchen', '조리대', '물고기·달걀·우유·당근 같은 재료로 요리를 해요. <b>요리를 들고 탭하면 먹어요</b>: 낚시 기운·빠른 걸음 같은 기운이 잠깐 생겨요. 먹지 않고 팔면 재료보다 훨씬 비싸게 팔려요.'); return; }
     if (isStore(h.id) && !placing) { this.openFor('chest', null, { x: h.x, y: h.y, z: h.z, title: BLOCKS[h.id].name }); return; }
@@ -2037,7 +2017,7 @@ export class Game {
   swapSlots(a, b) {
     const n = this.inv.slots.length;
     if (!(a >= 0 && b >= 0 && a < n && b < n) || a === b) return false;
-    this.inv.swap(a, b);
+    this.inv.moveTo(a, b);
     return true;
   }
   // 상자 칸 하나를 반대쪽으로. from: 'chest' | 'bag'
@@ -2366,7 +2346,7 @@ export class Game {
   // ───── 농기계 타기 (3인칭) ─────
   // 탭하면 여는 블록 (농기계를 들고 있어도 타지 않고 연다)
   opensOnTap(h) {
-    return [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL, B.TROUGH, B.BED, B.KITCHEN].includes(h.id) || isStore(h.id) || isDoor(h.id) || this.turnsOnTap(h);
+    return [B.SHIPBOX, B.BOARD, B.AUCTION, B.MILL, B.TROUGH, B.BED, B.KITCHEN].includes(h.id) || isStore(h.id) || isDoor(h.id) || this.turnsOnTap(h);
   }
   // 놓인 장식을 가리키고 블록이 아닌 것을 들고 있으면 탭은 '돌리기' (블록을 들면 옆에 붙여 놓는다)
   turnsOnTap(h) {
@@ -2867,11 +2847,14 @@ function cdist(id, p) {
   return Math.hypot(cx * CHUNK + 8 - p[0], cy * CHUNK + 8 - p[1], cz * CHUNK + 8 - p[2]);
 }
 
-// 고향섬에서 본 방위 (북은 -z)
-function compassDir(dx, dz) {
-  const names = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
-  const ang = (Math.atan2(dx, -dz) * 180) / Math.PI;
-  return names[Math.round(((ang + 360) % 360) / 45) % 8];
+// 0.11: 구름 정류장을 없앤다. 지어진 건물 블록을 치우고, 기부한 코인을 돌려준다(돌려줄 코인 수, 없었으면 null)
+export function removeStation(world, village) {
+  const built = !!village.built.station, gave = village.give.station | 0;
+  if (!built && !gave) return null;
+  const p = village.pos.station;
+  if (Array.isArray(p) && world.get(p[0], p[1], p[2]) === B.STATION) world.set(p[0], p[1], p[2], B.AIR);
+  delete village.built.station; delete village.give.station; delete village.pos.station;
+  return gave;
 }
 
 function readJSON(k) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch { return null; } }

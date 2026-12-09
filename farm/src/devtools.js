@@ -1,7 +1,7 @@
 // 개발자용 세계: 시험할 때 빨리 돌려 보는 도구 (시작 화면 오른쪽 아래 '개발자용' → 비밀번호)
 // 혼자 하기·같이하기와 따로 저장된다 (저장 칸 'dev').
 import { ITEMS } from './items.js';
-import { TIME, VILLAGE, ISLAND_SHOP } from './config.js';
+import { TIME, VILLAGE } from './config.js';
 import { SPECIES, allPhenotypes, randomName } from './genetics.js';
 import { B } from './blocks.js';
 
@@ -62,12 +62,6 @@ export function devAction(g, act, arg) {
     }
     case 'item': { const it = ITEMS[arg.id]; if (!it) return ''; g.give(arg.id, arg.n); return `${it.name} ${arg.n}개`; }
     case 'village': { for (const v of VILLAGE) if (!g.village.built[v.id]) g.buildVillage(v.id); return '마을 건물을 모두 지었어요'; }
-    case 'islands': {
-      const kinds = Object.keys(ISLAND_SHOP.KINDS);
-      let n = 0;
-      while (g.extraIslands.length < ISLAND_SHOP.SLOTS.length) { g.coins += ISLAND_SHOP.PRICES[g.extraIslands.length]; if (!g.buyIsland(kinds[g.extraIslands.length % kinds.length])) break; n++; }
-      return `섬 ${n}개를 띄웠어요`;
-    }
     case 'dex': {
       let n = 0;
       for (const sp in SPECIES) { const got = (g.dex[sp] ||= []); for (const p of allPhenotypes(sp)) if (!got.includes(p.key)) { got.push(p.key); n++; } }

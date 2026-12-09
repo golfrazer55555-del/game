@@ -97,6 +97,12 @@ for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
 // 네잎클로버·케이크는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
 ITEMS.clover4.food = true;
 ITEMS.clover4.treat = true;
+// 색 네잎클로버: 네잎클로버보다 돌연변이가 더 잘 생기고, 그 색이 잘 나온다
+for (const m of MUTANTS) {
+  const it = ITEMS[`clover4_${m.v}`];
+  it.food = true; it.treat = true;
+  it.desc = `${m.n} 토끼가 찾아 오거나 클로버로 바꿔요. 아무 동물에게나 먹이면, 먹고 태어난 새끼는 돌연변이가 네잎클로버보다 더 잘 생기고 ${m.n}색이 잘 나와요.`;
+}
 ITEMS.cake.treat = true;
 // 양털 블록 (양털 2개로 만든다)
 const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
@@ -171,6 +177,18 @@ export class Inventory {
     if (s.n <= 0) this.slots[this.sel] = null;
   }
   swap(a, b) { const t = this.slots[a]; this.slots[a] = this.slots[b]; this.slots[b] = t; }
+  // 칸 a를 칸 b로: 같은 물건이면 b에 들어가는 만큼 합치고(남은 것은 a에), 다르면 자리를 바꾼다
+  moveTo(a, b) {
+    const x = this.slots[a], y = this.slots[b];
+    if (x && y && x.id === y.id && y.n < ITEMS[y.id].stack) {
+      const k = Math.min(x.n, ITEMS[y.id].stack - y.n);
+      y.n += k; x.n -= k;
+      if (x.n <= 0) this.slots[a] = null;
+      return 'merge';
+    }
+    this.swap(a, b);
+    return 'swap';
+  }
   toJSON() { return { slots: this.slots, sel: this.sel }; }
   static from(o, size = SLOTS) {
     const inv = new Inventory(Math.max(size, SLOTS, (o && Array.isArray(o.slots) && o.slots.length) || 0));

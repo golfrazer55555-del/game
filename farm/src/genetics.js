@@ -81,7 +81,13 @@ export const SPECIES = {
   },
 };
 // 아무 동물이나 먹는 특별한 먹이 (직접 먹여야 한다)
-export const TREATS = ['clover4', 'cake'];
+// 네잎클로버 먹이의 힘: add 돌연변이 배수에 더하는 값, favor 잘 나오게 하는 색 (먹은 부모 하나마다)
+export const CLOVER4 = {
+  clover4: { add: 5 },
+  ...Object.fromEntries(MUTANTS.map((m) => [`clover4_${m.v}`, { add: [0, 0, 8, 11, 15, 20][m.rare], favor: m.k }])),
+};
+export const FAVOR = 6; // 색 네잎클로버: 돌연변이가 생길 때 그 색이 나올 무게 배수
+export const TREATS = [...Object.keys(CLOVER4), 'cake'];
 // 아무 동물이나 먹는 보통 먹이 (여물통에도 넣는다)
 export const UNIVERSAL = ['feed'];
 
@@ -129,12 +135,14 @@ export function carriers(species, g) {
 export const stars = (v) => 1 + Math.min(4, Math.floor(v * 5));
 
 // 돌연변이로 나올 색과 무게. boostRare: 희귀 동물끼리 짝지을 때 (더 희귀한 쪽으로, 은하수는 이때만)
-function mutTable(species, locus, boostRare) {
+// favor: 색 네잎클로버로 잘 나오게 할 색들 (은하수처럼 보통은 안 나오는 색도 나올 수 있다)
+function mutTable(species, locus, boostRare, favor) {
   const al = SPECIES[species].loci[locus];
   const t = {};
   for (const k in al) {
     if (!al[k].mutant) continue;
-    const w = boostRare ? (al[k].boost ?? al[k].mut * (al[k].rare >= 3 ? 3 : 1)) : al[k].mut;
+    let w = boostRare ? (al[k].boost ?? al[k].mut * (al[k].rare >= 3 ? 3 : 1)) : al[k].mut;
+    if (favor && favor.includes(k)) w = Math.max(w, 0.5) * FAVOR * favor.filter((f) => f === k).length;
     if (w > 0) t[k] = w;
   }
   return Object.keys(t).length ? t : null;
@@ -146,7 +154,7 @@ export function breed(species, a, b, r, opts = {}) {
   const child = { mutated: false };
   for (const locus of LOCI) {
     const pair = [pick(r, a[locus]), pick(r, b[locus])];
-    const table = mutTable(species, locus, opts.rareBoost);
+    const table = mutTable(species, locus, opts.rareBoost, opts.favor);
     for (let i = 0; i < 2; i++) {
       if (table && r() < mut) { pair[i] = weighted(r, table); child.mutated = true; }
     }

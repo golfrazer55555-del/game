@@ -171,10 +171,13 @@ test('목표: 예전 저장 파일은 새 목표부터 하고, 끝낸 목표는 
   // 0.2에서 모든 목표를 끝낸 경우 (예전 24개)
   q = Quests.from({ idx: 24, prog: 0 });
   assert.equal(q.cur.ev, 'facility');
-  for (const ev of ['facility', 'build', 'auction_won', 'contest_win', 'island']) {
+  for (const ev of ['facility', 'build', 'auction_won', 'contest_win']) {
     const data = { build: 'auction', contest_win: 1 }[ev];
     assert.ok(q.event(ev, data), ev);
   }
+  // 0.11: '섬 띄우기' 대신 '흙 16개 놓기'
+  for (let i = 0; i < 15; i++) assert.ok(!q.event('place', 'dirt'));
+  assert.ok(q.event('place', 'dirt'), '흙 16개');
   assert.equal(q.cur, null, '예전에 끝낸 도감·전설 목표는 다시 하지 않는다');
   // 새 저장 파일은 그대로
   q = Quests.from(JSON.parse(JSON.stringify(new Quests().toJSON())));

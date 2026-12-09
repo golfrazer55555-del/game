@@ -153,5 +153,5 @@ test('한꺼번에 사기: 가진 돈과 가방 빈자리만큼만', () => {
   const raw = encodeArgs(RPC.buyMany, [tr, 7]);
   const back = decodeArgs({}, RPC.buyMany, JSON.parse(JSON.stringify(raw)));
   assert.equal(back[0], tr); assert.equal(back[1], 7);
-  assert.deepEqual(RPC.expandIsland, ['str']);
+  assert.equal(RPC.expandIsland, undefined, '0.11: 구름 정류장(섬 넓히기)이 없어졌다');
 });

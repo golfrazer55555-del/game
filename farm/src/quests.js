@@ -28,7 +28,7 @@ export const QUESTS = [
   { ev: 'build', need: 1, match: (d) => d === 'auction', text: '마을에 기부해서 경매장 짓기', hint: '게시판 → 마을 탭에서 코인을 조금씩 기부해요', reward: { coins: 150 } },
   { ev: 'auction_won', need: 1, text: '경매장에서 동물 낙찰받기', hint: '마감 때 가장 높은 값을 부른 사람이 가져가요', reward: { coins: 100, items: { clover4: 2 } } },
   { ev: 'contest_win', need: 1, match: (d) => d >= 1, text: '지역 품평회에서 1등 하기', hint: '동네 품평회에서 1등을 하면 지역 품평회가 열려요', reward: { coins: 300 } },
-  { ev: 'island', need: 1, text: '구름 정류장을 짓고 새 섬 띄우기', hint: '마을 탭에서 구름 정류장을 지으면 섬을 살 수 있어요', reward: { coins: 300 } },
+  { ev: 'place', need: 16, match: (d) => d === 'dirt', text: '흙 16개를 놓아 섬 넓히기', hint: '섬 가장자리 옆면에 흙을 붙여 놓으면 땅이 넓어져요. 흙은 출하 상자 → 건축', reward: { coins: 300 } },
   { ev: 'dex', need: 30, text: '도감 30종 채우기', hint: '귀한 색과 띠무늬는 야생 동물의 숨은 유전자에 있어요', reward: { coins: 250 }, count: true },
   { ev: 'legend', need: 1, text: '전설 동물(별빛·오로라·불꽃) 얻기', hint: '희귀 동물끼리, 네잎클로버를 먹여 짝지으면 전설 색이 잘 나와요', reward: { coins: 500 } },
 ];

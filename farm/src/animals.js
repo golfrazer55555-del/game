@@ -1,6 +1,6 @@
 // 동물: 행동, 길들이기, 번식, 생산
 import { ANIMAL, PLAYER, TROUGH, FACILITY } from './config.js';
-import { SPECIES, TREATS, UNIVERSAL, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars, animalValue } from './genetics.js';
+import { SPECIES, TREATS, CLOVER4, UNIVERSAL, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars, animalValue } from './genetics.js';
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
@@ -524,7 +524,8 @@ export class Animals {
     if (a.ph.mutant && b.ph.mutant) { opts.mutation = 1.5; opts.rareBoost = true; }
     for (const f of [a.loveFood, b.loveFood]) {
       if (f === 'clover') opts.mutation = (opts.mutation || 1) + 1.5;
-      if (f === 'clover4') opts.mutation = (opts.mutation || 1) + 5;
+      const c4 = CLOVER4[f];
+      if (c4) { opts.mutation = (opts.mutation || 1) + c4.add; if (c4.favor) (opts.favor ||= []).push(c4.favor); }
       if (f === 'carrot') opts.size = (opts.size || 0) + 0.025;
       if (f === 'wheat' || f === 'seed_wheat') opts.yld = (opts.yld || 0) + 0.02;
     }

@@ -145,6 +145,8 @@ export const TROUGH = {
 // 양털 색 (보통 색 + 돌연변이 색). 양털 2개로 같은 색 양털 블록을 만든다
 export const WOOL_COLORS = ['w', 'k', 'b', 'p', ...MUTANTS.map((m) => m.k.toLowerCase())];
 
+// 클로버 몇 개로 바꾸는가: [네잎클로버, -, 희귀, 아주 희귀, 전설, 신화]
+export const CLOVER_COST = [6, 0, 80, 160, 400, 1100];
 export const RECIPES = [
   { out: 'planks', n: 4, need: { log: 1 } },
   { out: 'fence', n: 2, need: { planks: 3 } },
@@ -165,7 +167,13 @@ export const RECIPES = [
   { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
   // 조리대 곁에서 만든다 (fish: 아무 물고기)
   ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
+  // 클로버 교환 (가방 → 클로버 교환): 바꾼 것을 팔아도 클로버값보다 싸게 (클로버 3코인)
+  ...CLOVER_EXCHANGE(),
 ];
+function CLOVER_EXCHANGE() {
+  return [{ out: 'clover4', n: 1, need: { clover: CLOVER_COST[0] }, req: 'clover' },
+    ...MUTANTS.map((m) => ({ out: `clover4_${m.v}`, n: 1, need: { clover: CLOVER_COST[m.rare] }, req: 'clover' }))];
+}
 
 export const WEATHER = {
   RAIN_CHANCE: 0.35,          // 맑음이 끝날 때 비가 올 확률
@@ -189,7 +197,6 @@ export const CONTEST_TIERS = [
 // 구름마을 발전: 코인을 기부해 건물을 짓는다
 export const VILLAGE = [
   { id: 'auction', name: '경매장', cost: 1200, desc: '마을 사람들과 동물을 사고팔아요. 원하는 동물을 의뢰할 수도 있어요.' },
-  { id: 'station', name: '구름 정류장', cost: 3000, desc: '코인을 내고 고향섬 둘레에 새 섬을 띄워요.' },
   { id: 'mill', name: '방앗간', cost: 5000, desc: '사료(모든 동물이 먹음)와 케이크(새끼는 바로 자람, 어른은 바로 번식)를 만들 수 있어요.' },
 ];
 
@@ -206,7 +213,8 @@ export const AUCTION = {
   MYSTERY: 0.2,               // 숨은 유전자를 알 수 없는 동물의 비율
 };
 
-// 구름 정류장에서 띄우는 섬 (자리는 정해져 있고, 가까운 곳부터 채운다)
+// 예전(0.10까지) 구름 정류장에서 띄운 섬. 0.11부터 새로 띄울 수 없고, 이미 띄운 섬은 그대로 남는다
+// (흙을 놓아 스스로 땅을 넓힌다)
 export const ISLAND_SHOP = {
   PRICES: [1000, 2500, 5000, 9000, 15000, 22000, 30000, 40000],
   SLOTS: [[87, 84], [41, 104], [110, 84], [91, 107], [30, 21], [18, 104], [114, 107], [114, 18]],
