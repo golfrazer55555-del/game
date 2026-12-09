@@ -119,6 +119,18 @@ export const HOTBAR = 9;
 export const STARTER = [['hoe', 1], ['can', 1], ['seed_wheat', 8], ['planks', 24], ['fence', 8], ['shears', 1], ['bucket', 1]];
 export function starterInventory() { const inv = new Inventory(); for (const [id, n] of STARTER) inv.add(id, n); return inv; }
 
+// 가방 칸 i에서 n개를 다른 가방으로 옮긴다 (받는 쪽에 들어가는 만큼만). 옮긴 개수를 돌려준다
+export function moveItems(from, to, i, n) {
+  const s = from.slots[i];
+  n = Math.floor(n);
+  if (!s || !(n >= 1)) return 0;
+  n = Math.min(n, s.n);
+  const k = n - to.add(s.id, n);
+  s.n -= k;
+  if (s.n <= 0) from.slots[i] = null;
+  return k;
+}
+
 export class Inventory {
   constructor(size = SLOTS) {
     this.slots = new Array(size).fill(null); // { id, n }

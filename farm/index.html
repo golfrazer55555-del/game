@@ -139,6 +139,9 @@ body.photo #hud > *:not(#photo-count) { visibility: hidden !important; }
 #photo-view img { max-width: 100%; max-height: calc(100vh - 110px); object-fit: contain; border: 3px solid #f6eedc; image-rendering: auto; }
 #photo-view .pb { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
 #photo-view .pm { font-size: 11px; text-align: center; }
+.pf { gap: 4px !important; }
+.pf .px-btn.on { background: var(--yel); color: #2a2018; }
+#photo-view img { max-height: calc(100vh - 150px); width: auto; height: auto; align-self: center; object-fit: initial; }
 body.view3 #held, body.view2 #held, body.view2 #cross { display: none; }
 #b-view { right: calc(var(--sr) + 22px); bottom: calc(var(--sb) + 150px); }
 body.driving #b-view { display: none; }
@@ -199,6 +202,31 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .lvls { display: inline-flex; gap: 2px; vertical-align: middle; }
 .lvls i { width: 10px; height: 8px; background: #0006; border: 1px solid #fff4; }
 .lvls i.on { background: #6fbf5a; }
+.guide { display: flex; flex-direction: column; gap: 8px; }
+.gcard { background: #0003; padding: 8px 10px; line-height: 1.7; }
+.gcard h3 { margin: 0 0 4px; }
+.gcard .dim { font-size: 11px; margin-top: 4px; }
+.gsw { display: inline-block; width: 14px; height: 14px; border: 2px solid #0008; vertical-align: -3px; margin-right: 3px; }
+.gg { display: inline-flex; align-items: center; padding: 0 5px; background: #fff1; border: 1px solid #fff3; white-space: nowrap; }
+.gp { display: inline-flex; gap: 2px; padding: 2px; border: 2px dashed #f6c44388; }
+.gc { display: inline-flex; align-items: center; white-space: nowrap; }
+.ga { margin: 0 6px; color: #f6c443; }
+.gt { margin: 0 3px; color: #f6c443; }
+.grow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.gpun { border-collapse: collapse; margin: 6px 0; }
+.gpun td, .gpun th { border: 1px solid #fff3; padding: 4px 8px; text-align: center; font-weight: normal; }
+.gpun td.hit { background: #f6c44333; }
+.gpun small { font-size: 10px; opacity: 0.8; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.album-th { padding: 4px; background: #0003; border: 2px solid #0000; display: flex; flex-direction: column; gap: 3px; cursor: pointer; color: inherit; font: inherit; font-size: 10px; }
+.album-th:hover { border-color: #f6c443; }
+.album-th img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.album-empty { padding: 30px; text-align: center; opacity: 0.7; }
+.album-one { display: flex; flex-direction: column; gap: 6px; }
+.album-one .pb { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.album-one .grow { flex: 1; font-size: 11px; }
+.album-big { max-width: 100%; max-height: 55vh; object-fit: contain; align-self: center; border: 3px solid #f6eedc; }
+.album-one .pm { text-align: center; font-size: 11px; }
 .dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .dex { padding: 6px 8px; background: #0003; border: 2px solid #0000; display: flex; gap: 8px; align-items: center; }
 .dex i { width: 18px; height: 18px; border: 2px solid #0008; flex: none; }
@@ -337,7 +365,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
       <div id="chat-quick"></div>
     </div>
   </div>
-  <div id="photo-view" hidden><div class="pv panel"><img id="photo-img" alt="기념사진"><div class="dim pm" id="photo-msg"></div><div class="pb"><button id="photo-save" class="px-btn primary">저장하기</button><button id="photo-again" class="px-btn">다시 찍기</button><button id="photo-close" class="px-btn">닫기</button></div></div></div>
+  <div id="photo-view" hidden><div class="pv panel"><img id="photo-img" alt="기념사진"><div class="pb pf" id="photo-frames"></div><div class="dim pm" id="photo-msg"></div><div class="pb"><button id="photo-save" class="px-btn primary">폰에 저장</button><button id="photo-again" class="px-btn">다시 찍기</button><button id="photo-close" class="px-btn">닫기</button></div></div></div>
   <div id="sheet-layer" hidden>
     <div class="sheet panel">
       <div class="sheet-head"><h2 id="sheet-title"></h2><button id="sheet-close" class="px-btn small">닫기</button></div>

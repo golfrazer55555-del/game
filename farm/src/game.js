@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
-import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable } from './items.js';
+import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable, moveItems } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF, CROP_NAME, CROP_COL } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
 import { meshChunk, decorFacing } from './mesher.js';
@@ -22,6 +22,7 @@ import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture } from './storage.js';
+import { ALBUM_MAX, FRAME, composePhoto, photoFileName, albumAll, albumPut, albumDel, albumCount } from './album.js';
 import { lan } from './net/lan.js';
 import { NetHost, cleanName } from './net/host.js';
 import { cleanChat } from './net/rpc.js';
@@ -50,7 +51,7 @@ const { CHUNK } = WORLD;
 export class Game {
   constructor() {
     this.canvas = document.getElementById('view');
-    this.settings = Object.assign({ sens: 1, autoJump: true, sound: true, hq: true, mTasks: TASK_ALL, mSeed: '', view: 0 }, readJSON(SET_KEY));
+    this.settings = Object.assign({ sens: 1, autoJump: true, sound: true, hq: true, mTasks: TASK_ALL, mSeed: '', view: 0, sfxVol: 0.7, musicVol: 0.45, ambVol: 0.5, pFrame: 'band', pStamp: false }, readJSON(SET_KEY));
     this.audio = new Audio();
     this.playing = false;
     // 이 기기의 이름표. id는 같이하기 월드에서 내 코인·침대를 찾는 데 쓴다
@@ -153,7 +154,8 @@ export class Game {
   applySettings() {
     this.input.sens = this.settings.sens;
     if (this.player) this.player.autoJump = this.settings.autoJump;
-    this.audio.muted = !this.settings.sound;
+    const st = this.settings;
+    this.audio.setVolume({ sfx: +st.sfxVol, music: +st.musicVol, amb: +st.ambVol }, !st.sound);
     this.resize();
     localStorage.setItem(SET_KEY, JSON.stringify(this.settings));
   }
@@ -619,7 +621,7 @@ export class Game {
       const k = EMOTE_KEYS.indexOf(code);
       if (k >= 0) { if (this.ui.photoPick) this.photo(EMOTES[k].id); else this.emote(EMOTES[k].id); return true; }
       if (code === 'KeyP') { this.ui.setPhotoPick(!this.ui.photoPick); return true; }
-      if (code === 'Digit0' && this.ui.photoPick) { this.photo(null); return true; }
+      if (code === 'KeyN' && this.ui.photoPick) { this.photo(null); return true; }
       if (code === 'Escape' || code === 'KeyV') { this.ui.emotePick(false); return true; }
     }
     if (code === 'KeyV' && !this.ui.isOpen) { this.ui.emotePick(true); return true; }
@@ -735,6 +737,7 @@ export class Game {
     this.flushChunks(this.playing ? 3 : 8);
     const eye = this.camera.position;
     this.sky.update((this.time / TIME.DAY) % 1, eye, dt, this.rainAmt || 0);
+    this.audio.update(dt, { day: this.sky.daylight, rain: this.rainAmt || 0, playing: this.playing && !this.sleeping });
     const dl = this.sky.daylight;
     this.matSolid.color.setScalar(dl); this.matCross.color.setScalar(dl); this.matWater.color.setScalar(Math.max(0.35, dl));
     this.rain.update(dt, eye, this.rainAmt || 0, this.world);
@@ -975,47 +978,83 @@ export class Game {
     this.ui.photoCount(m.posed ? '' : String(Math.max(1, Math.ceil((PHOTO.COUNT - m.t) / (PHOTO.COUNT / 3)))));
     if (m.posed && !m.shot && m.t >= PHOTO.COUNT + (m.e ? PHOTO.POSE : 0.15)) {
       m.shot = true;
-      m.url = this.photoShot();
-      this.sound('click');
+      const raw = this.photoShot();
+      this.sound('shutter');
       if (document.pointerLockElement) document.exitPointerLock();
-      this.ui.photoShow(m.url);
+      this.photoTaken(raw);
     }
   }
-  // 지금 화면을 그려서 사진으로 (아래에 목장 이름과 날짜 띠)
+  // 지금 화면을 그대로 (테두리 없이) 캔버스로
   photoShot() {
     this.renderer.render(this.scene, this.camera);
-    const src = this.renderer.domElement, w = src.width, h = src.height;
+    const src = this.renderer.domElement;
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    x.drawImage(src, 0, 0);
-    const s = h / 360, bar = Math.round(26 * s), day = Math.floor(this.time / TIME.DAY) + 1;
-    x.fillStyle = 'rgba(30, 22, 14, 0.55)'; x.fillRect(0, h - bar, w, bar);
-    x.font = `bold ${Math.round(13 * s)}px Galmuri11, sans-serif`; x.textBaseline = 'middle';
-    x.fillStyle = '#f6c443'; x.fillText('구름섬 목장', 10 * s, h - bar / 2);
-    x.textAlign = 'right'; x.fillStyle = '#f6eedc'; x.fillText(`${this.myName} · ${day}일차`, w - 10 * s, h - bar / 2);
-    return c.toDataURL('image/png');
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  }
+  // 찍은 사진: 테두리를 입혀 보여 주고, 사진첩에 넣는다
+  async photoTaken(raw) {
+    const m = this.photoMode;
+    m.raw = raw;
+    m.meta = { who: this.myName, day: Math.floor(this.time / TIME.DAY) + 1, date: Date.now() };
+    this.photoCompose();
+    m.albumMsg = '';
+    try {
+      if (await albumCount() >= ALBUM_MAX) m.albumMsg = `사진첩이 가득 찼어요(${ALBUM_MAX}장). 도감 › 사진첩에서 몇 장 지우면 다시 모여요.`;
+      else {
+        const rec = { id: m.meta.date, ...m.meta, frame: m.frame, stamp: m.stamp, raw: raw.toDataURL('image/jpeg', 0.9), thumb: composePhoto(raw, this.photoOpts(), 200 / raw.height).toDataURL('image/jpeg', 0.8) };
+        await albumPut(rec);
+        if (this.photoMode === m) m.albumId = rec.id;
+        m.albumMsg = '사진첩에 넣었어요 (도감 › 사진첩)';
+      }
+    } catch (err) { m.albumMsg = '사진첩에 넣지 못했어요'; }
+    if (this.photoMode === m) this.ui.photoShow(m.url);
+  }
+  photoOpts() { const m = this.photoMode; return { frame: m.frame, stamp: m.stamp, ...m.meta }; }
+  photoCompose() {
+    const m = this.photoMode;
+    m.frame = FRAME[this.settings.pFrame] ? this.settings.pFrame : 'band';
+    m.stamp = !!this.settings.pStamp;
+    m.url = composePhoto(m.raw, this.photoOpts()).toDataURL('image/png');
+  }
+  // 사진 보기 창에서 테두리·날짜 도장 바꾸기 (사진첩의 것도 함께 바뀐다)
+  photoStyle(frame, stamp) {
+    const m = this.photoMode;
+    if (!m || !m.raw) return;
+    if (frame != null && FRAME[frame]) this.settings.pFrame = frame;
+    if (stamp != null) this.settings.pStamp = !!stamp;
+    this.applySettings();
+    this.photoCompose();
+    if (m.albumId) albumAll().then((l) => { const r = l.find((x) => x.id === m.albumId); if (r) { r.frame = m.frame; r.stamp = m.stamp; r.thumb = composePhoto(m.raw, this.photoOpts(), 200 / m.raw.height).toDataURL('image/jpeg', 0.8); return albumPut(r); } return null; }).catch(() => {});
+    this.ui.photoShow(m.url);
   }
   async photoSave() {
     const m = this.photoMode;
     if (!m || !m.url) return null;
-    const d = new Date(), z = (n) => String(n).padStart(2, '0');
-    const name = `cloudisle-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
-    try { const where = await savePicture(name, m.url); return { ok: true, msg: `저장했어요: ${where}` }; }
+    try { const where = await savePicture(photoFileName(m.meta.date), m.url); return { ok: true, msg: `저장했어요: ${where}` }; }
     catch (err) { return { ok: false, msg: '저장하지 못했어요. 저장 공간이나 권한을 확인해 주세요.' }; }
   }
-  photoEnd() {
+  // 다시 찍기: 방금 넣은 사진은 사진첩에서 뺀다
+  photoAgain() {
+    const m = this.photoMode;
+    if (!m) return;
+    if (m.albumId) albumDel(m.albumId).catch(() => {});
+    this.photoEnd(true);
+    this.photo(m.e);
+  }
+  photoEnd(again) {
     if (!this.photoMode) return;
     this.photoMode = null;
     document.body.classList.remove('photo');
     this.ui.photoCount('');
     this.ui.photoShow(null);
     if (!this.camMode && !this.drive && !this.emoteView) this.selfAv.clear();
-    if (!this.input.touch) this.input.requestLock();
+    if (!this.input.touch && !again) this.input.requestLock();
   }
   // 둘레의 길들인 동물이 반긴다
   emoteReact(pos, e) {
-    if (!['wave', 'clap', 'heart', 'dance'].includes(e)) return;
+    if (!['wave', 'clap', 'heart', 'dance', 'cheer', 'bow'].includes(e)) return;
     let n = 0;
     for (const a of this.animals.list) {
       if (!a.tamed || n >= 8) continue;
@@ -1538,7 +1577,9 @@ export class Game {
     this.soundT = 6 + Math.random() * 8;
     const p = this.player.body.pos;
     const near = this.animals.list.filter((a) => Math.hypot(a.pos[0] - p[0], a.pos[2] - p[2]) < 14);
-    if (near.length) this.audio.play(near[(Math.random() * near.length) | 0].species);
+    if (!near.length) return;
+    const a = near[(Math.random() * near.length) | 0];
+    this.audio.play(a.species, 1 - 0.7 * Math.hypot(a.pos[0] - p[0], a.pos[2] - p[2]) / 14);
   }
 
   // ───── 조준과 행동 ─────
@@ -1966,6 +2007,33 @@ export class Game {
   }
 
   // ───── 같이하기에서도 쓰는 작은 행동들 (참가자 폰은 방장 폰에 부탁한다) ─────
+  // 같이하기: 같이 있는 사람에게 가방 칸 i의 물건 n개 주기 (받는 가방에 들어가는 만큼만)
+  giftItem(pid, i, n) {
+    const from = this.actor || this.me, P = this.playerById(pid);
+    if (!P || P === from || !P.online || !P.inv) return { ok: false, msg: '지금 같이 있는 사람에게만 줄 수 있어요.' };
+    const s = this.inv.slots[i];
+    if (!s || !(n >= 1)) return { ok: false, msg: '줄 물건을 골라 주세요.' };
+    const id = s.id, want = Math.min(Math.floor(n), s.n);
+    const k = moveItems(this.inv, P.inv, i, want);
+    if (!k) { this.sound('deny'); return { ok: false, msg: `${P.name}님의 가방이 꽉 찼어요.` }; }
+    this.giftNote(from, P, `${ITEMS[id].name} ${k}개`);
+    return { ok: true, msg: `${P.name}님에게 ${ITEMS[id].name} ${k}개를 줬어요.${k < want ? ` (가방이 차서 ${want - k}개는 남겼어요)` : ''}` };
+  }
+  giftCoins(pid, n) {
+    const from = this.actor || this.me, P = this.playerById(pid);
+    if (!P || P === from || !P.online) return { ok: false, msg: '지금 같이 있는 사람에게만 줄 수 있어요.' };
+    n = Math.floor(n);
+    if (!(n >= 1)) return { ok: false, msg: '줄 코인을 골라 주세요.' };
+    if (this.coins < n) { this.sound('deny'); return { ok: false, msg: '코인이 모자라요.' }; }
+    this.coins -= n;
+    P.coins = (P.coins | 0) + n;
+    this.giftNote(from, P, `${n.toLocaleString()}코인`);
+    return { ok: true, msg: `${P.name}님에게 ${n.toLocaleString()}코인을 줬어요.` };
+  }
+  giftNote(from, P, what) {
+    this.sound('gift');
+    this.withActor(P, () => { this.toast(`🎁 ${from.name}님이 ${j(what, '을/를')} 줬어요!`, 'gold', 4); this.sound('gift'); });
+  }
   swapSlots(a, b) {
     const n = this.inv.slots.length;
     if (!(a >= 0 && b >= 0 && a < n && b < n) || a === b) return false;
@@ -2245,7 +2313,7 @@ export class Game {
       this.fx.sparkle(x + 0.5, y + 0.3, z + 0.5, 4);
     }
     this.fx.burst(x, y, z, CROP_COL[c.kind] || 0x6ab050, 6);
-    this.sound('pickup');
+    this.sound(c.stage < 3 ? 'pickup' : 'harvest');
   }
 
   // 자동 수확기가 거둔 자리에 반짝이 (가까울 때만)
@@ -2275,7 +2343,7 @@ export class Game {
     if (n.reaped + n.tilled + n.sown) {
       // 소리는 사람마다 0.3초에 한 번까지
       const a = this.actor || this.me, now = performance.now();
-      if (!a.mSnd || now - a.mSnd > 300) { a.mSnd = now; this.sound(n.reaped ? 'pickup' : n.sown ? 'plant' : 'till'); }
+      if (!a.mSnd || now - a.mSnd > 300) { a.mSnd = now; this.sound(n.reaped ? 'harvest' : n.sown ? 'plant' : 'till'); }
     }
     const pick = cleanSeed(opts.seed);
     if (res.bare && pick && !this.inv.count(pick)) this.tip('machine-pick', '고른 씨앗이 떨어졌어요', `농기계가 심을 <b>${ITEMS[pick].name}</b>이(가) 가방에 없어요. 더 사 오거나, 운전 막대의 씨앗 단추로 다른 씨앗이나 <b>자동</b>을 고르세요.`);

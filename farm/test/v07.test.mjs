@@ -113,8 +113,8 @@ test('범위가 있는 시설은 모두 미리 보기가 있다', () => {
   assert.equal(RANGE[B.FEEDER].shape, 'circle');
 });
 
-test('감정 표현: 8가지, 숫자 키, 몸짓은 늘 유한한 값', () => {
-  assert.equal(EMOTES.length, 8);
+test('감정 표현: 8가지 이상, 숫자 키, 몸짓은 늘 유한한 값', () => {
+  assert.ok(EMOTES.length >= 8);
   assert.equal(EMOTE_KEYS.length, EMOTES.length);
   assert.equal(new Set(EMOTES.map((e) => e.id)).size, EMOTES.length);
   const part = () => new THREE.Object3D();

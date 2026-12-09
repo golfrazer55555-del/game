@@ -3,7 +3,7 @@
 import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 
-export const PROTO = 6;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진)
+export const PROTO = 7;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -25,7 +25,7 @@ export const RPC = {
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
   toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
   driveWork: ['pos', 'int', 'str'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
-  turnDecor: ['pos'],
+  turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'],
 };
 
 // 참가자: 보낼 꼴로

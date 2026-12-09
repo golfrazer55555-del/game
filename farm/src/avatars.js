@@ -234,7 +234,7 @@ export class Avatars {
       }
       const lift = a.veh ? a.seatY : 0;
       // 감정 표현 몸짓 (걷기 자세 위에 덮어쓴다)
-      a.armL.rotation.z = a.armR.rotation.z = a.head.rotation.z = a.upper.rotation.z = a.person.rotation.y = 0;
+      a.armL.rotation.z = a.armR.rotation.z = a.head.rotation.z = a.upper.rotation.z = a.person.rotation.y = a.legL.rotation.z = a.legR.rotation.z = 0;
       let bob = 0;
       if (a.em) {
         a.emT += dt;

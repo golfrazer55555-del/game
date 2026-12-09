@@ -10,13 +10,18 @@ export const EMOTES = [
   { id: 'wow', n: '놀람', time: 2.0 },
   { id: 'what', n: '궁금', time: 2.4 },
   { id: 'sleep', n: '잘 자', time: 3.0 },
+  { id: 'peace', n: '브이', time: 2.6 },
+  { id: 'cheer', n: '만세', time: 2.6 },
+  { id: 'bow', n: '인사', time: 2.4 },
+  { id: 'sit', n: '앉기', time: 4.5 },
 ];
 export const EMOTE = Object.fromEntries(EMOTES.map((e) => [e.id, e]));
-export const EMOTE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8'];
+export const EMOTE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+export const EMOTE_KEY_NAMES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
 
 // 12×12 픽셀 그림. 글자 하나가 한 칸 (. 은 빈칸)
 const PAL = { k: '#2a2230', w: '#ffffff', s: '#f0c8a0', S: '#c89870', r: '#ff4d6a', R: '#c42a48', p: '#ffb3c4', y: '#ffd84a', Y: '#e8a020', b: '#5ab0ff', B: '#2a6ad0', g: '#7cd860', o: '#ff9a3c', l: '#d8ecff' };
-const ART = {
+export const ART = {
   wave: [
     '....s.s.....', '...sSsSs....', '...sSsSs.s..', '...sSsSsSs..', '.s.sSsSsSs..', '.ssssssss...',
     '..sssssss.k.', '..ssssss..k.', '...sssss.k..', '...ssss.....', '....ss..k.k.', '........k...'],
@@ -41,6 +46,18 @@ const ART = {
   sleep: [
     '......BBBBBB', '......BllllB', '.........BlB', '........BlB.', '.......BlB..', '......BllllB',
     'BBBBB.BBBBBB', 'BlllB.......', '..BlB.......', '.BlB........', 'BlllB.......', 'BBBBB.......'],
+  peace: [
+    '..S...S.....', '.SsS.SsS....', '.SsS.SsS....', '.SsS.SsS....', '..SsSsS.....', '..SsssSSS...',
+    '.SssssSsS...', '.SsssssSs...', '.Sssssssss..', '..SssssssS..', '...SsssS....', '....SSS.....'],
+  cheer: [
+    '.....y......', '....yYy.....', '....yYy.....', 'yyyyyYyyyyy.', '.yYYYYYYYy..', '..yYYYYYy...',
+    '...yYYYy....', '..yYYyYYy...', '..yYy.yYy...', '.yYy...yYy..', '.yy.....yy..', '............'],
+  bow: [
+    '...YYYYYY...', '..YyyyyyyY..', '.YyyyyyyyyY.', '.YyyyyyyyyY.', '.YkykyykykY.', '.YyyyyyyyyY.',
+    '.YpyyyyyypY.', '.YyyykkyyyY.', '..YyyyyyyY..', '...YYYYYY...', '..g......g..', '.ggg....ggg.'],
+  sit: [
+    '...l...l....', '....l...l...', '...l...l....', '............', '.wwwwwwww...', '.wSSSSSSwww.',
+    '.wSSSSSSw.w.', '.wSSSSSSw.w.', '.wSSSSSSwww.', '..wwwwww....', 'gggggggggggg', '.gggggggggg.'],
 };
 
 const iconCache = new Map();
@@ -117,6 +134,43 @@ export function emotePose(a, id, t) {
       a.head.rotation.z = 0.35;
       a.armR.rotation.x = 2.5; a.armR.rotation.z = -0.5;
       break;
+    case 'peace':
+      a.armR.rotation.x = Math.PI - 0.5; a.armR.rotation.z = -0.35;
+      a.armL.rotation.z = -0.25;
+      a.head.rotation.z = -0.18 + sn(t * 3) * 0.04;
+      bob = Math.abs(sn(t * 3)) * 0.03;
+      break;
+    case 'cheer': {
+      const u = Math.abs(sn(t * 6));
+      a.armL.rotation.x = a.armR.rotation.x = Math.PI - 0.1;
+      a.armL.rotation.z = -0.3 - u * 0.15; a.armR.rotation.z = 0.3 + u * 0.15;
+      a.head.rotation.x = -0.25;
+      bob = u * 0.16;
+      break;
+    }
+    case 'bow': {
+      // 천천히 숙였다가 일어난다
+      const k = t < 0.5 ? t / 0.5 : t < 1.4 ? 1 : Math.max(0, 1 - (t - 1.4) / 0.6);
+      const e = k * k * (3 - 2 * k);
+      a.upper.rotation.x = -0.75 * e;
+      a.head.rotation.x = 0.25 * e;
+      a.armL.rotation.x = a.armR.rotation.x = 0.35 * e;
+      a.armL.rotation.z = 0.12 * e; a.armR.rotation.z = -0.12 * e;
+      break;
+    }
+    case 'sit': {
+      // 땅에 앉아 다리를 앞으로 뻗고, 팔은 뒤로 짚는다
+      const k = Math.min(1, t / 0.35);
+      a.legL.rotation.x = a.legR.rotation.x = 1.5 * k;
+      a.legL.rotation.z = -0.12 * k; a.legR.rotation.z = 0.12 * k;
+      a.person.rotation.y = 0.55 * k; // 비스듬히 앉아 옆모습이 보이게
+      a.armL.rotation.x = a.armR.rotation.x = -0.55 * k;
+      a.armL.rotation.z = -0.25 * k; a.armR.rotation.z = 0.25 * k;
+      a.upper.rotation.x = 0.12 * k;
+      a.head.rotation.z = sn(t * 1.5) * 0.08;
+      bob = -((a.legH ?? 0.62) - 0.04) * k;
+      break;
+    }
     case 'sleep':
       a.head.rotation.x = 0.55;
       a.upper.rotation.x = 0.18;

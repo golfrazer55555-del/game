@@ -9,9 +9,10 @@ import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
 import { ISLANDS } from './terrain.js';
 import { j } from './util.js';
 import { lan } from './net/lan.js';
-import { loadCandidates } from './storage.js';
+import { loadCandidates, savePicture } from './storage.js';
 import { PLAYER_COLORS } from './avatars.js';
-import { EMOTES, emoteCanvas } from './emotes.js';
+import { EMOTES, EMOTE_KEY_NAMES, emoteCanvas } from './emotes.js';
+import { FRAMES, FRAME, ALBUM_MAX, albumAll, albumPut, albumDel, composePhoto, loadImage, photoFileName } from './album.js';
 import { BREEDS, MODE_NAME, DOG } from './dogs.js';
 import { FISH, BUFFS, buffTime } from './fishing.js';
 import { TASKS, TASK } from './machines.js';
@@ -45,11 +46,13 @@ export function hiddenText(a) {
   const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return sp.loci[l][k].n || '민무늬'; });
   return hid.length ? `숨은 유전자: ${hid.join(', ')}` : '';
 }
-// 유전자 이름 하나 (HTML). 유전자 글씨는 꾸미지 않는다 (보이는 색만 강조)
+// 유전자 이름 하나 (HTML). 유전자 줄은 회색 그대로, 숨은 돌연변이 색은 그 색으로 강조 (glow)
 function geneName(sp, locus, k, plain) {
   const name = esc(sp.loci[locus][k].n || '민무늬');
+  if (glowOk(plain, locus, k)) return `<span class="gm gm-${k}">${name}</span>`;
   return plain ? name : `<span class="gn">${name}</span>`;
 }
+const glowOk = (plain, locus, k) => !plain && locus === 'color' && MUTANT[k];
 // 겉모습 이름 (HTML): 황금 점박이 닭 — 눈에 보이는 돌연변이 색 글씨를 그 색으로 강조
 export function lookHTML(a) {
   const sp = SPECIES[a.species], ph = a.ph;
@@ -62,7 +65,7 @@ export function geneHTML(a) {
   const sp = SPECIES[a.species], g = a.genes;
   return `색 ${g.color.map((k) => geneName(sp, 'color', k, true)).join('/')} · 무늬 ${g.pattern.map((k) => geneName(sp, 'pattern', k, true)).join('/')}`;
 }
-// 숨은 유전자: 황금, 점박이 (회색)
+// 숨은 유전자: 황금, 점박이 (돌연변이 색은 그 색, 흔한 것은 회색)
 export function hiddenHTML(a) {
   const sp = SPECIES[a.species];
   const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return geneName(sp, l, k, false); });
@@ -162,7 +165,7 @@ export class UI {
     $('ep-photo').addEventListener('click', () => this.setPhotoPick(!this.photoPick));
     $('ep-plain').addEventListener('click', () => this.g.photo(null));
     $('photo-close').addEventListener('click', () => this.g.photoEnd());
-    $('photo-again').addEventListener('click', () => { const e = this.g.photoMode && this.g.photoMode.e; this.g.photoEnd(); this.g.photo(e); });
+    $('photo-again').addEventListener('click', () => this.g.photoAgain());
     $('photo-save').addEventListener('click', async () => {
       const b = $('photo-save');
       if (b.disabled) return;
@@ -366,7 +369,7 @@ export class UI {
         b.className = 'px-btn small';
         b.appendChild(emoteCanvas(e.id, 3).cloneNode());
         b.firstChild.getContext('2d').drawImage(emoteCanvas(e.id, 3), 0, 0);
-        const t = document.createElement('span'); t.textContent = `${i + 1} ${e.n}`; b.appendChild(t);
+        const t = document.createElement('span'); t.textContent = `${EMOTE_KEY_NAMES[i]} ${e.n}`; b.appendChild(t);
         b.addEventListener('click', () => (this.photoPick ? this.g.photo(e.id) : this.g.emote(e.id)));
         grid.appendChild(b);
       });
@@ -381,8 +384,8 @@ export class UI {
     $('ep-plain').hidden = !this.photoPick;
     const touch = this.g.input.touch;
     el.querySelector('.ek').textContent = this.photoPick
-      ? (touch ? '찍을 때 할 표현을 골라요. 앞에서 나를 찍어요' : '찍을 때 할 표현을 1~8로 골라요 · 0: 표현 없이 · P: 그만')
-      : (touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '숫자 1~8로 골라요 · P: 기념사진 · V로 닫기');
+      ? (touch ? '찍을 때 할 표현이나 포즈를 골라요. 앞에서 나를 찍어요' : '찍을 때 할 표현을 1~9 · 0 · - · = 로 골라요 · N: 표현 없이 · P: 그만')
+      : (touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '1~9 · 0 · - · = 로 골라요 · P: 기념사진 · V로 닫기');
   }
   // 기념사진: 셋·둘·하나 (빈 글이면 감춘다)
   photoCount(t) {
@@ -396,8 +399,11 @@ export class UI {
     v.hidden = !url;
     if (!url) { $('photo-img').removeAttribute('src'); return; }
     $('photo-img').src = url;
-    $('photo-msg').textContent = this.g.input.touch ? '저장하면 사진 앱의 「구름섬 목장」 폴더에서 볼 수 있어요' : '저장하면 내려받기 폴더에 PNG로 저장돼요';
-    const b = $('photo-save'); b.disabled = false; b.textContent = '저장하기';
+    const m = this.g.photoMode || {};
+    const where = this.g.input.touch ? '폰에 저장하면 사진 앱의 「구름섬 목장」 폴더에서 볼 수 있어요' : '폰에 저장: 내려받기 폴더에 PNG로';
+    $('photo-msg').textContent = m.albumMsg ? `${m.albumMsg} · ${where}` : where;
+    const b = $('photo-save'); b.disabled = false; b.textContent = '폰에 저장';
+    frameButtons($('photo-frames'), m.frame, m.stamp, (f, st) => this.g.photoStyle(f, st));
   }
   sneakLabel(t) { const sb = this.el.sneakBtn; if (sb && sb.textContent !== t) sb.textContent = t; }
   // 농기계 운전 중 위쪽 막대: 이름 · 한 일 · 일하기 켜고 끄기 · 내리기
@@ -485,10 +491,10 @@ export class UI {
     if (this.chatOpen) this.closeChat(true);
     this.g.audio.play('click');
     const defs = {
-      bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
+      bag: { title: '가방', tabs: this.g.mode === 'single' ? [['items', '물건'], ['craft', '만들기']] : [['items', '물건'], ['craft', '만들기'], ['gift', '주기']] },
       shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계'], ['pet', '개'], ['decor', '장식']] },
       dog: { title: '개', tabs: [['dog', '개']] },
-      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['fishlog', '물고기']] },
+      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['fishlog', '물고기'], ['guide', '유전 안내'], ['album', '사진첩']] },
       menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
       devlogin: { title: '개발자용', tabs: [['devlogin', '개발자용']] },
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
@@ -603,9 +609,9 @@ export class UI {
     const top = body.scrollTop;
     body.innerHTML = '';
     const fn = {
-      name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
+      name: this.renderName, items: this.renderItems, gift: this.renderGift, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
       menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, dog: this.renderDog,
-      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, expand: this.renderExpand, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog,
+      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, expand: this.renderExpand, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
     fn.call(this, body);
@@ -613,6 +619,74 @@ export class UI {
     body.scrollTop = s.keepScroll ? top : 0;
     s.keepScroll = false;
     if (s.kind === 'auction') s.shape = this.auctionShape();
+  }
+
+  // 같이하기: 같이 있는 사람에게 물건·코인 주기
+  renderGift(body) {
+    const g = this.g, s = this.sheet, inv = g.inv;
+    const others = [...g.players.values()].filter((P) => P.online && P.id !== g.me.id);
+    if (!others.length) { body.innerHTML = '<div class="dim">지금 같이 있는 사람이 없어요. 친구가 들어오면 물건이나 코인을 줄 수 있어요.</div>'; return; }
+    if (!others.some((P) => P.id === s.to)) s.to = others[0].id;
+    const P = others.find((x) => x.id === s.to);
+    const top = document.createElement('div');
+    top.innerHTML = `<div class="dim">누구에게 줄까요?</div><div class="toolbar gift-to"></div>`;
+    for (const o of others) {
+      const b = document.createElement('button');
+      b.className = 'px-btn small' + (o.id === s.to ? ' on' : '');
+      b.innerHTML = `<span class="pl-dot" style="background:#${PLAYER_COLORS[(o.color | 0) % PLAYER_COLORS.length].toString(16).padStart(6, '0')}"></span>${esc(o.name)}`;
+      b.dataset.to = o.id;
+      b.addEventListener('click', () => { s.to = o.id; s.gpick = -1; this.render(); });
+      top.querySelector('.gift-to').appendChild(b);
+    }
+    body.appendChild(top);
+    const wrap = document.createElement('div');
+    wrap.className = 'cols';
+    const left = document.createElement('div');
+    left.innerHTML = '<div class="dim">줄 물건을 고르세요.</div>';
+    const grid = document.createElement('div');
+    grid.className = 'grid'; grid.style.marginTop = '6px';
+    if (!(s.gpick >= 0 && inv.slots[s.gpick])) s.gpick = -1;
+    for (let i = 0; i < inv.slots.length; i++) {
+      const it = inv.slots[i];
+      const b = document.createElement('button');
+      b.className = 'slot' + (i === s.gpick ? ' pick' : '');
+      b.appendChild(iconCanvas(it && it.id));
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = it && it.n > 1 ? it.n : ''; b.appendChild(n);
+      b.disabled = !it;
+      b.addEventListener('click', () => { s.gpick = i; this.render(); });
+      grid.appendChild(b);
+      if (i === HOTBAR - 1) { const sep = document.createElement('div'); sep.style.gridColumn = '1 / -1'; sep.style.height = '4px'; grid.appendChild(sep); }
+    }
+    left.appendChild(grid);
+    const right = document.createElement('div');
+    right.className = 'list';
+    const done = (r) => { if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : null); this.refresh(); };
+    const it = s.gpick >= 0 ? inv.slots[s.gpick] : null;
+    if (it) {
+      const amounts = [...new Set([1, 10, it.n].filter((k) => k <= it.n))];
+      right.innerHTML = `<div class="row"><span class="grow"><b>${esc(ITEMS[it.id].name)}</b> ×${it.n}<br><span class="dim">${esc(P.name)}님에게 줘요</span></span></div><div class="toolbar gift-n"></div>`;
+      for (const k of amounts) {
+        const b = document.createElement('button');
+        b.className = 'px-btn small primary';
+        b.textContent = k === it.n && k > 1 ? `모두 (${k}개)` : `${k}개 주기`;
+        b.addEventListener('click', async () => { const slot = s.gpick; s.gpick = -1; done(await g.giftItem(P.id, slot, k)); });
+        right.querySelector('.gift-n').appendChild(b);
+      }
+    } else right.innerHTML = '<div class="dim">왼쪽에서 물건을 고르면 줄 개수를 고를 수 있어요.</div>';
+    const coins = document.createElement('div');
+    coins.className = 'row';
+    coins.innerHTML = `<span class="grow"><b>코인 주기</b><br><span class="dim">내 코인 ${g.coins.toLocaleString()}</span></span><span class="toolbar gift-c"></span>`;
+    for (const k of [100, 1000, 10000]) {
+      const b = document.createElement('button');
+      b.className = 'px-btn small';
+      b.textContent = `${k.toLocaleString()}`;
+      b.disabled = g.coins < k;
+      b.addEventListener('click', async () => done(await g.giftCoins(P.id, k)));
+      coins.querySelector('.gift-c').appendChild(b);
+    }
+    right.appendChild(coins);
+    wrap.append(left, right);
+    body.appendChild(wrap);
   }
 
   renderItems(body) {
@@ -679,6 +753,110 @@ export class UI {
     body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-bottom:6px">낚은 물고기와 목장의 달걀·우유·당근으로 요리해요. 요리를 들고 탭하면 <b>먹어요</b>: 잠깐 <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚여요)이나 <b>빠른 걸음</b>이 생겨요. 팔면 재료보다 훨씬 비싸요.</div>');
     this.renderCraft(body, 'kitchen');
   }
+  // 유전 안내: 그림으로 보는 유전 규칙 (닭을 예로)
+  renderGuide(body) {
+    const sp = SPECIES.chicken, C = sp.loci.color;
+    const sw = (k) => `<i class="gsw" style="background:${swatch(k, C[k].hex)}"></i>`;
+    const gene = (k) => `<span class="gg">${sw(k)}${MUTANT[k] ? `<span class="gm gm-${k}">${C[k].n}</span>` : C[k].n}</span>`;
+    const pair = (a, b) => `<span class="gp">${gene(a)}${gene(b)}</span>`;
+    const chick = (k) => `<span class="gc">${sw(k)}<b>${MUTANT[k] ? `<span class="gm gm-${k}">${C[k].n}</span>` : C[k].n} 닭</b></span>`;
+    const order = Object.keys(C).filter((k) => !C[k].mutant).sort((a, b) => C[b].dom - C[a].dom);
+    const mut = MUTANTS.slice(0, 4).map((m) => m.k);
+    body.innerHTML = `<div class="guide">
+      <div class="gcard"><h3>① 유전자는 두 개씩</h3>
+        동물마다 <b>색 유전자 두 개</b>, <b>무늬 유전자 두 개</b>가 있어요. 겉으로는 둘 중 <b>더 센 쪽</b> 하나만 보여요.
+        <div class="grow2">${pair('W', 'G')}<span class="ga">→ 겉모습</span>${chick('W')}</div>
+        <div class="dim">「색 흰/황금」이라고 적혀 있으면 흰색과 황금 유전자를 하나씩 가진 거예요. 이 닭은 흰 닭으로 보여요.</div></div>
+      <div class="gcard"><h3>② 어느 쪽이 더 셀까</h3>
+        왼쪽일수록 세요. ${order.map(gene).join('<span class="gt">›</span>')}<span class="gt">›</span>${gene(mut[0])}<span class="gt">›</span>${gene(mut[1])}<span class="gt">›</span>…
+        <div class="dim">돌연변이 색은 모두 <b>약해요</b>. 그래서 두 유전자가 <b>둘 다 돌연변이</b>여야 겉으로 보여요. 돌연변이끼리는 덜 희귀한 쪽이 이겨요. 예를 들어 「황금/무지개」는 황금 닭으로 보이고, 무지개는 숨어 있어요.</div></div>
+      <div class="gcard"><h3>③ 숨은 유전자</h3>
+        겉으로 안 보이는 쪽이 <b>숨은 유전자</b>예요. 동물 정보에 <span class="hid">숨은 유전자:</span> <span class="gm gm-G">황금</span>처럼 보여요. 돌연변이 색은 그 색으로 빛나는 글씨라서 바로 눈에 띄어요.
+        <div class="grow2">${pair('W', 'G')}<span class="ga">=</span>${chick('W')}<span class="ga">+ 숨은</span>${gene('G')}</div></div>
+      <div class="gcard"><h3>④ 새끼는 부모에게서 하나씩</h3>
+        엄마와 아빠가 두 유전자 중 하나씩을 아무거나 물려줘요. 숨은 황금을 가진 두 마리를 짝지으면:
+        <table class="gpun"><tr><td></td><th>${gene('W')}</th><th>${gene('G')}</th></tr>
+          <tr><th>${gene('W')}</th><td>${chick('W')}</td><td>${chick('W')}<br><small>숨은 황금</small></td></tr>
+          <tr><th>${gene('G')}</th><td>${chick('W')}<br><small>숨은 황금</small></td><td class="hit">${chick('G')}</td></tr></table>
+        <div class="dim">4마리 중 1마리꼴로 황금 닭이 나와요. 2마리는 숨은 황금을 가진 흰 닭이에요. 황금 닭끼리 짝지으면 새끼는 모두 황금이에요.</div></div>
+      <div class="gcard"><h3>⑤ 돌연변이</h3>
+        새끼가 태어날 때 아주 드물게 부모에게 없던 <b>새 색 유전자</b>가 생겨요. 처음에는 숨은 유전자로 숨어 있는 일이 많아요.
+        <div class="dim"><b>클로버</b>를 먹여 짝지으면 돌연변이가 잘 생기고, <b>네잎클로버</b>는 아주 잘 생겨요. 희귀한 동물(황금 이상)끼리 짝지으면 더 희귀한 색이 잘 나와요. 새 섬의 야생 동물은 숨은 돌연변이를 가진 경우가 많아요.</div>
+        <div class="grow2">${mut.map(gene).join(' ')} …</div></div>
+      <div class="gcard"><h3>⑥ 무늬</h3>
+        무늬도 색과 같아요. 민무늬 › 점박이 › 줄무늬 순서로 세요. 줄무늬는 귀해서 두 유전자가 모두 줄무늬여야 보여요.</div>
+      <div class="gcard"><h3>⑦ 크기 · 생산량 · 온순함</h3>
+        별 수치는 부모 둘의 <b>가운데쯤</b>에서 조금씩 흔들려요. 좋은 동물끼리 짝지을수록 좋아져요.
+        <div class="dim"><b>당근</b>을 먹여 짝지으면 몸집이, <b>밀</b>을 먹이면 생산량이 커지기 쉬워요.</div></div>
+      <div class="gcard"><h3>⑧ 희귀도</h3>${rarityHTML()}</div>
+    </div>`;
+  }
+
+  // 사진첩: 찍은 사진 모아 보기 (이 기기에만, 세계와 따로)
+  renderAlbum(body) {
+    const s = this.sheet;
+    body.innerHTML = '<div class="dim">사진을 불러오는 중…</div>';
+    const ticket = (this.albumTicket = (this.albumTicket | 0) + 1);
+    albumAll().then((list) => {
+      if (ticket !== this.albumTicket || !this.sheet || this.sheet.tab !== 'album') return;
+      if (s.albumSel && !list.some((p) => p.id === s.albumSel)) s.albumSel = null;
+      if (s.albumSel) this.albumOne(body, list, s.albumSel);
+      else this.albumGrid(body, list);
+    }).catch(() => { body.innerHTML = '<div class="dim">사진첩을 열지 못했어요.</div>'; });
+  }
+  albumGrid(body, list) {
+    body.innerHTML = `<div class="dim">기념사진을 찍으면 여기에 모여요 (${list.length}/${ALBUM_MAX}장). 사진은 이 기기에만 있어요. 오래 간직하려면 <b>폰에 저장</b>하세요.<br>찍는 법: <b>표현</b> 단추 › <b>기념사진</b> › 표현 고르기.</div>`;
+    if (!list.length) { body.insertAdjacentHTML('beforeend', '<div class="album-empty">아직 사진이 없어요 📷</div>'); return; }
+    const grid = document.createElement('div');
+    grid.className = 'album-grid';
+    for (const p of list) {
+      const b = document.createElement('button');
+      b.className = 'album-th'; b.dataset.id = p.id;
+      b.innerHTML = `<img src="${p.thumb}" alt=""><span>${new Date(p.date).toLocaleDateString('ko-KR')} · ${p.day}일차</span>`;
+      b.addEventListener('click', () => { this.sheet.albumSel = p.id; this.render(); });
+      grid.appendChild(b);
+    }
+    body.appendChild(grid);
+  }
+  albumOne(body, list, id) {
+    const i = list.findIndex((p) => p.id === id), p = list[i];
+    body.innerHTML = `<div class="album-one"><div class="pb"><button class="px-btn small" data-a="back">‹ 목록</button><span class="dim grow">${i + 1}/${list.length} · ${new Date(p.date).toLocaleString('ko-KR')} · ${esc(p.who)} · ${p.day}일차</span>
+      <button class="px-btn small" data-a="prev" ${i <= 0 ? 'disabled' : ''}>◀</button><button class="px-btn small" data-a="next" ${i >= list.length - 1 ? 'disabled' : ''}>▶</button></div>
+      <img class="album-big" alt="기념사진"><div class="pb pf"></div><div class="dim pm"></div>
+      <div class="pb"><button class="px-btn primary" data-a="save">폰에 저장</button><button class="px-btn" data-a="del">지우기</button></div></div>`;
+    const img = body.querySelector('.album-big'), msg = body.querySelector('.pm');
+    let raw = null;
+    const draw = () => { if (raw) img.src = composePhoto(raw, p).toDataURL('image/png'); frameButtons(body.querySelector('.pf'), p.frame, p.stamp, restyle); };
+    const restyle = (f, st) => {
+      if (f) p.frame = f;
+      if (st != null) p.stamp = st;
+      if (raw) p.thumb = composePhoto(raw, p, 200 / raw.height).toDataURL('image/jpeg', 0.8);
+      albumPut(p).catch(() => {});
+      draw();
+    };
+    loadImage(p.raw).then((im) => { raw = im; draw(); }).catch(() => { msg.textContent = '사진을 열지 못했어요.'; });
+    draw();
+    body.querySelector('.album-one').addEventListener('click', async (e) => {
+      const a = e.target.closest('[data-a]');
+      if (!a || a.disabled) return;
+      const go = (k) => { this.sheet.albumSel = list[i + k].id; this.render(); };
+      if (a.dataset.a === 'back') { this.sheet.albumSel = null; this.render(); }
+      else if (a.dataset.a === 'prev') go(-1);
+      else if (a.dataset.a === 'next') go(1);
+      else if (a.dataset.a === 'del') {
+        if (!confirm('이 사진을 사진첩에서 지울까요? 폰에 저장한 사진은 그대로 남아요.')) return;
+        await albumDel(p.id).catch(() => {});
+        this.sheet.albumSel = list[i + 1] ? list[i + 1].id : list[i - 1] ? list[i - 1].id : null;
+        this.render();
+      } else if (a.dataset.a === 'save') {
+        if (!raw) return;
+        a.disabled = true;
+        try { const where = await savePicture(photoFileName(p.date), composePhoto(raw, p).toDataURL('image/png')); msg.textContent = `저장했어요: ${where}`; a.textContent = '저장했어요'; }
+        catch { msg.textContent = '저장하지 못했어요. 저장 공간이나 권한을 확인해 주세요.'; a.disabled = false; }
+      }
+    });
+  }
+
   renderFishLog(body) {
     const log = (this.g.stats && this.g.stats.fishLog) || {};
     const got = FISH.filter((f) => log[f.id]).length;
@@ -1501,6 +1679,7 @@ export class UI {
       <div class="setting"><span>시선 감도</span><input type="range" id="s-sens" min="0.3" max="2.5" step="0.1" value="${g.settings.sens}"><span id="s-sens-v">${g.settings.sens.toFixed(1)}</span></div>
       <div class="setting"><label><input type="checkbox" id="s-auto" ${g.settings.autoJump ? 'checked' : ''}> 자동 점프 (턱에 막히면 저절로 올라가기)</label></div>
       <div class="setting"><label><input type="checkbox" id="s-sound" ${g.settings.sound ? 'checked' : ''}> 소리</label></div>
+      ${[['sfxVol', '효과음'], ['musicVol', '음악'], ['ambVol', '자연 소리 (새·풀벌레·비)']].map(([k, n]) => `<div class="setting"><span>${n}</span><input type="range" class="s-vol" data-k="${k}" min="0" max="1" step="0.05" value="${g.settings[k]}"><span class="dim">${Math.round(g.settings[k] * 100)}</span></div>`).join('')}
       <div class="setting"><label><input type="checkbox" id="s-hq" ${g.settings.hq ? 'checked' : ''}> 선명한 화면 (느린 휴대폰에서는 끄세요)</label></div>
       <div class="setting"><span>시점</span><select id="s-view" class="px-select">${['1인칭', '3인칭 (뒤에서)', '2인칭 (앞에서)'].map((n, i) => `<option value="${i}" ${g.camMode === i ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="dim">${g.input.touch ? '오른쪽 아래 시점 단추' : 'C 키'}로도 바꿔요</span></div>
       <div class="menu-col" style="margin-top:12px">
@@ -1513,6 +1692,7 @@ export class UI {
     body.querySelector('#s-sens').addEventListener('input', (e) => { g.settings.sens = +e.target.value; body.querySelector('#s-sens-v').textContent = g.settings.sens.toFixed(1); g.applySettings(); });
     body.querySelector('#s-auto').addEventListener('change', (e) => { g.settings.autoJump = e.target.checked; g.applySettings(); });
     body.querySelector('#s-sound').addEventListener('change', (e) => { g.settings.sound = e.target.checked; g.applySettings(); });
+    for (const r of body.querySelectorAll('.s-vol')) r.addEventListener('input', () => { g.settings[r.dataset.k] = +r.value; r.nextElementSibling.textContent = Math.round(r.value * 100); g.audio.unlock(); g.applySettings(); if (r.dataset.k === 'sfxVol') g.audio.play('coin'); });
     body.querySelector('#s-hq').addEventListener('change', (e) => { g.settings.hq = e.target.checked; g.applySettings(); });
     body.querySelector('#s-view').addEventListener('change', (e) => { const v = +e.target.value; while (g.camMode !== v) g.cycleView(); });
     body.querySelector('#m-resume').addEventListener('click', () => this.close());
@@ -1730,8 +1910,13 @@ export class UI {
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
       <h3>감정 표현</h3>
-      오른쪽 위 <b>표현</b>(PC: V)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.<br>
-      <b>기념사진</b>: 표현 창에서 <b>기념사진</b>을 누르고(PC: V 다음 P) 표현을 고르면, 사진기가 앞에서 나를 비추고 셋·둘·하나 뒤 그 표현을 하는 모습을 찍어요(화면 글자는 빼고, 아래에 목장 이름과 날짜). <b>저장하기</b>를 누르면 휴대폰은 사진 앱의 「구름섬 목장」 폴더에, PC는 내려받기 폴더에 저장돼요.
+      오른쪽 위 <b>표현</b>(PC: V 다음 1~9 · 0 · - · =)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자와 포즈(브이·만세·인사·앉기)를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.<br>
+      <b>기념사진</b>: 표현 창에서 <b>기념사진</b>을 누르고(PC: V 다음 P) 표현이나 포즈를 고르면(PC: N은 표현 없이), 사진기가 앞에서 나를 비추고 셋·둘·하나 뒤 그 모습을 찍어요. 찍은 사진에 <b>테두리</b>(띠·없음·나무·구름·꽃·즉석 사진)와 <b>날짜 도장</b>을 고를 수 있어요. <b>폰에 저장</b>을 누르면 휴대폰은 사진 앱의 「구름섬 목장」 폴더에, PC는 내려받기 폴더에 저장돼요.<br>
+      <b>사진첩</b>(도감 → 사진첩): 찍은 사진이 저절로 모여요(${ALBUM_MAX}장까지, 이 기기에만). 크게 보고, 테두리를 바꾸고, 폰에 저장하거나 지울 수 있어요. <b>다시 찍기</b>를 누르면 방금 사진은 사진첩에서 빠져요.
+      <h3>같이하기: 물건 주기</h3>
+      <b>가방 → 주기</b>에서 받을 사람을 고르고, 가방의 물건을 골라 1개·10개·모두를 주거나 코인(100·1,000·10,000)을 줘요. 받는 사람의 가방에 자리가 없으면 들어가는 만큼만 가요. 받은 사람에게는 🎁 알림이 떠요.
+      <h3>소리</h3>
+      잔잔한 음악이 가끔 흐르고(밤에는 더 느리고 조용하게), 낮에는 새소리, 밤에는 풀벌레 소리, 비 오는 날은 빗소리가 들려요. 설정에서 <b>효과음 · 음악 · 자연 소리</b> 크기를 따로 맞춰요.
       <h3>구름마을 (게시판 → 마을)</h3>
       코인을 기부해 마을 건물을 지어요. 다 지으면 출하 상자 옆에 생기고, 탭해서 열어요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>
@@ -1740,7 +1925,7 @@ export class UI {
       <b>방앗간</b>: <b>사료</b>(밀 2 + 당근 1 → 6개, 모든 동물이 먹고 여물통에도 넣음)와 <b>케이크</b>(밀 3 + 달걀 2 + 우유 1, 새끼는 바로 다 자라고 어른은 바로 다시 번식)를 만들어요.
       <h3>유전과 품종 개량</h3>
       동물마다 <b>색·무늬 유전자 두 개</b>와 <b>크기·생산량·온순함</b> 수치가 있어요. 새끼는 부모에게서 하나씩 물려받아요.<br>
-      겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 돌연변이 색은 그 색 글씨로, 흔한 것은 회색 글씨로 보여요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
+      겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 숨은 돌연변이 색은 그 색으로 빛나는 글씨로, 흔한 것은 회색 글씨로 보여요. 이름 옆 겉모습 색도 돌연변이면 그 색으로 빛나요. 그림으로 된 설명은 <b>도감 → 유전 안내</b>에 있어요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
       희귀도: ${rarityHTML()} 은하수는 희귀 동물(황금 이상)끼리 짝지을 때만 생겨요.<br>
       <b>네잎클로버</b> 얻는 법: 길들인 <b>토끼</b>가 가끔 찾아 와요(황금 토끼는 황금 네잎클로버) · 게시판 <b>동물 수집가</b> 주문 보상 · <b>품평회</b> 1~2등 상품 · 몇몇 <b>목표</b> 보상.<br>
       먹이에 따라 새끼가 달라져요: <b>클로버</b> → 돌연변이가 잘 생김 · <b>네잎클로버</b> → 돌연변이가 아주 잘 생김 · <b>당근</b> → 몸집이 커짐 · <b>밀</b> → 생산량이 늘어남. 희귀 동물끼리 짝지으면 더 희귀한 돌연변이가 잘 나와요.<br>
@@ -1752,6 +1937,21 @@ export class UI {
       떨어져도 고향섬에서 다시 시작해요. 가진 물건은 그대로예요.
     </div>`;
   }
+}
+
+// 테두리 고르기 단추 + 날짜 도장 (사진 보기 창, 사진첩에서 함께 쓴다)
+function frameButtons(el, frame, stamp, pick) {
+  el.innerHTML = '';
+  for (const f of FRAMES) {
+    const b = document.createElement('button');
+    b.className = 'px-btn small' + (f.id === frame ? ' on' : ''); b.textContent = f.n; b.dataset.frame = f.id;
+    b.addEventListener('click', () => pick(f.id, null));
+    el.appendChild(b);
+  }
+  const st = document.createElement('button');
+  st.className = 'px-btn small stamp' + (stamp ? ' on' : ''); st.textContent = stamp ? '날짜 도장 ✓' : '날짜 도장'; st.dataset.frame = 'stamp';
+  st.addEventListener('click', () => pick(null, !stamp));
+  el.appendChild(st);
 }
 
 // 상점에서 '여러 개'로 살 수 있는 것: 한 칸에 16개 이상 쌓이는 것
