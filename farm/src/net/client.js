@@ -125,12 +125,12 @@ export class NetClient {
     const d = o.tm - g.time;
     if (Math.abs(d) > 3) g.time = o.tm; else g.time += d * 0.3;
     const ids = new Set();
-    for (const [id, x, y, z, yaw, pitch, crouch, veh, held] of o.p || []) {
+    for (const [id, x, y, z, yaw, pitch, crouch, veh, held, sw] of o.p || []) {
       if (id === g.me.id) continue;
       const P = g.players.get(id);
       if (!P) continue;
       ids.add(id);
-      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch, veh | 0, held);
+      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch, veh | 0, held, sw);
     }
     g.avatars.keep(ids);
     if (o.a) g.animals.netMove(o.a);
@@ -254,7 +254,7 @@ export class NetClient {
     this.posT = 0.1;
     const p = this.g.player;
     const d = this.g.drive;
-    const m = { t: 'pos', p: p.body.pos.map(r2), y: r2(p.yaw), pi: r2(p.pitch), sel: this.g.inv.sel, c: p.sneak ? 1 : 0, v: d ? vehicleIndex(d.id) : 0 };
+    const m = { t: 'pos', p: p.body.pos.map(r2), y: r2(p.yaw), pi: r2(p.pitch), sel: this.g.inv.sel, c: p.sneak ? 1 : 0, v: d ? vehicleIndex(d.id) : 0, sw: this.g.swingN | 0 };
     const sig = JSON.stringify(m);
     if (sig === this.lastPos && this.posQuiet > 0) { this.posQuiet--; return; }
     this.lastPos = sig; this.posQuiet = 10; // 가만히 있어도 1초에 한 번은 보낸다

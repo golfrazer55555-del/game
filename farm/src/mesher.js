@@ -29,7 +29,7 @@ for (const f of FACES) {
 export { FACES };
 
 const LEAFY = (id) => id === B.LEAVES || id === B.APPLE_LEAVES;
-const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER };
+const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER, tomato: T.TOMATO, potato: T.POTATO, pumpkin: T.PUMPKIN, strawberry: T.STRAWBERRY };
 
 function tileUV(tile, u, v) {
   const tx = tile % ATLAS, ty = (tile / ATLAS) | 0;

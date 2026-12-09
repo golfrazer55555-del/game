@@ -20,6 +20,10 @@ export const CROP = {
   wheat: { stage: 40 },
   carrot: { stage: 55 },
   clover: { stage: 35 },
+  potato: { stage: 50 },
+  tomato: { stage: 60 },
+  strawberry: { stage: 45 },
+  pumpkin: { stage: 80 },
   WET_TIME: 600,       // 물 준 밭이 젖어 있는 시간
 };
 
@@ -44,7 +48,7 @@ export const VARIANT_MUL = Object.fromEntries(MUTANTS.map((m) => [m.v, m.mul]));
 export const PRICES = {
   egg_gold: 90, milk_gold: 120,
   wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22,
-  wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12, feed: 1, cake: 30,
+  wheat: 3, carrot: 4, clover: 3, potato: 5, tomato: 6, strawberry: 8, pumpkin: 18, apple: 4, bread: 12, feed: 1, cake: 30,
 };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
 for (const f of FISH) PRICES[f.id] = f.price;
@@ -58,6 +62,10 @@ export const SHOP = [
   { id: 'seed_wheat', n: 5, price: 6 },
   { id: 'carrot', n: 3, price: 12 },
   { id: 'seed_clover', n: 5, price: 14 },
+  { id: 'potato', n: 3, price: 15 },
+  { id: 'seed_tomato', n: 5, price: 20 },
+  { id: 'seed_strawberry', n: 5, price: 26 },
+  { id: 'seed_pumpkin', n: 3, price: 36 },
   { id: 'apple', n: 3, price: 14 },
   { id: 'bread', n: 2, price: 26 },
   { id: 'dirt', n: 16, price: 8 },

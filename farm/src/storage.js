@@ -82,3 +82,23 @@ export async function clearSave(slot = 'single') {
 
 // 처음 읽은 저장본을 '바로 전 것'으로 기억해 둔다 (다음 저장 때 save.prev.json이 된다)
 export function rememberLoaded(obj, slot = 'single') { lastText[slot] = obj ? JSON.stringify(obj) : null; }
+
+// 기념사진 저장 (PNG data URL). 앱: 사진 폴더(Pictures/구름섬 목장), 안 되면 문서 폴더. 웹: 내려받기.
+// 어디에 저장했는지 글로 돌려준다 (실패하면 던진다)
+export async function savePicture(name, dataUrl) {
+  if (!native()) {
+    const a = document.createElement('a');
+    a.href = dataUrl; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    return '내려받기 폴더';
+  }
+  const data = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  try { await Filesystem.requestPermissions(); } catch { /* 안드로이드 11 이상은 묻지 않는다 */ }
+  try {
+    await Filesystem.writeFile({ path: `Pictures/구름섬 목장/${name}`, directory: Directory.ExternalStorage, data, recursive: true });
+    return '사진 › Pictures › 구름섬 목장';
+  } catch {
+    await Filesystem.writeFile({ path: `구름섬 목장/${name}`, directory: Directory.Documents, data, recursive: true });
+    return '파일 › Documents › 구름섬 목장';
+  }
+}

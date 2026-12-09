@@ -127,6 +127,18 @@ body.driving #cross, body.driving #held, body.driving #target, body.driving #b-r
 #emote-pick .eg canvas { width: 36px; height: 36px; image-rendering: pixelated; }
 #emote-pick .ek { margin-top: 6px; font-size: 10px; text-align: center; }
 body.emoting #cross, body.emoting #held { display: none; }
+#emote-pick .ep { display: flex; gap: 6px; margin-top: 6px; }
+#emote-pick .ep button { flex: 1; }
+#emote-pick.photo #ep-photo { background: var(--yel); color: #2a2018; }
+/* 기념사진: 찍는 동안 화면 글자를 모두 감춘다 */
+body.photo #hud > *:not(#photo-count) { visibility: hidden !important; }
+#photo-count { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 72px; font-weight: bold; color: #fff; text-shadow: 0 3px 0 #2a2018, 0 0 12px #0008; pointer-events: none; z-index: 9; }
+#photo-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0009; z-index: 30; }
+#photo-view[hidden] { display: none; }
+#photo-view .pv { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-width: calc(100vw - 40px); max-height: calc(100vh - 30px); }
+#photo-view img { max-width: 100%; max-height: calc(100vh - 110px); object-fit: contain; border: 3px solid #f6eedc; image-rendering: auto; }
+#photo-view .pb { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+#photo-view .pm { font-size: 11px; text-align: center; }
 body.view3 #held, body.view2 #held, body.view2 #cross { display: none; }
 #b-view { right: calc(var(--sr) + 22px); bottom: calc(var(--sb) + 150px); }
 body.driving #b-view { display: none; }
@@ -301,7 +313,8 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
     <div id="banner"></div>
     <div id="toasts"></div>
     <div id="place-bar" class="panel" hidden><div class="pw"><span class="pt"></span><span class="pk"></span></div><button id="place-rot" class="px-btn small" hidden>돌리기</button><button id="place-ok" class="px-btn small primary">여기에 놓기</button><button id="place-no" class="px-btn small">취소</button></div>
-    <div id="emote-pick" class="panel" hidden><div class="eg"></div><div class="dim ek"></div></div>
+    <div id="emote-pick" class="panel" hidden><div class="eg"></div><div class="ep"><button id="ep-photo" class="px-btn small">기념사진</button><button id="ep-plain" class="px-btn small" hidden>표현 없이 찍기</button></div><div class="dim ek"></div></div>
+    <div id="photo-count" hidden></div>
     <div id="drive-bar" class="panel" hidden>
       <div class="dr"><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-off" class="px-btn small">내리기</button></div>
       <div class="dr" id="drive-tasks"><button class="px-btn small dt" data-t="1">거두기</button><button class="px-btn small dt" data-t="2">갈기</button><button class="px-btn small dt" data-t="4">물주기</button><button class="px-btn small dt" data-t="8">심기</button><button id="drive-seed" class="px-btn small"></button></div>
@@ -324,6 +337,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
       <div id="chat-quick"></div>
     </div>
   </div>
+  <div id="photo-view" hidden><div class="pv panel"><img id="photo-img" alt="기념사진"><div class="dim pm" id="photo-msg"></div><div class="pb"><button id="photo-save" class="px-btn primary">저장하기</button><button id="photo-again" class="px-btn">다시 찍기</button><button id="photo-close" class="px-btn">닫기</button></div></div></div>
   <div id="sheet-layer" hidden>
     <div class="sheet panel">
       <div class="sheet-head"><h2 id="sheet-title"></h2><button id="sheet-close" class="px-btn small">닫기</button></div>

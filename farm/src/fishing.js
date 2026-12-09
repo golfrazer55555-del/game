@@ -65,6 +65,10 @@ export const DISHES = [
   { id: 'dish_pie', name: '사과파이', price: 64, need: { apple: 3, wheat: 2, egg: 1 }, desc: '달콤한 사과파이. 비싸게 팔려요.' },
   { id: 'dish_stew', name: '생선 매운탕', price: 75, need: { fish: 2, carrot: 2 }, buff: { fish: 300 }, desc: '얼큰한 매운탕. 먹으면 5분 동안 낚시 기운이 나요.' },
   { id: 'dish_risotto', name: '송로버섯 리조또', price: 120, need: { truffle: 1, milk: 1, wheat: 2 }, desc: '향긋한 송로버섯 리조또. 아주 비싸게 팔려요.' },
+  { id: 'dish_hashbrown', name: '감자전', price: 40, need: { potato: 3, egg: 1 }, desc: '바삭한 감자전. 그냥 팔아도 좋아요.' },
+  { id: 'dish_tomatostew', name: '토마토 스튜', price: 72, need: { tomato: 2, potato: 2, carrot: 1 }, buff: { speed: 240 }, desc: '새콤한 토마토 스튜. 먹으면 4분 동안 걸음이 빨라져요.' },
+  { id: 'dish_strawmilk', name: '딸기 우유', price: 52, need: { strawberry: 3, milk: 1 }, buff: { speed: 120 }, desc: '달콤한 딸기 우유. 먹으면 2분 동안 걸음이 빨라져요.' },
+  { id: 'dish_porridge', name: '호박죽', price: 70, need: { pumpkin: 1, milk: 1 }, buff: { fish: 240 }, desc: '따끈한 호박죽. 먹으면 4분 동안 낚시 기운이 나요.' },
   { id: 'dish_goldcarp', name: '황금잉어 찜', price: 1500, need: { fish_gold: 1, carrot: 2 }, buff: { fish: 600, speed: 600 }, desc: '전설의 요리. 먹으면 10분 동안 낚시 기운과 빠른 걸음이 함께 나요.' },
 ];
 export const DISH_BY = Object.fromEntries(DISHES.map((d) => [d.id, d]));

@@ -126,7 +126,8 @@ export class Avatars {
 
   // pos: 발 위치, yaw: 바라보는 쪽 (플레이어와 같은 뜻)
   // held: 손에 든 물건 (아이템 이름, 없으면 '')
-  set(id, name, color, pos, yaw, pitch, crouch, veh = 0, held = '') {
+  // sw: 팔 휘두른 횟수 (바뀌면 한 번 휘두른다)
+  set(id, name, color, pos, yaw, pitch, crouch, veh = 0, held = '', sw) {
     let a = this.map.get(id);
     if (a && (a.name !== name || a.color !== color)) { this.remove(id); a = null; }
     if (!a) { a = this.make(id, name, color); this.map.set(id, a); }
@@ -134,6 +135,7 @@ export class Avatars {
     a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0; a.crouch = !!crouch && !veh;
     this.ride(a, veh | 0);
     this.hold(a, veh ? '' : held);
+    if (Number.isInteger(sw)) { if (Number.isInteger(a.swN) && sw !== a.swN && !veh) a.swingT = 0.28; a.swN = sw; }
     return a;
   }
   // 손에 든 물건: 아이콘 그림을 오른손에 붙인다 (농기계를 타면 감춘다)

@@ -171,6 +171,7 @@ export class NetHost {
     P.crouch = !!o.c;
     P.veh = Number.isInteger(o.v) && o.v >= 0 && o.v <= 4 ? o.v : 0;
     if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.inv.sel = o.sel;
+    if (Number.isInteger(o.sw)) P.swingN = o.sw;
   }
 
   use(P, o) {
@@ -263,7 +264,7 @@ export class NetHost {
     for (const P of g.players.values()) {
       if (P.local || !P.online || !P.body) continue;
       ids.add(P.id);
-      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch, P.veh | 0, heldOf(P));
+      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch, P.veh | 0, heldOf(P), P.swingN | 0);
     }
     g.avatars.keep(ids);
     this.infoT -= dt;
@@ -291,8 +292,8 @@ export class NetHost {
     if (g.dogs.list.length) msg.g = g.dogs.snapList();
     for (const P of g.players.values()) {
       if (!P.online) continue;
-      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0, g.drive ? vehicleIndex(g.drive.id) : 0, heldOf(P)]);
-      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0, P.veh | 0, heldOf(P)]);
+      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0, g.drive ? vehicleIndex(g.drive.id) : 0, heldOf(P), g.swingN | 0]);
+      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0, P.veh | 0, heldOf(P), P.swingN | 0]);
     }
     const a = [];
     for (const an of g.animals.list) {

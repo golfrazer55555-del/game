@@ -151,6 +151,21 @@ export class UI {
     $('dev-chip').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'dev'); });
     $('b-emote').addEventListener('click', () => this.emotePick(!this.emoteOpen));
     $('b-view').addEventListener('click', () => this.g.cycleView());
+    // 기념사진: 표현 창의 '기념사진'을 켜고 표현을 고르면 찍는다
+    this.photoPick = false;
+    $('ep-photo').addEventListener('click', () => this.setPhotoPick(!this.photoPick));
+    $('ep-plain').addEventListener('click', () => this.g.photo(null));
+    $('photo-close').addEventListener('click', () => this.g.photoEnd());
+    $('photo-again').addEventListener('click', () => { const e = this.g.photoMode && this.g.photoMode.e; this.g.photoEnd(); this.g.photo(e); });
+    $('photo-save').addEventListener('click', async () => {
+      const b = $('photo-save');
+      if (b.disabled) return;
+      b.disabled = true;
+      const r = await this.g.photoSave();
+      $('photo-msg').textContent = r ? r.msg : '';
+      b.disabled = !!(r && r.ok);
+      if (r && r.ok) b.textContent = '저장했어요';
+    });
     // 채팅 (같이하기)
     this.chatLines = []; this.chatOpen = false;
     $('b-chat').addEventListener('click', () => this.openChat());
@@ -226,6 +241,7 @@ export class UI {
     if (this.sheet && this.sheet.kind === 'menu' && this.sheet.tab === 'room') this.netRefresh();
   }
   swing() {
+    this.g.swingN = (this.g.swingN | 0) + 1; // 같이하기: 다른 사람 화면에서도 내 팔을 휘두른다
     // 3인칭·2인칭: 내 모습도 팔을 휘두른다
     const me = this.g.selfAv && this.g.selfAv.map.get('me');
     if (me) me.swingT = 0.28;
@@ -336,7 +352,7 @@ export class UI {
     this.emoteOpen = !!open;
     el.hidden = !open;
     $('b-emote').classList.toggle('on', !!open);
-    if (!open) return;
+    if (!open) { if (this.photoPick) this.setPhotoPick(false); return; }
     const grid = el.querySelector('.eg');
     if (!grid.children.length) {
       EMOTES.forEach((e, i) => {
@@ -345,11 +361,37 @@ export class UI {
         b.appendChild(emoteCanvas(e.id, 3).cloneNode());
         b.firstChild.getContext('2d').drawImage(emoteCanvas(e.id, 3), 0, 0);
         const t = document.createElement('span'); t.textContent = `${i + 1} ${e.n}`; b.appendChild(t);
-        b.addEventListener('click', () => this.g.emote(e.id));
+        b.addEventListener('click', () => (this.photoPick ? this.g.photo(e.id) : this.g.emote(e.id)));
         grid.appendChild(b);
       });
     }
-    el.querySelector('.ek').textContent = this.g.input.touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '숫자 1~8로 골라요 · V로 닫기';
+    this.setPhotoPick(false);
+  }
+  // 표현 창: 기념사진 고르기를 켜고 끄기 (켜면 표현을 고를 때 사진을 찍는다)
+  setPhotoPick(on) {
+    this.photoPick = !!on;
+    const el = $('emote-pick');
+    el.classList.toggle('photo', this.photoPick);
+    $('ep-plain').hidden = !this.photoPick;
+    const touch = this.g.input.touch;
+    el.querySelector('.ek').textContent = this.photoPick
+      ? (touch ? '찍을 때 할 표현을 골라요. 앞에서 나를 찍어요' : '찍을 때 할 표현을 1~8로 골라요 · 0: 표현 없이 · P: 그만')
+      : (touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '숫자 1~8로 골라요 · P: 기념사진 · V로 닫기');
+  }
+  // 기념사진: 셋·둘·하나 (빈 글이면 감춘다)
+  photoCount(t) {
+    const el = $('photo-count');
+    if (el.textContent !== t) el.textContent = t;
+    el.hidden = !t;
+  }
+  // 찍은 사진 보기 (null이면 닫는다)
+  photoShow(url) {
+    const v = $('photo-view');
+    v.hidden = !url;
+    if (!url) { $('photo-img').removeAttribute('src'); return; }
+    $('photo-img').src = url;
+    $('photo-msg').textContent = this.g.input.touch ? '저장하면 사진 앱의 「구름섬 목장」 폴더에서 볼 수 있어요' : '저장하면 내려받기 폴더에 PNG로 저장돼요';
+    const b = $('photo-save'); b.disabled = false; b.textContent = '저장하기';
   }
   sneakLabel(t) { const sb = this.el.sneakBtn; if (sb && sb.textContent !== t) sb.textContent = t; }
   // 농기계 운전 중 위쪽 막대: 이름 · 한 일 · 일하기 켜고 끄기 · 내리기
@@ -363,7 +405,7 @@ export class UI {
     b.querySelector('.dn').textContent = `${it.name} ${n}×${n}`;
     const c = d.n, pc = !this.g.input.touch;
     const names = TASKS.filter(([bit]) => d.tasks & bit).map(([, n]) => n);
-    b.querySelector('.ds').textContent = !d.work ? '일하기가 꺼져 있어요 (그냥 달리기)' : !names.length ? '아래에서 할 일을 하나 이상 골라요'
+    b.querySelector('.ds').textContent = !d.work ? `일하기가 꺼져 있어요 · ${pc ? 'F' : '일하기 단추'}로 켜요` : !names.length ? '아래에서 할 일을 하나 이상 골라요'
       : d.high ? `너무 높아요: 땅에서 ${FLY.WORK}칸 안으로 내려가면 일해요 (${pc ? 'Shift' : '▼'})`
       : c.reaped + c.tilled + c.sown ? `거두기 ${c.reaped} · 갈기 ${c.tilled} · 심기 ${c.sown}` : `지나가는 자리를 ${names.join(' · ')}`;
     const wk = $('drive-work');
@@ -1645,12 +1687,13 @@ export class UI {
     body.innerHTML = `<div class="help">
       <h3>조작</h3>
       <table>
-        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요 · 표현: 감정 표현 고르기<br>시점: 1인칭 → 3인칭(뒤에서) → 2인칭(앞에서 나를 봄) · 장식을 놓을 때 <b>돌리기</b>로 방향 고르기<br>농기계: 위 막대에서 할 일(여러 개)·씨앗 고르기 · 구름 농사선은 ▲ 누르고 있기: 오르기, ▼ 누르고 있기: 내려가기</td></tr>
-        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · V: 감정 표현(그다음 1~8) · Esc: 메뉴<br>C: 시점(1인칭 → 3인칭 → 2인칭) · Q: 장식 돌리기(놓기 전 미리 보기에서) · Enter·F: 여기에 놓기<br>농기계 운전: W·S 앞뒤 · A·D·마우스 방향 · 1~4 할 일(거두기·갈기·물주기·심기) 켜고 끄기 · 5 심을 씨앗 · F 일하기 켜고 끄기 · Shift 내리기<br>구름 농사선: 스페이스 오르기 · Shift 누르고 있기 내려가기 · 땅에서 Shift 한 번 더: 내리기</td></tr>
+        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요 · 표현: 감정 표현 고르기(아래 <b>기념사진</b>)<br>시점: 1인칭 → 3인칭(뒤에서) → 2인칭(앞에서 나를 봄) · 장식을 놓을 때 <b>돌리기</b>로 방향 고르기<br>농기계: 위 막대에서 할 일(여러 개)·씨앗 고르기 · 구름 농사선은 ▲ 누르고 있기: 오르기, ▼ 누르고 있기: 내려가기</td></tr>
+        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · V: 감정 표현(그다음 1~8, P: 기념사진) · Esc: 메뉴<br>C: 시점(1인칭 → 3인칭 → 2인칭) · Q: 장식 돌리기(놓기 전 미리 보기에서) · Enter·F: 여기에 놓기<br>농기계 운전: W·S 앞뒤 · A·D·마우스 방향 · 1~4 할 일(거두기·갈기·물주기·심기) 켜고 끄기 · 5 심을 씨앗 · F 일하기 켜고 끄기 · Shift 내리기<br>구름 농사선: 스페이스 오르기 · Shift 누르고 있기 내려가기 · 땅에서 Shift 한 번 더: 내리기</td></tr>
       </table>
       <h3>농사</h3>
       괭이로 풀밭을 갈고 → 씨앗을 심고 → 물뿌리개로 물을 줍니다. <b>젖은 밭에서만</b> 자라고, 하루가 지나면 말라요.<br>
-      다 자란 작물(밀은 노랗게, 당근은 주황 뿌리, 클로버는 꽃)을 탭하면 거둡니다.
+      다 자란 작물(밀은 노랗게, 당근은 주황 뿌리, 클로버는 꽃)을 탭하면 거둡니다.<br>
+      상점에서 <b>감자 · 토마토 씨앗 · 딸기 모종 · 호박씨</b>도 팔아요. 감자는 그대로 심고, 토마토·딸기·호박은 거두면 씨앗도 나와요. 호박은 오래 자라는 대신 비싸게 팔려요. 새 작물로 조리대에서 감자전·토마토 스튜·딸기 우유·호박죽을 만들어요.
       <h3>동물</h3>
       야생 동물은 좋아하는 먹이로 길들여요: <b>닭 → 밀 씨앗 · 양 → 클로버 · 소 → 당근 · 돼지 → 사과 · 토끼 → 당근 · 오리 → 빵</b>.<br>
       사과는 나뭇잎(특히 과수원섬의 사과나무)을 캐면 나오고, 사과나무 아래에 가끔 떨어져요. 빵은 밀 3개로 만들어요.<br>
@@ -1672,7 +1715,7 @@ export class UI {
       출하 상자의 <b>건축</b> 탭에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
       <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>자동 수확기</b>(둘레 9×9칸 다 자란 작물을 거두어 모으고 다시 심음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩, ${BAG.PRICES.length}단계).<br>
       범위가 있는 시설(스프링클러·급식기·육아방·수거함·자동 수확기)은 놓을 곳을 탭하면 <b>닿는 넓이가 선으로</b> 보여요. 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>를 누르면 놓아요.<br>
-      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 탭하면 <b>올라타서 운전</b>해요(뒤에서 보는 화면). 지나가는 자리를 거두고·갈고·물 주고·씨 뿌려요. 운전하면서 위 막대에서 <b>할 일</b>(거두기·갈기·물주기·심기, 여러 개 함께)과 <b>심을 씨앗</b>을 골라요. 씨앗이 '자동'이면 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요. 고른 것은 다음에 탈 때도 그대로예요. 구름 농사선은 섬 사이 하늘을 날고, 땅에서 ${FLY.WORK}칸 안으로 내려가야 일해요.<br>
+      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 탭하면 <b>올라타서 운전</b>해요(뒤에서 보는 화면). 지나가는 자리를 거두고·갈고·물 주고·씨 뿌려요. 운전하면서 위 막대에서 <b>할 일</b>(거두기·갈기·물주기·심기, 여러 개 함께)과 <b>심을 씨앗</b>을 골라요. 씨앗이 '자동'이면 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요. 고른 것은 다음에 탈 때도 그대로예요. 탈 때는 <b>일하기가 꺼져</b> 있어서 그냥 달리고, <b>일하기</b>(PC: F)를 켜야 일해요. 구름 농사선은 섬 사이 하늘을 날고, 땅에서 ${FLY.WORK}칸 안으로 내려가야 일해요.<br>
       상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요 (씨앗·블록처럼 많이 쌓이는 것만).
       <h3>목장개 · 장식</h3>
       출하 상자의 <b>개</b> 탭에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
@@ -1681,7 +1724,8 @@ export class UI {
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
       <h3>감정 표현</h3>
-      오른쪽 위 <b>표현</b>(PC: V)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.
+      오른쪽 위 <b>표현</b>(PC: V)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.<br>
+      <b>기념사진</b>: 표현 창에서 <b>기념사진</b>을 누르고(PC: V 다음 P) 표현을 고르면, 사진기가 앞에서 나를 비추고 셋·둘·하나 뒤 그 표현을 하는 모습을 찍어요(화면 글자는 빼고, 아래에 목장 이름과 날짜). <b>저장하기</b>를 누르면 휴대폰은 사진 앱의 「구름섬 목장」 폴더에, PC는 내려받기 폴더에 저장돼요.
       <h3>구름마을 (게시판 → 마을)</h3>
       코인을 기부해 마을 건물을 지어요. 다 지으면 출하 상자 옆에 생기고, 탭해서 열어요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>

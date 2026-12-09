@@ -25,7 +25,7 @@ export const TASK = { HARVEST: 1, TILL: 2, WATER: 4, PLANT: 8 };
 export const TASK_ALL = 15;
 export const TASKS = [[TASK.HARVEST, '거두기'], [TASK.TILL, '갈기'], [TASK.WATER, '물주기'], [TASK.PLANT, '심기']];
 // 심을 수 있는 씨앗 (고르기 차례)
-export const MACHINE_SEEDS = ['seed_wheat', 'carrot', 'seed_clover'];
+export const MACHINE_SEEDS = ['seed_wheat', 'carrot', 'seed_clover', 'potato', 'seed_tomato', 'seed_strawberry', 'seed_pumpkin'];
 export const cleanTasks = (t) => (Number.isFinite(+t) ? (+t | 0) & TASK_ALL : TASK_ALL);
 export const cleanSeed = (s) => (MACHINE_SEEDS.includes(s) ? s : '');
 

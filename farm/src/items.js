@@ -62,6 +62,13 @@ export const ITEMS = {
   carrot:     { name: '당근', kind: 'seed', crop: 'carrot', food: true, sell: true },
   wheat:      { name: '밀', kind: 'food', food: true, sell: true },
   clover:     { name: '클로버', kind: 'food', food: true, sell: true },
+  potato:     { name: '감자', kind: 'seed', crop: 'potato', sell: true, desc: '심으면 감자가 자라요. 요리 재료예요.' },
+  seed_tomato:{ name: '토마토 씨앗', kind: 'seed', crop: 'tomato' },
+  tomato:     { name: '토마토', kind: 'food', sell: true, desc: '요리 재료예요. 그냥 팔아도 돼요.' },
+  seed_strawberry: { name: '딸기 모종', kind: 'seed', crop: 'strawberry' },
+  strawberry: { name: '딸기', kind: 'food', sell: true, desc: '달콤한 딸기. 요리 재료예요.' },
+  seed_pumpkin: { name: '호박씨', kind: 'seed', crop: 'pumpkin' },
+  pumpkin:    { name: '호박', kind: 'food', sell: true, stack: 16, desc: '오래 자라는 만큼 비싸게 팔려요. 요리 재료예요.' },
   apple:      { name: '사과', kind: 'food', food: true, sell: true, desc: '나뭇잎을 캐면 가끔 나와요. 돼지가 좋아해요.' },
   bread:      { name: '빵', kind: 'food', food: true, sell: true, desc: '밀 3개로 만들어요. 오리를 길들일 수 있어요.' },
 

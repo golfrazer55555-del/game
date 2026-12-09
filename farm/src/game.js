@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
 import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable } from './items.js';
-import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF } from './world.js';
+import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF, CROP_NAME, CROP_COL } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
 import { meshChunk, decorFacing } from './mesher.js';
 import { unstick, escape, collides, moveBody } from './physics.js';
@@ -21,7 +21,7 @@ import { Audio } from './audio.js';
 import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS } from './genetics.js';
-import { loadCandidates, writeSave, clearSave, rememberLoaded } from './storage.js';
+import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture } from './storage.js';
 import { lan } from './net/lan.js';
 import { NetHost, cleanName } from './net/host.js';
 import { cleanChat } from './net/rpc.js';
@@ -40,6 +40,8 @@ import { FishView } from './fishview.js';
 const SET_KEY = 'cloudisle.settings.v1';
 // 3인칭·2인칭 사진기: 뒤로 BACK, 오른쪽 SIDE, 위로 UP / 앞에서 FRONT (칸)
 const VIEW = { BACK: 3.3, SIDE: 0.6, UP: 0.35, FRONT: 2.6 };
+// 기념사진: 사진기 거리, 셋·둘·하나 세는 시간, 표현을 시작하고 찍기까지
+const PHOTO = { DIST: 3.0, COUNT: 1.8, POSE: 0.9 };
 const VIEW_NAME = ['1인칭', '3인칭 (뒤에서)', '2인칭 (앞에서 나를 봐요)'];
 const PROFILE_KEY = 'cloudisle.profile.v1'; // 같이하기에서 쓰는 이 기기의 이름표 (id, 별명)
 const MP_TIPS_KEY = 'cloudisle.mptips.v1';   // 같이하기 참가자로 본 안내
@@ -249,6 +251,7 @@ export class Game {
     if (this.scene) this.hideGhost();
     if (this.drive) { this.drive = null; document.body.classList.remove('driving'); this.ui.driveBar(null); this.input.sneakHold = false; this.input.touchSneak = false; }
     this.emoteView = null; document.body.classList.remove('emoting');
+    if (this.photoMode) { this.photoMode = null; document.body.classList.remove('photo'); this.ui.photoCount(''); this.ui.photoShow(null); }
     if (this.selfAv) this.selfAv.clear();
     this.endFish();
     this.me.buffs = {};
@@ -611,9 +614,12 @@ export class Game {
     if (!this.playing) return false;
     // 채팅 칸이 열려 있으면 Esc로 닫기만 한다
     if (this.ui.chatOpen) { if (code === 'Escape') { this.ui.closeChat(); return true; } return false; }
+    if (this.photoMode) { if (code === 'Escape' && this.photoMode.shot) this.photoEnd(); return true; }
     if (this.ui.emoteOpen && !this.ui.isOpen) {
       const k = EMOTE_KEYS.indexOf(code);
-      if (k >= 0) { this.emote(EMOTES[k].id); return true; }
+      if (k >= 0) { if (this.ui.photoPick) this.photo(EMOTES[k].id); else this.emote(EMOTES[k].id); return true; }
+      if (code === 'KeyP') { this.ui.setPhotoPick(!this.ui.photoPick); return true; }
+      if (code === 'Digit0' && this.ui.photoPick) { this.photo(null); return true; }
       if (code === 'Escape' || code === 'KeyV') { this.ui.emotePick(false); return true; }
     }
     if (code === 'KeyV' && !this.ui.isOpen) { this.ui.emotePick(true); return true; }
@@ -794,6 +800,7 @@ export class Game {
     input.poll();
     const look = input.takeLook();
     const wh = input.takeWheel();
+    if (this.photoMode) { this.photoStep(dt); return; }
     if (wh) this.selectSlot((this.inv.sel + wh + 9) % 9);
     if (this.drive && this.driveStep(dt, look)) { this.stepRest(dt); return; }
     p.yaw -= look.dx;
@@ -937,6 +944,74 @@ export class Game {
     a.tag.visible = false; a.live = 0; a.root.visible = true;
     this.selfAv.emote('me', e);
     this.sound('click');
+  }
+  // ───── 기념사진: 앞에서 나를 보는 사진기 + 감정 표현. 화면 글자 없이 찍어 저장한다 ─────
+  photo(e = null) {
+    if (!this.playing || this.photoMode) return;
+    if (this.drive) { this.toast('농기계에서 내린 뒤 찍어요'); return; }
+    this.ui.emotePick(false);
+    if (this.emoteView) this.endEmoteView();
+    this.cancelPlace();
+    this.photoMode = { t: 0, e: EMOTE[e] ? e : null, posed: false, shot: false, url: null };
+    document.body.classList.add('photo');
+    this.sound('click');
+  }
+  photoStep(dt) {
+    const m = this.photoMode, p = this.player, b = p.body;
+    m.t += dt;
+    const tgt = [b.pos[0], b.pos[1] + 1.15, b.pos[2]];
+    const [fx, fz] = p.forward();
+    const dir = [fx * 0.95, 0.31, fz * 0.95];
+    const far = this.camRoom(tgt, dir, PHOTO.DIST);
+    this.camera.position.set(tgt[0] + dir[0] * far, tgt[1] + dir[1] * far, tgt[2] + dir[2] * far);
+    this.camera.lookAt(tgt[0], tgt[1] - 0.05, tgt[2]);
+    if (!m.posed && m.t >= PHOTO.COUNT) {
+      m.posed = true;
+      if (m.e) { this.emoteAt = 0; this.emote(m.e); this.emoteView = null; document.body.classList.remove('emoting'); }
+    }
+    const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, 0, false, 0, this.inv.held ? this.inv.held.id : '');
+    a.pos = b.pos.slice(); a.target = b.pos.slice(); a.yaw = a.tyaw = p.yaw; a.tag.visible = false; a.live = 0; a.root.visible = true;
+    this.selfAv.update(dt, this.sky.daylight);
+    this.ui.photoCount(m.posed ? '' : String(Math.max(1, Math.ceil((PHOTO.COUNT - m.t) / (PHOTO.COUNT / 3)))));
+    if (m.posed && !m.shot && m.t >= PHOTO.COUNT + (m.e ? PHOTO.POSE : 0.15)) {
+      m.shot = true;
+      m.url = this.photoShot();
+      this.sound('click');
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.ui.photoShow(m.url);
+    }
+  }
+  // 지금 화면을 그려서 사진으로 (아래에 목장 이름과 날짜 띠)
+  photoShot() {
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement, w = src.width, h = src.height;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.drawImage(src, 0, 0);
+    const s = h / 360, bar = Math.round(26 * s), day = Math.floor(this.time / TIME.DAY) + 1;
+    x.fillStyle = 'rgba(30, 22, 14, 0.55)'; x.fillRect(0, h - bar, w, bar);
+    x.font = `bold ${Math.round(13 * s)}px Galmuri11, sans-serif`; x.textBaseline = 'middle';
+    x.fillStyle = '#f6c443'; x.fillText('구름섬 목장', 10 * s, h - bar / 2);
+    x.textAlign = 'right'; x.fillStyle = '#f6eedc'; x.fillText(`${this.myName} · ${day}일차`, w - 10 * s, h - bar / 2);
+    return c.toDataURL('image/png');
+  }
+  async photoSave() {
+    const m = this.photoMode;
+    if (!m || !m.url) return null;
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const name = `cloudisle-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
+    try { const where = await savePicture(name, m.url); return { ok: true, msg: `저장했어요: ${where}` }; }
+    catch (err) { return { ok: false, msg: '저장하지 못했어요. 저장 공간이나 권한을 확인해 주세요.' }; }
+  }
+  photoEnd() {
+    if (!this.photoMode) return;
+    this.photoMode = null;
+    document.body.classList.remove('photo');
+    this.ui.photoCount('');
+    this.ui.photoShow(null);
+    if (!this.camMode && !this.drive && !this.emoteView) this.selfAv.clear();
+    if (!this.input.touch) this.input.requestLock();
   }
   // 둘레의 길들인 동물이 반긴다
   emoteReact(pos, e) {
@@ -1568,7 +1643,7 @@ export class Game {
       if (h.id === B.CROP) {
         const c = this.world.crop(h.x, h.y, h.z);
         if (!c) return null;
-        const nm = { wheat: '밀', carrot: '당근', clover: '클로버' }[c.kind];
+        const nm = CROP_NAME[c.kind] || '작물';
         const below = this.world.get(h.x, h.y - 1, h.z);
         const st = c.stage >= 3 ? '다 자랐어요! 탭해서 거두기' : below === B.FARM_WET ? `자라는 중 (${c.stage + 1}/4)` : below === B.FARM ? `물이 필요해요 (${c.stage + 1}/4)` : '야생';
         return `<div class="tn">${nm}</div><div class="dim">${st}</div>`;
@@ -2169,7 +2244,7 @@ export class Game {
       this.questEvent('harvest', c.kind);
       this.fx.sparkle(x + 0.5, y + 0.3, z + 0.5, 4);
     }
-    this.fx.burst(x, y, z, c.kind === 'carrot' ? 0xec8028 : c.kind === 'wheat' ? 0xe0bc50 : 0x6ab050, 6);
+    this.fx.burst(x, y, z, CROP_COL[c.kind] || 0x6ab050, 6);
     this.sound('pickup');
   }
 
@@ -2181,7 +2256,7 @@ export class Game {
     let k = 0;
     for (const [x, y, z, kind] of list) {
       if (k >= 12 || Math.hypot(x - p[0], z - p[2]) > 24) continue;
-      this.fx.burst(x, y, z, kind === 'carrot' ? 0xec8028 : kind === 'wheat' ? 0xe0bc50 : 0x6ab050, 3);
+      this.fx.burst(x, y, z, CROP_COL[kind] || 0x6ab050, 3);
       k++;
     }
     list.length = 0;
@@ -2192,8 +2267,7 @@ export class Game {
   machineWork(gx, gy, gz, R, opts = {}) {
     const res = machineWork(this.world, this.inv, gx, gy, gz, R, this.time, this.r, (id, n) => this.give(id, n), opts);
     const { reaped, tilled, wet, sown } = res;
-    const col = { carrot: 0xec8028, wheat: 0xe0bc50 };
-    reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 6) this.fx.burst(x, y, z, col[kind] || 0x6ab050, 3); });
+    reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 6) this.fx.burst(x, y, z, CROP_COL[kind] || 0x6ab050, 3); });
     tilled.forEach(([x, y, z], i) => { this.questEvent('till'); if (i < 6) this.fx.burst(x, y + 0.6, z, 0x7a5434, 2); });
     if (wet) this.questEvent('water', null, wet);
     for (let i = 0; i < sown; i++) this.questEvent('plant');
@@ -2237,7 +2311,7 @@ export class Game {
     if (this.emoteView) this.endEmoteView();
     this.player.fly = false;
     this.player.sneak = false;
-    this.drive = { id, area: ITEMS[id].area, work: true, speed: 0, cell: '', workT: 0, sel: this.inv.sel, sk: this.input.sneak, lift: 0, n: { reaped: 0, tilled: 0, sown: 0, wet: 0 },
+    this.drive = { id, area: ITEMS[id].area, work: false, speed: 0, cell: '', workT: 0, sel: this.inv.sel, sk: this.input.sneak, lift: 0, n: { reaped: 0, tilled: 0, sown: 0, wet: 0 },
       tasks: cleanTasks(this.settings.mTasks), seed: cleanSeed(this.settings.mSeed) };
     this.input.sneakHold = !!v.fly; // 나는 농기계: 웅크리기 단추를 누르고 있는 동안 내려간다
     b.hw = v.hw;

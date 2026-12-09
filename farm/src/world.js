@@ -8,11 +8,17 @@ import { Inventory, ITEMS } from './items.js';
 const FAC = { [B.SPRINKLER]: 'sprinklers', [B.FEEDER]: 'feeders', [B.NURSERY]: 'nurseries', [B.COLLECTOR]: 'collectors', [B.HARVESTER]: 'harvesters' };
 
 // 작물을 거두면 나오는 것 [[아이템, 개수]] (다 자랐을 때)
-export const SEED_OF = { wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover' };
+export const SEED_OF = { wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover', potato: 'potato', tomato: 'seed_tomato', strawberry: 'seed_strawberry', pumpkin: 'seed_pumpkin' };
+export const CROP_NAME = { wheat: '밀', carrot: '당근', clover: '클로버', potato: '감자', tomato: '토마토', strawberry: '딸기', pumpkin: '호박' };
+export const CROP_COL = { wheat: 0xe0bc50, carrot: 0xec8028, clover: 0x6ab050, potato: 0xb08450, tomato: 0xde3428, strawberry: 0xe22e3c, pumpkin: 0xe88424 };
 export function cropYield(kind, r = Math.random) {
   if (kind === 'wheat') return [['wheat', 1 + (r() < 0.3 ? 1 : 0)], ['seed_wheat', 1 + (r() < 0.6 ? 1 : 0)]];
   if (kind === 'carrot') return [['carrot', 2 + (r() < 0.5 ? 1 : 0)]];
   if (kind === 'clover') return [['clover', 2], ['seed_clover', 1 + (r() < 0.3 ? 1 : 0)]];
+  if (kind === 'potato') return [['potato', 2 + (r() < 0.6 ? 1 : 0)]];
+  if (kind === 'tomato') return [['tomato', 2 + (r() < 0.4 ? 1 : 0)], ['seed_tomato', 1]];
+  if (kind === 'strawberry') return [['strawberry', 3 + (r() < 0.3 ? 1 : 0)], ['seed_strawberry', 1]];
+  if (kind === 'pumpkin') return [['pumpkin', 1], ['seed_pumpkin', 1 + (r() < 0.5 ? 1 : 0)]];
   return [];
 }
 

@@ -30,6 +30,7 @@ export const T = {
   WOOL_V: 68, WOOL_Y: 69, WOOL_E: 70, WOOL_Q: 71, WOOL_D: 72, WOOL_Z: 73, WOOL_F: 74, WOOL_I: 75,
   HARVESTER_TOP: 76, HARVESTER_SIDE: 77,
   KITCHEN_TOP: 78, KITCHEN_SIDE: 79,
+  TOMATO: 80, POTATO: 84, PUMPKIN: 88, STRAWBERRY: 92, // 작물: 4단계씩
 };
 
 // shape: cube | cross | fence | trough | bed | water | door | slab | model | none

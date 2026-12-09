@@ -4,7 +4,7 @@ import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
 
-const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple'];
+const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple', 'potato', 'tomato', 'strawberry', 'pumpkin'];
 const RIVALS = ['이웃 목장 철수', '언덕 너머 영희', '바닷가 할아버지', '도시에서 온 지훈', '꽃집 수아', '방앗간 아저씨', '구름마을 이장님'];
 export const THEMES = { size: '가장 큰', yld: '생산량이 가장 좋은', temper: '가장 온순한', beauty: '가장 아름다운' };
 
