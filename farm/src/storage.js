@@ -6,10 +6,12 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 
-// 저장 칸: 혼자 하기(single)와 같이하기(multi, 방장 폰에만 저장)는 따로 둔다
+// 저장 칸: 혼자 하기(single)와 같이하기(multi, 방장 폰에만 저장), 개발자용(dev)은 따로 둔다
 const SLOTS = {
   single: { key: 'cloudisle.save.v1', keyPrev: 'cloudisle.save.prev.v1', file: 'cloudisle/save.json', filePrev: 'cloudisle/save.prev.json' },
   multi: { key: 'cloudisle.multi.v1', keyPrev: 'cloudisle.multi.prev.v1', file: 'cloudisle/multi.json', filePrev: 'cloudisle/multi.prev.json' },
+  // 개발자용 세계 (시작 화면 오른쪽 아래, 비밀번호)
+  dev: { key: 'cloudisle.dev.v1', keyPrev: 'cloudisle.dev.prev.v1', file: 'cloudisle/dev.json', filePrev: 'cloudisle/dev.prev.json' },
 };
 const DIR = Directory.Data;
 

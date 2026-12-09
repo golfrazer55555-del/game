@@ -1,5 +1,6 @@
 // 밸런스 값은 되도록 이 파일 한 곳에서 조정한다.
 import { MUTANTS } from './mutants.js';
+import { FISH, DISHES } from './fishing.js';
 export const WORLD = { SX: 128, SY: 64, SZ: 128, CHUNK: 16 };
 
 export const TIME = {
@@ -46,6 +47,8 @@ export const PRICES = {
   wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12, feed: 1, cake: 30,
 };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
+for (const f of FISH) PRICES[f.id] = f.price;
+for (const d of DISHES) PRICES[d.id] = d.price;
 for (const k in PRODUCT_PRICE) {
   PRICES[k] = PRODUCT_PRICE[k];
   for (const v in VARIANT_MUL) PRICES[`${k}_${v}`] ??= Math.round(PRODUCT_PRICE[k] * VARIANT_MUL[v]);
@@ -63,6 +66,27 @@ export const SHOP = [
   { id: 'nametag', n: 1, price: 10 },
   { id: 'trough', n: 1, price: 15 },
   { id: 'bed', n: 1, price: 40 },
+  { id: 'fishing_rod', n: 1, price: 120 },
+  { id: 'kitchen', n: 1, price: 300 },
+];
+
+// 목장개 (출하 상자 → 개)
+export const SHOP_PET = [
+  { id: 'dog_collie', n: 1, price: 1200 },
+  { id: 'dog_corgi', n: 1, price: 800 },
+  { id: 'dog_shiba', n: 1, price: 800 },
+  { id: 'dog_golden', n: 1, price: 1000 },
+];
+
+// 장식 (출하 상자 → 장식): 돈이 많을 때 목장을 꾸미는 큰 장식물
+export const SHOP_DECOR = [
+  { id: 'scarecrow', n: 1, price: 600 },
+  { id: 'arch', n: 1, price: 2500 },
+  { id: 'fountain', n: 1, price: 12000 },
+  { id: 'windmill', n: 1, price: 35000 },
+  { id: 'statue_gold', n: 1, price: 100000 },
+  { id: 'statue_rainbow', n: 1, price: 250000 },
+  { id: 'crystal', n: 1, price: 500000 },
 ];
 
 // 건축·장식 (출하 상자 → 건축)
@@ -126,10 +150,13 @@ export const RECIPES = [
   { out: 'slab_planks', n: 6, need: { planks: 3 } },
   { out: 'slab_stone', n: 6, need: { stone: 3 } },
   { out: 'glass', n: 2, need: { sand: 3 } },
+  { out: 'kitchen', n: 1, need: { planks: 6, stone: 3 } },
   ...WOOL_COLORS.map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
   // 방앗간을 지어야 만들 수 있다
   { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 }, req: 'mill' },
   { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
+  // 조리대 곁에서 만든다 (fish: 아무 물고기)
+  ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
 ];
 
 export const WEATHER = {

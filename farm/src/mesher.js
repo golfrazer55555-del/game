@@ -56,6 +56,7 @@ class Buf {
 // glow: 밤에도 어두워지지 않는 것 (랜턴)
 export function meshChunk(world, cx, cy, cz) {
   const solid = new Buf(), cross = new Buf(), wbuf = new Buf(), glow = new Buf();
+  const decor = []; // 장식물: [x, y, z, 모양, 방향] (세계 좌표, decor.js가 그린다)
   const ox = cx * CHUNK, oy = cy * CHUNK, oz = cz * CHUNK;
   const get = (x, y, z) => world.get(x, y, z);
   const opaq = (x, y, z) => BLOCKS[get(x, y, z)].opaque ? 1 : 0;
@@ -74,11 +75,16 @@ export function meshChunk(world, cx, cy, cz) {
     else if (bd.shape === 'slab') box(solid, x, y, z, x + 1, y + 0.5, z + 1, bd.tiles);
     else if (bd.shape === 'door') door(solid, get, bd, wx, wy, wz, x, y, z);
     else if (bd.shape === 'model') {
+      if (bd.decor) {
+        // 앞뒤(z)에 울타리나 벽이 있으면 그 줄을 따라 돌려 세운다
+        const side = (dx, dz) => { const n = get(wx + dx, wy, wz + dz); return n === B.FENCE || BLOCKS[n].solid; };
+        decor.push([wx, wy, wz, bd.decor, side(0, 1) || side(0, -1) ? 1 : 0]);
+      }
       for (const [x0, y0, z0, x1, y1, z1, t] of bd.boxes) box(bd.glow ? glow : solid, x + x0 / 16, y + y0 / 16, z + z0 / 16, x + x1 / 16, y + y1 / 16, z + z1 / 16, t);
       if (bd.plant !== undefined) smallPlant(cross, bd.plant, x, y + 6 / 16, z, 0.6);
     }
   }
-  return { solid, cross, water: wbuf, glow };
+  return { solid, cross, water: wbuf, glow, decor };
 }
 
 // 문이 어느 쪽으로 서 있는가: 양옆(x)이 막혀 있으면 x를 따라, 앞뒤(z)가 막혀 있으면 z를 따라

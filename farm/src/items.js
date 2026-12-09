@@ -1,14 +1,16 @@
 // 아이템 정의
 import { B } from './blocks.js';
 import { MUTANTS } from './mutants.js';
+import { FISH, DISHES } from './fishing.js';
 
-// kind: tool | block | seed | food | product
+// kind: tool | block | seed | food | product | fish | dish | dog
 // block: 놓을 때의 블록   crop: 심었을 때 자라는 작물   food: 먹이로 쓸 수 있는가
 export const ITEMS = {
   hoe:        { name: '괭이', kind: 'tool', stack: 1, desc: '풀이나 흙을 갈아 밭을 만듭니다.' },
   can:        { name: '물뿌리개', kind: 'tool', stack: 1, desc: '밭에 물을 줍니다. 젖은 밭에서만 작물이 자랍니다.' },
   shears:     { name: '가위', kind: 'tool', stack: 1, desc: '털이 자란 양의 털을 깎습니다.' },
   bucket:     { name: '양동이', kind: 'tool', stack: 1, desc: '소의 젖을 짭니다.' },
+  fishing_rod:{ name: '낚싯대', kind: 'tool', stack: 1, desc: '들고 물을 탭하면 찌를 던져요. 찌가 쑥 잠기고 「!」가 뜨면 얼른 탭해서 낚아요. 밤·비 오는 날에만 낚이는 물고기도 있어요.' },
   nametag:    { name: '이름표', kind: 'tool', stack: 16, desc: '길들인 동물에게 쓰면 이름을 새로 지어 줄 수 있어요. 한 번 쓰면 없어져요.' },
 
   dirt:       { name: '흙', kind: 'block', block: B.DIRT, desc: '섬을 넓히거나 다리를 놓을 때 써요. 괭이로 갈면 밭이 돼요.' },
@@ -20,6 +22,7 @@ export const ITEMS = {
   stone_brick:{ name: '돌벽돌', kind: 'block', block: B.BRICK },
   trough:     { name: '여물통', kind: 'block', block: B.TROUGH, stack: 16, desc: '먹이를 들고 탭하면 넣을 수 있어요. 근처의 길들인 동물이 배고플 때 와서 먹어요.' },
   bed:        { name: '침대', kind: 'block', block: B.BED, stack: 1, desc: '밤에 탭하면 아침까지 잡니다. 떨어지면 침대에서 다시 시작해요.' },
+  kitchen:    { name: '조리대', kind: 'block', block: B.KITCHEN, stack: 4, desc: '놓고 탭하면 요리를 해요. 물고기·달걀·우유·당근으로 비싸게 팔리는 요리와 먹으면 기운이 나는 요리를 만들어요.' },
   chest:      { name: '상자', kind: 'block', block: B.CHEST, stack: 16, desc: '놓고 탭하면 물건을 27칸까지 넣어 둘 수 있어요. 캐면 안에 든 물건도 함께 돌려받아요.' },
   // 건축·장식
   glass:      { name: '유리', kind: 'block', block: B.GLASS, desc: '속이 비쳐 보이는 블록이에요. 창문을 만들어 보세요.' },
@@ -35,10 +38,21 @@ export const ITEMS = {
   collector:  { name: '생산물 수거함', kind: 'block', block: B.COLLECTOR, stack: 4, desc: '둘레 7칸 안 바닥에 떨어진 달걀·송로버섯 같은 생산물을 모아 둬요. 탭해서 꺼내요.' },
   harvester:  { name: '자동 수확기', kind: 'block', block: B.HARVESTER, stack: 4, desc: '둘레 9×9칸의 다 자란 작물을 저절로 거두어 안에 모아 둬요. 안에 씨앗을 넣어 두면 거둔 자리에 다시 심어요.' },
   // 농기계: 한 번 탭으로 넓은 밭을 갈고, 물 주고, 씨 뿌리고, 거둔다 (area: 둘레 칸 수)
-  tiller:     { name: '경운기', kind: 'tool', stack: 1, area: 1, desc: '3×3칸을 한 번에! 풀밭은 갈고, 마른 밭엔 물을 주고, 빈 밭엔 가방의 씨앗을 심고, 다 자란 작물은 거두어 다시 심어요.' },
-  tractor:    { name: '트랙터', kind: 'tool', stack: 1, area: 2, desc: '5×5칸을 한 번에! 갈기·물 주기·씨 뿌리기·거두기를 모두 해요.' },
-  combine:    { name: '콤바인', kind: 'tool', stack: 1, area: 3, desc: '7×7칸을 한 번에! 갈기·물 주기·씨 뿌리기·거두기를 모두 해요.' },
-  skyfarmer:  { name: '구름 농사선', kind: 'tool', stack: 1, area: 4, desc: '하늘을 나는 꿈의 농기계. 9×9칸을 한 번에 갈고, 물 주고, 심고, 거둬요.' },
+  scarecrow:  { name: '허수아비', kind: 'block', block: B.SCARECROW, stack: 1, desc: '밭을 지키는 밀짚모자 허수아비.' },
+  arch:       { name: '꽃 아치', kind: 'block', block: B.ARCH, stack: 1, desc: '꽃이 핀 아치. 아래로 지나갈 수 있어요. 옆에 울타리가 있으면 울타리를 따라 서요.' },
+  fountain:   { name: '분수', kind: 'block', block: B.FOUNTAIN, stack: 1, desc: '물줄기가 퐁퐁 솟는 돌 분수.' },
+  windmill:   { name: '풍차', kind: 'block', block: B.WINDMILL, stack: 1, desc: '날개가 빙글빙글 도는 커다란 풍차.' },
+  statue_gold:    { name: '황금 동상', kind: 'block', block: B.STATUE_GOLD, stack: 1, desc: '번쩍이는 황금 양 동상. 부자 목장의 자랑!' },
+  statue_rainbow: { name: '무지개 동상', kind: 'block', block: B.STATUE_RAINBOW, stack: 1, desc: '빛깔이 흐르는 무지개 소 동상.' },
+  crystal:    { name: '은하수 수정탑', kind: 'block', block: B.CRYSTAL, stack: 1, desc: '밤에도 빛나며 떠서 도는 은하수 수정. 가장 귀한 장식.' },
+  dog_collie: { name: '보더콜리', kind: 'dog', stack: 1, desc: '똑똑한 양치기개. 둘레 32칸의 길들인 동물을 몰아와요. 땅을 탭하면 나와요.' },
+  dog_corgi:  { name: '웰시코기', kind: 'dog', stack: 1, desc: '짧은 다리로 열심히 뛰는 목장개. 땅을 탭하면 나와요.' },
+  dog_shiba:  { name: '시바견', kind: 'dog', stack: 1, desc: '꼬리가 말린 씩씩한 개. 땅을 탭하면 나와요.' },
+  dog_golden: { name: '골든 리트리버', kind: 'dog', stack: 1, desc: '물어 오기를 좋아하는 다정한 개. 땅을 탭하면 나와요.' },
+  tiller:     { name: '경운기', kind: 'tool', stack: 1, area: 1, desc: '올라타서 운전해요. 지나가는 자리 3×3칸의 풀밭은 갈고, 마른 밭엔 물을 주고, 빈 밭엔 가방의 씨앗을 심고, 다 자란 작물은 거두어 다시 심어요.' },
+  tractor:    { name: '트랙터', kind: 'tool', stack: 1, area: 2, desc: '올라타서 운전해요. 지나가는 자리 5×5칸을 갈고·물 주고·씨 뿌리고·거둬요.' },
+  combine:    { name: '콤바인', kind: 'tool', stack: 1, area: 3, desc: '올라타서 운전해요. 지나가는 자리 7×7칸을 갈고·물 주고·씨 뿌리고·거둬요. 앞의 얼레가 빙빙 돌아요.' },
+  skyfarmer:  { name: '구름 농사선', kind: 'tool', stack: 1, area: 4, desc: '하늘을 나는 꿈의 농기계. 섬과 섬 사이를 날아 건너고, 지나가는 자리 9×9칸을 갈고, 물 주고, 심고, 거둬요.' },
   // 방앗간에서 만드는 먹이
   feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
   cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
@@ -56,6 +70,9 @@ export const ITEMS = {
   wool_b:     { name: '갈색 양털', kind: 'product', sell: true },
   wool_p:     { name: '분홍 양털', kind: 'product', sell: true },
 };
+// 물고기 (낚시) · 요리 (조리대)
+for (const f of FISH) ITEMS[f.id] = { name: f.name, kind: 'fish', sell: true, fish: !f.junk, desc: f.desc };
+for (const d of DISHES) ITEMS[d.id] = { name: d.name, kind: 'dish', sell: true, stack: 16, buff: d.buff || null, desc: d.desc };
 // 돌연변이 양털 (황금·은빛·…·은하수)
 for (const m of MUTANTS) ITEMS['wool_' + m.k.toLowerCase()] = { name: `${m.n} 양털`, kind: 'product', sell: true, mutant: m.k, desc: `${m.n} 양이 내놓는 귀한 양털이에요. 비싸게 팔려요.` };
 // 생산물과 그 돌연변이 색 (황금·무지개·별빛…)

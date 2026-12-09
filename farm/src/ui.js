@@ -2,7 +2,7 @@
 import { ITEMS, HOTBAR } from './items.js';
 import { THEMES, orderText, fits, contestScore } from './board.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, ISLAND_SHOP } from './config.js';
+import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, ISLAND_SHOP } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed } from './genetics.js';
 import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
@@ -11,6 +11,9 @@ import { j } from './util.js';
 import { lan } from './net/lan.js';
 import { loadCandidates } from './storage.js';
 import { PLAYER_COLORS } from './avatars.js';
+import { EMOTES, emoteCanvas } from './emotes.js';
+import { BREEDS, MODE_NAME, DOG } from './dogs.js';
+import { FISH, BUFFS, buffTime } from './fishing.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -117,7 +120,7 @@ export class UI {
   constructor(game) {
     this.g = game;
     this.el = {
-      hud: $('hud'), clock: $('clock'), coins: $('coins'), quest: $('quest'), cross: $('cross'), target: $('target'), toasts: $('toasts'),
+      hud: $('hud'), clock: $('clock'), coins: $('coins'), buffs: $('buffs'), quest: $('quest'), cross: $('cross'), target: $('target'), toasts: $('toasts'),
       banner: $('banner'), hotbar: $('hotbar'), hotName: $('hotbar-name'), held: $('held'), compass: $('compass-strip'),
       layer: $('sheet-layer'), title: $('sheet-title'), tabs: $('sheet-tabs'), body: $('sheet-body'), playHint: $('play-hint'),
       touch: $('touch-ui'), stick: $('stick'), knob: $('knob'), jumpBtn: $('b-jump'), sneakBtn: $('b-sneak'), runBtn: $('b-run'),
@@ -143,6 +146,8 @@ export class UI {
     // 같이하기: 잠 화면의 '일어나기', 왼쪽 위 사람 수
     document.querySelector('#sleep .sleep-wait button').addEventListener('click', () => this.g.leaveBed());
     $('mp').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'room'); });
+    $('dev-chip').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'dev'); });
+    $('b-emote').addEventListener('click', () => this.emotePick(!this.emoteOpen));
     // 채팅 (같이하기)
     this.chatLines = []; this.chatOpen = false;
     $('b-chat').addEventListener('click', () => this.openChat());
@@ -236,6 +241,13 @@ export class UI {
     const t = String(n);
     if (this.el.coins.lastChild.textContent !== t) this.el.coins.lastChild.textContent = t;
   }
+  // 먹고 생긴 기운: 남은 시간
+  buffs(b) {
+    const el = this.el.buffs;
+    if (!el) return;
+    const t = Object.keys(BUFFS).filter((k) => b && b[k] > 0).map((k) => `${BUFFS[k].name} ${buffTime(b[k])}`).join(' · ');
+    if (el.textContent !== t) { el.textContent = t; el.hidden = !t; }
+  }
   quest(q, prog, flash) {
     const el = this.el.quest;
     if (!q) { el.querySelector('.qt').textContent = '모든 목표를 이뤘어요!'; el.querySelector('.qh').textContent = '자유롭게 목장을 꾸며 보세요.'; el.querySelector('.qbar i').style.width = '100%'; return; }
@@ -311,6 +323,59 @@ export class UI {
     else c.classList.remove('prog');
   }
 
+  // 시설 놓기 확인 막대. text가 null이면 숨긴다
+  // 감정 표현 고르기 (작은 창, 게임은 계속 흐른다)
+  emotePick(open) {
+    const el = $('emote-pick');
+    this.emoteOpen = !!open;
+    el.hidden = !open;
+    $('b-emote').classList.toggle('on', !!open);
+    if (!open) return;
+    const grid = el.querySelector('.eg');
+    if (!grid.children.length) {
+      EMOTES.forEach((e, i) => {
+        const b = document.createElement('button');
+        b.className = 'px-btn small';
+        b.appendChild(emoteCanvas(e.id, 3).cloneNode());
+        b.firstChild.getContext('2d').drawImage(emoteCanvas(e.id, 3), 0, 0);
+        const t = document.createElement('span'); t.textContent = `${i + 1} ${e.n}`; b.appendChild(t);
+        b.addEventListener('click', () => this.g.emote(e.id));
+        grid.appendChild(b);
+      });
+    }
+    el.querySelector('.ek').textContent = this.g.input.touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '숫자 1~8로 골라요 · V로 닫기';
+  }
+  // 농기계 운전 중 위쪽 막대: 이름 · 한 일 · 일하기 켜고 끄기 · 내리기
+  driveBar(d) {
+    const b = $('drive-bar');
+    const sb = this.el.sneakBtn;
+    if (sb) sb.textContent = d ? '내리기' : '웅크리기';
+    if (!d) { b.hidden = true; return; }
+    b.hidden = false;
+    const it = ITEMS[d.id], n = d.area * 2 + 1;
+    b.querySelector('.dn').textContent = `${it.name} ${n}×${n}`;
+    const c = d.n;
+    b.querySelector('.ds').textContent = c.reaped + c.tilled + c.sown ? `거두기 ${c.reaped} · 갈기 ${c.tilled} · 심기 ${c.sown}` : (d.work ? '지나가는 자리를 거두고 · 갈고 · 물 주고 · 심어요' : '일하기가 꺼져 있어요 (그냥 달리기)');
+    const wk = $('drive-work');
+    wk.textContent = d.work ? '일하기 켜짐' : '일하기 꺼짐';
+    wk.classList.toggle('on', d.work);
+    wk.onclick = () => this.g.toggleWork();
+    $('drive-off').onclick = () => this.g.dismount();
+  }
+  placeBar(text, ok, touch) {
+    const b = document.getElementById('place-bar');
+    document.body.classList.toggle('placing', !!text);
+    if (!text) { b.hidden = true; return; }
+    b.hidden = false;
+    b.classList.toggle('bad', !ok);
+    b.querySelector('.pt').textContent = text;
+    b.querySelector('.pk').textContent = ok ? (touch ? '같은 곳을 다시 탭해도 놓아져요' : '같은 곳을 다시 오른쪽 클릭 또는 Enter · 취소 Esc') : '다른 곳을 탭해 보세요';
+    const okBtn = document.getElementById('place-ok');
+    okBtn.hidden = !ok;
+    okBtn.onclick = () => this.g.confirmPlace();
+    document.getElementById('place-no').onclick = () => this.g.cancelPlace();
+  }
+
   target(html) {
     const t = this.el.target;
     if (!html) { if (!t.hidden) t.hidden = true; return; }
@@ -346,9 +411,11 @@ export class UI {
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: [['items', '물건'], ['craft', '만들기']] },
-      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계']] },
-      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물']] },
-      menu: { title: '메뉴', tabs: this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
+      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계'], ['pet', '개'], ['decor', '장식']] },
+      dog: { title: '개', tabs: [['dog', '개']] },
+      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['fishlog', '물고기']] },
+      menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
+      devlogin: { title: '개발자용', tabs: [['devlogin', '개발자용']] },
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
       name: { title: '이름표', tabs: [['name', '이름 짓기']] },
@@ -357,6 +424,7 @@ export class UI {
       auction: { title: '경매장', tabs: [['lots', '경매'], ['request', '의뢰'], ['listing', '출품']] },
       station: { title: '구름 정류장', tabs: [['station', '섬 띄우기'], ['expand', '섬 넓히기']] },
       mill: { title: '방앗간', tabs: [['mill', '만들기']] },
+      kitchen: { title: '조리대', tabs: [['kitchen', '요리']] },
     };
     const d = defs[kind];
     this.sheet = { kind, tab: tab || d.tabs[0][0], pick: -1, data };
@@ -461,9 +529,9 @@ export class UI {
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
-      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine,
-      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, expand: this.renderExpand, mill: this.renderMill,
-      lan: this.renderLan, room: this.renderRoom,
+      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, dog: this.renderDog,
+      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, station: this.renderStation, expand: this.renderExpand, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog,
+      lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
     fn.call(this, body);
     // 같은 화면을 고쳐 그릴 때는 보던 자리, 탭·화면이 바뀔 때는 맨 위
@@ -518,16 +586,38 @@ export class UI {
     if (!only && !mill) list.innerHTML = '<div class="dim wide">사료와 케이크는 마을에 <b>방앗간</b>을 지으면 만들 수 있어요 (게시판 → 마을).</div>';
     if (!only && mill) list.innerHTML = '<div class="dim wide">사료와 케이크는 <b>방앗간</b>을 탭해서 만들어요.</div>';
     for (const r of recipes) {
-      const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n) && (!r.req || this.g.village.built[r.req]);
+      const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n) && (!r.req || r.req === 'kitchen' || this.g.village.built[r.req]);
       const row = document.createElement('div');
       row.className = 'row';
       row.appendChild(iconCanvas(r.out));
-      const need = Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
+      const need = Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : k === 'fish' ? '물고기(아무거나)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim">${need}</span>${only ? `<br><span class="dim">${esc(ITEMS[r.out].desc || '')}</span>` : ''}</span>`);
       const b = document.createElement('button');
       b.className = 'px-btn small green'; b.textContent = '만들기'; b.disabled = !ok;
       b.addEventListener('click', async () => { await this.g.craft(r); this.refresh(); });
       row.appendChild(b);
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+  renderKitchen(body) {
+    body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-bottom:6px">낚은 물고기와 목장의 달걀·우유·당근으로 요리해요. 요리를 들고 탭하면 <b>먹어요</b>: 잠깐 <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚여요)이나 <b>빠른 걸음</b>이 생겨요. 팔면 재료보다 훨씬 비싸요.</div>');
+    this.renderCraft(body, 'kitchen');
+  }
+  renderFishLog(body) {
+    const log = (this.g.stats && this.g.stats.fishLog) || {};
+    const got = FISH.filter((f) => log[f.id]).length;
+    body.insertAdjacentHTML('beforeend', `<div class="dim">낚싯대(출하 상자 → 사기)를 들고 물을 탭해 낚아요. 낚은 물고기: <b>${got}/${FISH.length}</b> · 모두 ${(this.g.stats && this.g.stats.fish) | 0}번 낚았어요.</div>`);
+    const list = document.createElement('div');
+    list.className = 'list two';
+    for (const f of FISH) {
+      const n = log[f.id] | 0;
+      const row = document.createElement('div');
+      row.className = 'row' + (n ? '' : ' no');
+      if (n) row.appendChild(iconCanvas(f.id));
+      else row.insertAdjacentHTML('beforeend', '<span class="q-icon">?</span>');
+      const when = [f.night ? '밤에만' : '', f.rain ? '비 올 때만' : '', f.rare ? '아주 드물게' : ''].filter(Boolean).join(' · ');
+      row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${n ? esc(f.name) : '???'}</b>${n ? ` <span class="dim">${n}마리</span>` : ''}<br><span class="dim">${n ? esc(f.desc) : when || '어디서나'}${n ? ` · ${PRICES[f.id]}코인` : ''}</span></span>`);
       list.appendChild(row);
     }
     body.appendChild(list);
@@ -630,7 +720,7 @@ export class UI {
     const g = this.g, s = this.sheet;
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = `<div class="dim wide">가진 돈: <span class="coin"></span>${g.coins.toLocaleString()}${note ? ` · ${note}` : ''}<br>값 단추는 한 묶음, <b>여러 개</b>는 수량이나 'n코인어치'로 한꺼번에 사요.</div>`;
+    list.innerHTML = `<div class="dim wide">가진 돈: <span class="coin"></span>${g.coins.toLocaleString()}${note ? ` · ${note}` : ''}${items.some(bulkOK) ? "<br>값 단추는 한 묶음, <b>여러 개</b>는 수량이나 'n코인어치'로 한꺼번에 사요." : ''}</div>`;
     for (const e of items) {
       const row = document.createElement('div');
       const open = s.buyOpen === e.id;
@@ -641,11 +731,15 @@ export class UI {
       b.className = 'px-btn small primary'; b.innerHTML = `<span class="coin"></span>${e.price.toLocaleString()}`;
       b.disabled = g.coins < e.price;
       b.addEventListener('click', async () => { b.disabled = true; await g.buy(e); this.refresh(); });
-      const more = document.createElement('button');
-      more.className = 'px-btn small more'; more.textContent = open ? '닫기' : '여러 개';
-      more.addEventListener('click', () => { s.buyOpen = open ? null : e.id; s.buyQty = 1; this.refresh(); });
-      row.append(b, more);
-      if (open) row.appendChild(this.bulkPanel(e));
+      row.appendChild(b);
+      // 여러 개 사기는 한 칸에 많이 쌓이는 것만 (농기계·침대·큰 시설은 하나씩)
+      if (bulkOK(e)) {
+        const more = document.createElement('button');
+        more.className = 'px-btn small more'; more.textContent = open ? '닫기' : '여러 개';
+        more.addEventListener('click', () => { s.buyOpen = open ? null : e.id; s.buyQty = 1; this.refresh(); });
+        row.appendChild(more);
+        if (open) row.appendChild(this.bulkPanel(e));
+      }
       list.appendChild(row);
     }
     body.appendChild(list);
@@ -688,7 +782,39 @@ export class UI {
     });
     return p;
   }
-  renderMachine(body) { this.renderBuy(body, SHOP_MACHINE, '들고 밭을 탭하면 넓은 땅을 한 번에 거두고·갈고·물 주고·씨 뿌려요.'); }
+  renderMachine(body) { this.renderBuy(body, SHOP_MACHINE, '들고 탭하면 올라타요. 운전하며 지나가는 넓은 땅을 거두고·갈고·물 주고·씨 뿌려요.'); }
+  renderDecor(body) { this.renderBuy(body, SHOP_DECOR, '목장을 꾸미는 장식물이에요. 길게 눌러 캐면 다시 가방으로 돌아와요.'); }
+  renderPet(body) { this.renderBuy(body, SHOP_PET, `목장개는 따라다니고, 길들인 동물을 내 쪽으로 몰아오고, 가끔 물건을 물어 와요. 한 사람이 ${DOG.MAX}마리까지 데리고 있을 수 있어요.`); }
+  // 개 창: 쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기 · 이름 · 가방에 넣기
+  renderDog(body) {
+    const g = this.g, s = this.sheet;
+    const d = g.dogs.byId(s.data && s.data.id);
+    if (!d) { body.innerHTML = '<div class="dim">개가 떠났어요.</div>'; return; }
+    const mine = d.owner === g.me.id, P = g.players.get(d.owner), br = BREEDS[d.breed];
+    this.el.title.textContent = d.name;
+    const icon = iconCanvas(br.item);
+    body.innerHTML = `<div class="row"><span class="ic"></span><span class="grow"><b>${esc(d.name)}</b> · ${br.n}<br><span class="dim">${mine ? '내 개' : `${esc(P ? P.name : '누군가')}의 개`} · 지금: <b>${MODE_NAME[d.mode]}</b>${d.mode === 'herd' ? ' (둘레의 동물을 모으는 중)' : ''}</span></span></div>
+      <div class="menu-col" style="margin-top:10px;width:auto;grid-template-columns:repeat(2,1fr)">
+        <button class="px-btn primary" data-c="pet">쓰다듬기</button>
+        ${mine ? `<button class="px-btn ${d.mode === 'follow' ? 'on' : ''}" data-c="follow">따라오기</button>
+        <button class="px-btn ${d.mode === 'stay' ? 'on' : ''}" data-c="stay">여기서 기다리기</button>
+        <button class="px-btn ${d.mode === 'herd' ? 'on' : ''}" data-c="herd">동물 몰기 (둘레 ${br.herd}칸)</button>
+        <button class="px-btn" data-c="bag">가방에 넣기</button>` : ''}
+      </div>
+      ${mine ? `<form class="setting" id="dog-name" style="margin-top:10px" autocomplete="off"><span>이름</span><input class="px-select" maxlength="10" value="${esc(d.name)}" style="width:140px"><button class="px-btn small" type="submit">바꾸기</button></form>` : ''}
+      <div class="dim" style="margin-top:8px">따라다니는 개는 가끔 씨앗·사과·당근 같은 것을 물어 와요. 아주 가끔은 네잎클로버도요!</div>`;
+    body.querySelector('.ic').appendChild(icon);
+    const run = async (cmd) => {
+      const r = await g.dogCmd(d.id, cmd);
+      if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : '');
+      if (cmd === 'bag' && r && r.ok) { this.close(); return; }
+      if (cmd === 'pet' || cmd === 'herd') { this.close(); return; }
+      setTimeout(() => { if (this.sheet === s) { s.keepScroll = true; this.render(); } }, g.mode === 'client' ? 450 : 0);
+    };
+    for (const b of body.querySelectorAll('[data-c]')) b.addEventListener('click', () => run(b.dataset.c));
+    const f = body.querySelector('#dog-name');
+    if (f) f.addEventListener('submit', (e) => { e.preventDefault(); run('name:' + f.querySelector('input').value); });
+  }
   renderBuild(body) { this.renderBuy(body, SHOP_BUILD, '유리·문·반 블록·랜턴으로 집과 목장을 꾸며 보세요. 양털 블록은 양털 2개로 만들어요.'); }
   renderFacility(body) {
     const g = this.g;
@@ -1318,6 +1444,50 @@ export class UI {
     body.querySelector('#m-tips').addEventListener('click', () => { g.tips = {}; this.close(); this.toast('처음 안내를 다시 보여 줄게요.', 'good'); g.tip('welcome', '구름섬 목장 안내', '왼쪽 위 <b>목표</b>를 하나씩 따라가 보세요. 새로운 것을 처음 만나면 이런 안내가 다시 나와요.'); });
     body.querySelector('#m-title').addEventListener('click', () => this.leaveAsk());
   }
+  // ───── 개발자 월드 ─────
+  renderDevLogin(body) {
+    body.innerHTML = `<div class="dim">시험용 세계예요. 혼자 하기 세계와 따로 저장되고, 코인이 아주 많고 시간·날씨·동물을 마음대로 바꿀 수 있어요.</div>
+      <form id="dev-form" class="setting" style="margin-top:10px" autocomplete="off">
+        <span>비밀번호</span><input id="dev-pw" type="password" inputmode="numeric" maxlength="8" class="px-select" style="width:120px">
+        <button class="px-btn primary" type="submit">들어가기</button>
+      </form><div id="dev-err" class="dim" style="color:#ff8a80;margin-top:6px"></div>`;
+    const pw = body.querySelector('#dev-pw');
+    body.querySelector('#dev-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ok = await this.g.startDev(pw.value.trim());
+      if (!ok) { body.querySelector('#dev-err').textContent = '비밀번호가 맞지 않아요.'; pw.value = ''; pw.focus(); }
+    });
+    setTimeout(() => pw.focus(), 50);
+  }
+  renderDev(body) {
+    const g = this.g, s = this.sheet;
+    const dv = (s.dev ||= { sp: 'sheep', look: 0, item: 'wheat' });
+    const btn = (act, arg, label) => `<button class="px-btn small" data-act="${act}" data-arg='${JSON.stringify(arg)}'>${label}</button>`;
+    const row = (title, html) => `<div class="setting" style="flex-wrap:wrap"><span style="min-width:64px">${title}</span>${html}</div>`;
+    const looks = allPhenotypes(dv.sp);
+    if (dv.look >= looks.length) dv.look = 0;
+    const items = Object.entries(ITEMS).map(([id, it]) => `<option value="${id}" ${id === dv.item ? 'selected' : ''}>${esc(it.name)}</option>`).join('');
+    body.innerHTML = `<div class="dim">개발자 월드에서만 보여요. 처음 화면으로 나가면 혼자 하기 세계로 돌아가요.</div>
+      ${row('코인', btn('coins', 100000, '+10만') + btn('coins', 1000000, '+100만') + btn('coins', 10000000, '+1000만') + btn('coins', 0, '0으로'))}
+      ${row('시각', btn('hour', 6, '아침 6시') + btn('hour', 12, '낮 12시') + btn('hour', 18, '저녁 6시') + btn('hour', 22, '밤 10시') + btn('skip', 150, '6시간 뒤') + btn('skip', 600, '하루 뒤'))}
+      ${row('빠르기', [1, 3, 10].map((k) => btn('speed', k, (g.timeScale || 1) === k ? `<b>×${k}</b>` : `×${k}`)).join(''))}
+      ${row('날씨', btn('rain', 1, '비') + btn('rain', 0, '맑음'))}
+      ${row('밭', btn('ripe', 0, '작물 다 자라기') + btn('wet', 0, '밭 모두 적시기') + btn('flat', 0, '발밑 평평하게'))}
+      ${row('동물', btn('grown', 0, '모두 어른·배부르게') + btn('clearAnimals', 'wild', '야생 없애기'))}
+      ${row('만들기', `<select id="dv-sp" class="px-select">${Object.keys(SPECIES).map((k) => `<option value="${k}" ${k === dv.sp ? 'selected' : ''}>${SPECIES[k].name}</option>`).join('')}</select>
+        <select id="dv-look" class="px-select">${looks.map((p, i) => `<option value="${i}" ${i === dv.look ? 'selected' : ''}>${esc(p.label)}${p.rare >= 2 ? ' ★' : ''}</option>`).join('')}</select>
+        <button class="px-btn small primary" id="dv-make">길들인 어른 만들기</button>`)}
+      ${row('물건', `<select id="dv-item" class="px-select">${items}</select><button class="px-btn small" id="dv-give1">1개</button><button class="px-btn small" id="dv-give">한 묶음</button>`)}
+      ${row('세계', btn('village', 0, '마을 건물 모두') + btn('islands', 0, '섬 모두 띄우기') + btn('dex', 0, '도감 채우기'))}
+      ${row('몸', btn('fly', 0, g.player.fly ? '<b>날기 끄기</b>' : '날기 켜기'))}`;
+    for (const b of body.querySelectorAll('[data-act]')) b.addEventListener('click', () => { g.devDo(b.dataset.act, JSON.parse(b.dataset.arg)); s.keepScroll = true; this.render(); });
+    body.querySelector('#dv-sp').addEventListener('change', (e) => { dv.sp = e.target.value; dv.look = 0; s.keepScroll = true; this.render(); });
+    body.querySelector('#dv-look').addEventListener('change', (e) => { dv.look = +e.target.value; });
+    body.querySelector('#dv-make').addEventListener('click', () => { const p = allPhenotypes(dv.sp)[dv.look]; g.devDo('animal', { species: dv.sp, color: p.color, pattern: p.pattern }); });
+    body.querySelector('#dv-item').addEventListener('change', (e) => { dv.item = e.target.value; });
+    body.querySelector('#dv-give1').addEventListener('click', () => g.devDo('item', { id: dv.item, n: 1 }));
+    body.querySelector('#dv-give').addEventListener('click', () => g.devDo('item', { id: dv.item, n: ITEMS[dv.item].stack }));
+  }
   leaveAsk() {
     const g = this.g;
     const others = [...g.players.values()].filter((P) => P.online && P !== g.me).length;
@@ -1446,8 +1616,8 @@ export class UI {
     body.innerHTML = `<div class="help">
       <h3>조작</h3>
       <table>
-        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요</td></tr>
-        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · Esc: 메뉴</td></tr>
+        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요 · 표현: 감정 표현 고르기</td></tr>
+        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · V: 감정 표현(그다음 1~8) · Esc: 메뉴<br>농기계 운전: W·S 앞뒤 · A·D·마우스 방향 · F 일하기 켜고 끄기 · Shift 내리기</td></tr>
       </table>
       <h3>농사</h3>
       괭이로 풀밭을 갈고 → 씨앗을 심고 → 물뿌리개로 물을 줍니다. <b>젖은 밭에서만</b> 자라고, 하루가 지나면 말라요.<br>
@@ -1472,8 +1642,17 @@ export class UI {
       <h3>건축 · 시설</h3>
       출하 상자의 <b>건축</b> 탭에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
       <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>자동 수확기</b>(둘레 9×9칸 다 자란 작물을 거두어 모으고 다시 심음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩, ${BAG.PRICES.length}단계).<br>
-      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 풀밭이나 밭을 탭하면 그 넓이를 한 번에 거두고·갈고·물 주고·씨 뿌려요. 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요.<br>
-      상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요.
+      범위가 있는 시설(스프링클러·급식기·육아방·수거함·자동 수확기)은 놓을 곳을 탭하면 <b>닿는 넓이가 선으로</b> 보여요. 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>를 누르면 놓아요.<br>
+      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 탭하면 <b>올라타서 운전</b>해요(뒤에서 보는 화면). 지나가는 자리를 거두고·갈고·물 주고·씨 뿌려요. 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요. 구름 농사선은 섬 사이 하늘을 날아요.<br>
+      상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요 (씨앗·블록처럼 많이 쌓이는 것만).
+      <h3>목장개 · 장식</h3>
+      출하 상자의 <b>개</b> 탭에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
+      <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 캐면 돌려받아요.
+      <h3>낚시 · 요리</h3>
+      <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
+      <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
+      <h3>감정 표현</h3>
+      오른쪽 위 <b>표현</b>(PC: V)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.
       <h3>구름마을 (게시판 → 마을)</h3>
       코인을 기부해 마을 건물을 지어요. 다 지으면 출하 상자 옆에 생기고, 탭해서 열어요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>
@@ -1496,6 +1675,9 @@ export class UI {
   }
 }
 
+// 상점에서 '여러 개'로 살 수 있는 것: 한 칸에 16개 이상 쌓이는 것
+export const bulkOK = (e) => ITEMS[e.id].stack >= 16;
+
 // 희귀도 설명 (돌연변이 목록에서)
 function rarityHTML() {
   const names = (r) => MUTANTS.filter((m) => m.rare === r).map((m) => `<span class="gm gm-${m.k}">${m.n}</span>`).join('·');
@@ -1516,6 +1698,7 @@ function describe(id) {
   if (it.kind === 'block') return '놓을 수 있는 블록';
   if (it.kind === 'seed') return '밭에 심을 수 있어요' + (it.food ? ' · 먹이로도 써요' : '');
   if (it.kind === 'food') return '동물 먹이';
+  if (it.kind === 'fish') return '출하 상자에서 팔거나 조리대에서 요리해요';
   return '출하 상자에서 팔 수 있어요';
 }
 export { esc, LOCI };

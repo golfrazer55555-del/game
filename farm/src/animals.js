@@ -364,6 +364,11 @@ export class Animals {
       const mate = this.findMate(a);
       if (mate) { goal = mate.pos; near = 0.8; urgent = true; }
     }
+    // 목장개가 몰고 있으면 주인 쪽으로 모인다
+    if (!goal && a.herdT > 0 && a.tamed && a.herdTo) {
+      a.herdT -= dt;
+      if (Math.hypot(a.herdTo[0] - a.pos[0], a.herdTo[2] - a.pos[2]) > 3.5) { goal = a.herdTo; near = 2.5; urgent = true; }
+    }
     if (!goal && (lured || (a.follow && a.tamed)) && dP < 40) {
       if (dP > 2.2 || dy > 1.5) { goal = ppos; near = 1.8; urgent = true; }
       else { a.path = []; a.target = null; a.lookAt = ppos; return; }

@@ -1,6 +1,8 @@
 // 같이하기: 다른 사람의 모습 (블록 사람 + 이름표)
 import * as THREE from 'three';
 import { PLAYER } from './config.js';
+import { VEHICLE, vehicleAt, vehicleModel, animateVehicle, shadeVehicle, disposeVehicle } from './vehicles.js';
+import { EMOTE, emoteSprite, emotePose } from './emotes.js';
 
 // 사람마다 다른 옷 색 (들어온 순서대로)
 export const PLAYER_COLORS = [0x4a8fe0, 0xe0584a, 0x4ab86a, 0xe0b23c, 0xa05ae0, 0x3cc4c4, 0xe07ab4, 0x8a8a8a];
@@ -76,10 +78,13 @@ export class Avatars {
     const mats = [[new THREE.MeshBasicMaterial(), SKIN], [new THREE.MeshBasicMaterial(), shirt], [new THREE.MeshBasicMaterial(), PANTS], [new THREE.MeshBasicMaterial(), HAIR]];
     const [skin, body, pants, hair] = mats.map((m) => m[0]);
     const root = new THREE.Group();
+    // 사람 몸은 따로 묶는다 (농기계에 타면 의자 자리로 옮긴다)
+    const person = new THREE.Group();
+    root.add(person);
     const H = PLAYER.HEIGHT; // 1.8 정도
     const legH = H * 0.4, bodyH = H * 0.36, headS = H * 0.24;
     // 다리와 팔은 어깨·엉덩이를 축으로 흔든다
-    const pivot = (y, x, parent = root) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
+    const pivot = (y, x, parent = person) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
     const legL = pivot(legH, -0.11), legR = pivot(legH, 0.11);
     legL.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
     legR.add(box(0.2, legH, 0.22, pants, 0, -legH / 2, 0));
@@ -103,16 +108,29 @@ export class Avatars {
     tag.position.set(0, H + 0.35, 0);
     root.add(tag);
     this.scene.add(root);
-    return { root, upper, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0, crouch: false, cr: 0 };
+    return { root, person, legH, upper, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0, crouch: false, cr: 0, veh: 0, vm: null };
+  }
+  // 농기계에 타기/내리기 (veh: vehicles.js의 번호, 0이면 걸어 다님)
+  ride(a, veh) {
+    if (a.veh === veh) return;
+    if (a.vm) { a.root.remove(a.vm.root); disposeVehicle(a.vm); a.vm = null; }
+    a.veh = veh;
+    const id = vehicleAt(veh);
+    if (id) { a.vm = vehicleModel(id); a.root.add(a.vm.root); }
+    const seat = id ? VEHICLE[id].seat : [0, a.legH, 0];
+    a.person.position.set(seat[0], seat[1] - a.legH, seat[2]);
+    a.seatY = seat[1] - a.legH;
   }
 
   // pos: 발 위치, yaw: 바라보는 쪽 (플레이어와 같은 뜻)
-  set(id, name, color, pos, yaw, pitch, crouch) {
+  set(id, name, color, pos, yaw, pitch, crouch, veh = 0) {
     let a = this.map.get(id);
     if (a && (a.name !== name || a.color !== color)) { this.remove(id); a = null; }
     if (!a) { a = this.make(id, name, color); this.map.set(id, a); }
     if (!a.pos) { a.pos = pos.slice(); a.yaw = yaw; }
-    a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0; a.crouch = !!crouch;
+    a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0; a.crouch = !!crouch && !veh;
+    this.ride(a, veh | 0);
+    return a;
   }
   // 이 목록에 없는 사람은 지운다
   keep(ids) { for (const id of [...this.map.keys()]) if (!ids.has(id)) this.remove(id); }
@@ -120,6 +138,8 @@ export class Avatars {
     const a = this.map.get(id);
     if (!a) return;
     this.scene.remove(a.root);
+    this.ride(a, 0);
+    this.unemote(a);
     a.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
     this.map.delete(id);
   }
@@ -133,6 +153,19 @@ export class Avatars {
     a.bubble.position.set(0, PLAYER.HEIGHT + 0.6, 0);
     a.root.add(a.bubble);
     a.bubbleT = 6;
+  }
+  // 감정 표현: 몸짓과 머리 위 그림
+  emote(id, e) {
+    const a = this.map.get(id);
+    if (!a || !EMOTE[e]) return;
+    this.unemote(a);
+    a.em = e; a.emT = 0;
+    a.emSprite = emoteSprite(e);
+    a.root.add(a.emSprite);
+  }
+  unemote(a) {
+    if (a.emSprite) { a.root.remove(a.emSprite); a.emSprite.material.map.dispose(); a.emSprite.material.dispose(); a.emSprite = null; }
+    a.em = null;
   }
   unsay(a) {
     if (!a.bubble) return;
@@ -156,7 +189,7 @@ export class Avatars {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       a.yaw += d * Math.min(1, dt * 12);
       a.walk += dt * a.speed * 3.2;
-      const sw = Math.sin(a.walk) * Math.min(0.8, a.speed * 0.25);
+      const sw = a.veh ? 0 : Math.sin(a.walk) * Math.min(0.8, a.speed * 0.25);
       // 웅크리기: 윗몸을 숙이고 무릎을 굽혀 낮아진다 (이름표도 내려가고 흐려진다)
       a.cr += ((a.crouch ? 1 : 0) - a.cr) * Math.min(1, dt * 12);
       const cr = a.cr;
@@ -164,12 +197,32 @@ export class Avatars {
       a.upper.position.z = 0.06 * cr;
       a.legL.rotation.x = sw + 0.25 * cr; a.legR.rotation.x = -sw + 0.25 * cr;
       a.armL.rotation.x = -sw - 0.3 * cr; a.armR.rotation.x = sw - 0.3 * cr;
-      a.tag.position.y = PLAYER.HEIGHT + 0.35 - 0.32 * cr;
+      if (a.veh) {
+        // 앉아서 운전: 다리는 앞으로, 팔은 핸들로
+        a.legL.rotation.x = a.legR.rotation.x = 1.45;
+        a.armL.rotation.x = a.armR.rotation.x = 0.95;
+        animateVehicle(a.vm, dt, a.vspeed !== undefined ? a.vspeed : a.speed, a.working !== false);
+        shadeVehicle(a.vm, dl);
+      }
+      const lift = a.veh ? a.seatY : 0;
+      // 감정 표현 몸짓 (걷기 자세 위에 덮어쓴다)
+      a.armL.rotation.z = a.armR.rotation.z = a.head.rotation.z = a.upper.rotation.z = a.person.rotation.y = 0;
+      let bob = 0;
+      if (a.em) {
+        a.emT += dt;
+        if (a.emT > EMOTE[a.em].time) this.unemote(a);
+        else {
+          bob = emotePose(a, a.em, a.emT);
+          a.emSprite.position.y = PLAYER.HEIGHT + 0.62 + lift + Math.sin(a.emT * 4) * 0.05 + (a.bubble ? 0.9 : 0);
+        }
+      }
+      a.person.position.y = lift + bob;
+      a.tag.position.y = PLAYER.HEIGHT + 0.35 - 0.32 * cr + lift;
       a.tag.material.opacity = 1 - 0.5 * cr;
-      if (a.bubble) a.bubble.position.y = PLAYER.HEIGHT + 0.6 - 0.32 * cr;
+      if (a.bubble) a.bubble.position.y = PLAYER.HEIGHT + 0.6 - 0.32 * cr + lift;
       a.root.position.set(a.pos[0], a.pos[1] - 0.12 * cr, a.pos[2]);
       a.root.rotation.y = a.yaw;
-      a.head.rotation.x = Math.max(-0.8, Math.min(0.8, a.pitch));
+      if (!a.em) a.head.rotation.x = Math.max(-0.8, Math.min(0.8, a.pitch));
       for (const [m, c] of a.mats) m.color.setHex(c).multiplyScalar(dl);
     }
   }

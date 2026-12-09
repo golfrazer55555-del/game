@@ -6,7 +6,7 @@ import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable } from './it
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
 import { meshChunk } from './mesher.js';
-import { unstick, escape, collides } from './physics.js';
+import { unstick, escape, collides, moveBody } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
 import { Player } from './player.js';
 import { Input } from './input.js';
@@ -27,7 +27,15 @@ import { NetHost, cleanName } from './net/host.js';
 import { cleanChat } from './net/rpc.js';
 import { NetClient } from './net/client.js';
 import { Avatars } from './avatars.js';
-import { machineWork, machinePlan, machineSeed, MACHINE_GROUND } from './machines.js';
+import { machineWork, machineSeed } from './machines.js';
+import { RangeView, RANGE } from './range.js';
+import { devSetup, devAction, DEV_PASSWORD } from './devtools.js';
+import { VEHICLE, vehicleIndex } from './vehicles.js';
+import { EMOTE, EMOTES, EMOTE_KEYS } from './emotes.js';
+import { Dogs, BREEDS, BREED_OF, DOG, DOG_NAMES, MODE_NAME, fetchRoll } from './dogs.js';
+import { DecorView } from './decor.js';
+import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
+import { FishView } from './fishview.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
 const PROFILE_KEY = 'cloudisle.profile.v1'; // 같이하기에서 쓰는 이 기기의 이름표 (id, 별명)
@@ -80,6 +88,10 @@ export class Game {
     this.fx = new FX(this.scene);
     this.rain = new Rain(this.scene);
     this.avatars = new Avatars(this.scene);
+    this.selfAv = new Avatars(this.scene); // 농기계를 탈 때 뒤에서 보는 내 모습
+    this.dogs = new Dogs(this.scene);
+    this.decor = new DecorView(this.scene);
+    this.fishView = new FishView(this.scene);
     this.ui = new UI(this);
     this.input = new Input(this.canvas, this.ui.el);
     this.input.onKey = (code) => this.onKey(code);
@@ -90,6 +102,7 @@ export class Game {
     this.scene.add(sel);
     sel.renderOrder = 10;
     this.selBox = sel;
+    this.range = new RangeView(this.scene);
     this.chunks = new Map();
     this.drops = [];
     this.dropMats = new Map();
@@ -224,6 +237,13 @@ export class Game {
     this.actor = this.me;
     if (this.avatars) this.avatars.clear();
     this.breakT = 0; this.breakKey = '';
+    this.placing = null;
+    if (this.range) this.range.hide();
+    if (this.drive) { this.drive = null; document.body.classList.remove('driving'); this.ui.driveBar(null); }
+    this.emoteView = null; document.body.classList.remove('emoting');
+    if (this.selfAv) this.selfAv.clear();
+    this.endFish();
+    this.me.buffs = {};
     this.island = null;
     this.useRepeat = 0;
     this.worldTickT = 0;
@@ -239,6 +259,7 @@ export class Game {
   }
 
   fresh() {
+    this.dogs.clear();
     this.extraIslands = [];
     setExtraIslands([]); setExtraWild([]);
     this.world = new World();
@@ -302,6 +323,7 @@ export class Game {
     }
     this.setupCommon();
     this.animals.load(s.animals);
+    this.dogs.load(s.dogs);
     // 예전 세계: 새 섬과 게시판을 더하고 그 섬의 야생 동물을 풀어 놓는다
     if (this.worldVer < WORLD_VERSION) {
       const added = addIslands(w, this.worldVer, undefined, [this.player.body.pos, this.spawn, ...(this.bed ? [[this.bed[0], this.bed[1] + 1, this.bed[2]]] : [])].filter(Boolean));
@@ -325,6 +347,7 @@ export class Game {
         board: this.board.toJSON(), tips: this.tips, weather: { rain: this.weather.rain, t: Math.round(this.weather.t) }, worldVer: this.worldVer,
         village: this.village, auction: this.auction.toJSON(), bagLevel: this.bagLevel, extraIslands: this.extraIslands,
         drops: this.drops.map((d) => ({ id: d.id, pos: d.pos.map((v) => +v.toFixed(2)) })),
+        dogs: this.dogs.toJSON(),
       };
   }
   save() {
@@ -373,6 +396,7 @@ export class Game {
   // 세계를 통째로 바꾼 뒤 블록을 다시 그린다
   rebuildChunks() {
     for (const [, c] of this.chunks) this.disposeChunk(c);
+    this.decor.clear();
     this.chunks.clear();
     this.buildAllChunks();
   }
@@ -395,6 +419,7 @@ export class Game {
       if (!confirm('지금까지의 목장이 지워지고 처음부터 시작합니다. 괜찮을까요?')) return;
       clearSave();
       for (const [, c] of this.chunks) this.disposeChunk(c);
+    this.decor.clear();
       this.chunks.clear();
       this.fresh();
       this.buildAllChunks();
@@ -402,10 +427,51 @@ export class Game {
       this.start();
     };
     document.getElementById('t-help').onclick = () => { this.audio.unlock(); this.ui.open('help'); };
+    document.getElementById('t-dev').onclick = () => { this.audio.unlock(); this.ui.open('devlogin'); };
   }
   toTitle() {
     if (this.mode !== 'single') { this.leaveGame(); return; }
-    this.save(); if (document.pointerLockElement) document.exitPointerLock(); this.showTitle();
+    this.save(); if (document.pointerLockElement) document.exitPointerLock();
+    if (this.dev) { this.leaveDev(); return; }
+    this.showTitle();
+  }
+
+  // ───── 개발자 월드 (시작 화면 오른쪽 아래, 비밀번호) ─────
+  // 혼자 하기 세계와 따로 저장된다. 나가면 혼자 하기 세계를 다시 불러온다
+  async startDev(pw) {
+    if (pw !== DEV_PASSWORD) return false;
+    if (this.playing || this.devLoading) return true;
+    this.devLoading = true;
+    try {
+      this.ui.close();
+      this.mode = 'single';
+      this.dev = true;
+      const had = await this.loadSlot('dev');
+      if (!had) {
+        // 마을을 지을 때 뜨는 알림은 건너뛴다
+        const toast = this.toast, tip = this.tip;
+        this.toast = () => {}; this.tip = () => false;
+        try { devSetup(this); } finally { this.toast = toast; this.tip = tip; }
+      }
+      this.rebuildChunks();
+      this.start();
+    } finally { this.devLoading = false; }
+    return true;
+  }
+  async leaveDev() {
+    this.playing = false;
+    this.ui.close();
+    this.dev = false;
+    this.timeScale = 1;
+    this.hasSave = await this.loadSlot('single');
+    this.rebuildChunks();
+    this.showTitle();
+  }
+  devDo(act, arg) {
+    if (!this.dev) return;
+    const msg = devAction(this, act, arg);
+    if (msg) this.toast(msg, 'good');
+    this.sound('click');
   }
 
   // ───── 같이하기 (같은 Wi-Fi, 방장 폰이 서버) ─────
@@ -486,7 +552,7 @@ export class Game {
 
   // 들어와 있는 사람들 (같이하기 화면용)
   playerList() {
-    return [...this.players.values()].map((P) => ({ id: P.id, name: P.name, coins: P.coins | 0, color: P.color | 0, online: !!P.online, asleep: !!P.asleep, host: P.id === this.hostId, bed: P.bed }));
+    return [...this.players.values()].map((P) => ({ id: P.id, name: P.name, coins: P.coins | 0, color: P.color | 0, online: !!P.online, asleep: !!P.asleep, host: P.id === this.hostId, bed: P.bed, buffs: roundBuffs(P.buffs) }));
   }
 
   start() {
@@ -501,7 +567,8 @@ export class Game {
     this.ui.hotSig = '';
     this.ui.quest(this.quests.cur, this.quests.prog);
     if (!this.input.touch) this.input.requestLock();
-    this.ui.banner(this.mode === 'single' ? '구름섬 목장' : '같이하기', `${Math.floor(this.time / TIME.DAY) + 1}일차`);
+    this.ui.banner(this.dev ? '개발자 월드' : this.mode === 'single' ? '구름섬 목장' : '같이하기', `${Math.floor(this.time / TIME.DAY) + 1}일차`);
+    document.getElementById('dev-chip').hidden = !this.dev;
     this.ui.players();
     setTimeout(() => {
       this.tip('welcome', '구름섬 목장에 온 걸 환영해요!', (this.input.touch ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 짧게 탭하면 쓰고, 길게 누르면 캐요.' : 'WASD로 걷고 마우스로 둘러봐요. 오른쪽 클릭으로 쓰고, 왼쪽 클릭을 누르고 있으면 캐요.') + ' 왼쪽 위 <b>목표</b>를 하나씩 따라가면 목장 일을 배울 수 있어요.');
@@ -516,6 +583,7 @@ export class Game {
   }
 
   onSheet(open) {
+    if (open) this.cancelPlace();
     if (open && document.pointerLockElement) document.exitPointerLock();
     document.body.classList.toggle('sheet-open', open);
     this.input.enabled = !open && this.playing;
@@ -535,6 +603,17 @@ export class Game {
     if (!this.playing) return false;
     // 채팅 칸이 열려 있으면 Esc로 닫기만 한다
     if (this.ui.chatOpen) { if (code === 'Escape') { this.ui.closeChat(); return true; } return false; }
+    if (this.ui.emoteOpen && !this.ui.isOpen) {
+      const k = EMOTE_KEYS.indexOf(code);
+      if (k >= 0) { this.emote(EMOTES[k].id); return true; }
+      if (code === 'Escape' || code === 'KeyV') { this.ui.emotePick(false); return true; }
+    }
+    if (code === 'KeyV' && !this.ui.isOpen) { this.ui.emotePick(true); return true; }
+    if (this.drive && !this.ui.isOpen && code === 'KeyF') { this.toggleWork(); return true; }
+    if (this.placing && !this.ui.isOpen) {
+      if (code === 'Enter' || code === 'NumpadEnter' || code === 'KeyF') { this.confirmPlace(); return true; }
+      if (code === 'Escape') { this.cancelPlace(); return true; }
+    }
     if ((code === 'Enter' || code === 'NumpadEnter' || code === 'KeyT') && this.mode !== 'single' && !this.ui.isOpen) { this.ui.openChat(); return true; }
     if (code === 'Escape') {
       if (this.ui.isOpen) { this.ui.close(); return true; }
@@ -578,6 +657,7 @@ export class Game {
     c.cross = this.setMesh(c.cross, m.cross, this.matCross, cx, cy, cz);
     c.water = this.setMesh(c.water, m.water, this.matWater, cx, cy, cz);
     c.glow = this.setMesh(c.glow, m.glow, this.matGlow, cx, cy, cz);
+    this.decor.setChunk(id, m.decor);
     if (c.water) c.water.renderOrder = 2;
   }
   setMesh(mesh, buf, mat, cx, cy, cz) {
@@ -607,7 +687,7 @@ export class Game {
     const free = this.playing && !this.ui.isOpen && !this.sleeping;
     if (!this.playing) this.titleCam(dt);
     else if (this.mode === 'single') {
-      if (free) { this.simStep(dt); this.step(dt); }
+      if (free) { this.simStep(dt * (this.timeScale || 1)); this.step(dt); }
       else {
         this.fx.update(dt); // 혼자 할 때는 창이 열려 있으면 세계가 멈춘다
         // 경매장 창을 보고 있는 동안에는 경매가 계속 진행된다 (시계도 흐른다)
@@ -628,6 +708,8 @@ export class Game {
       if (this.net) this.net.update(dt);
     }
 
+    this.dogs.animate(dt, this.sky.daylight);
+    this.decor.update(dt, this.sky.daylight);
     this.flushChunks(this.playing ? 3 : 8);
     const eye = this.camera.position;
     this.sky.update((this.time / TIME.DAY) % 1, eye, dt, this.rainAmt || 0);
@@ -664,9 +746,11 @@ export class Game {
     this.actor = null;
     try {
       this.time += dt;
+      for (const P of this.players.values()) tickBuffs(P.buffs, dt);
       this.worldTickT += dt;
       if (this.worldTickT >= 0.5) { this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
       this.animals.update(dt);
+      this.dogs.update(dt, this.dogCtx());
       this.updateDrops(dt);
       this.updateWeather(dt);
       this.updateBoard();
@@ -680,7 +764,9 @@ export class Game {
   // 참가자: 세계는 방장 폰이 흘리고, 여기서는 받은 것을 그린다
   clientSim(dt) {
     this.time += dt;
+    tickBuffs(this.me.buffs, dt);
     this.animals.remoteUpdate(dt);
+    this.dogs.remoteUpdate(dt);
     if (this.net) this.net.drawDrops(dt);
     this.rainAmt += ((this.weather.rain ? 1 : 0) - this.rainAmt) * Math.min(1, dt * 0.4);
     this.ui.weather(this.weather.rain);
@@ -691,10 +777,12 @@ export class Game {
     const input = this.input, p = this.player;
     input.poll();
     const look = input.takeLook();
-    p.yaw -= look.dx;
-    p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - look.dy));
     const wh = input.takeWheel();
     if (wh) this.selectSlot((this.inv.sel + wh + 9) % 9);
+    if (this.drive && this.driveStep(dt, look)) { this.stepRest(dt); return; }
+    p.yaw -= look.dx;
+    p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - look.dy));
+    p.speedMul = this.myBuffs().speed > 0 ? BUFFS.speed.mul : 1;
     p.update(dt, input, this.world);
     // 블록 속에 끼어 움직일 수 없으면 잠깐 뒤 가까운 빈 곳으로 꺼낸다
     const pb = p.body;
@@ -711,9 +799,169 @@ export class Game {
     // 달리면 시야가 조금 넓어진다
     const fov = this.baseFov + (p.running && Math.hypot(pb.vel[0], pb.vel[2]) > PLAYER.WALK * 0.9 ? 8 : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 8); this.camera.updateProjectionMatrix(); }
+    if (this.emoteView) this.emoteCam(dt, look);
+    this.stepRest(dt);
+  }
 
+  // ───── 목장개 ─────
+  dogCtx() {
+    const c = this._dogCtx || (this._dogCtx = {
+      r: () => this.r(),
+      owner: (id) => {
+        const P = this.players.get(id);
+        if (!P || !P.online || P.asleep) return null;
+        const pos = P.local ? this.player.body.pos : P.body && P.body.pos;
+        return pos ? { pos } : null;
+      },
+      herd: (pos, R) => this.herdAnimals(pos, R),
+      fetch: (d) => this.dogFetch(d),
+      sound: (name, pos) => this.soundAt(name, pos),
+    });
+    c.world = this.world; c.spawn = this.spawn;
+    return c;
+  }
+  // 둘레의 길들인 동물을 pos 쪽으로 모은다 (2초 동안, 개가 계속 다시 부른다)
+  herdAnimals(pos, R) {
+    for (const a of this.animals.list) {
+      if (!a.tamed || a.follow) continue;
+      if (Math.hypot(a.pos[0] - pos[0], a.pos[2] - pos[2]) > R || Math.abs(a.pos[1] - pos[1]) > 8) continue;
+      a.herdTo = pos.slice(); a.herdT = 2;
+    }
+  }
+  dogFetch(d) {
+    const P = this.players.get(d.owner);
+    if (!P) return;
+    const [id, n] = fetchRoll(this.r);
+    this.spawnDrop(id, [d.pos[0], d.pos[1] + 0.5, d.pos[2]], n);
+    this.withActor(P, () => {
+      this.toast(`${j(d.name, '이가/가')} ${n > 1 ? `${ITEMS[id].name} ${n}개를` : j(ITEMS[id].name, '을/를')} 물어 왔어요!`, 'good');
+      this.sound('bark');
+    });
+  }
+  // 가까이 있는 사람에게만 들리는 소리
+  soundAt(name, pos) {
+    for (const P of this.players.values()) {
+      if (!P.online) continue;
+      const pp = P.local ? this.player.body.pos : P.body && P.body.pos;
+      if (!pp || Math.hypot(pp[0] - pos[0], pp[2] - pos[2]) > 18) continue;
+      if (P.local) this.audio.play(name);
+      else if (this.net) this.net.event(P, { k: 'sound', name });
+    }
+  }
+  // 개 아이템을 들고 땅을 탭하면 그 자리에 개가 나온다
+  releaseDog(item, h) {
+    const breed = BREED_OF[item], who = this.actor || this.me;
+    if (!breed || !h.prev) return;
+    if (this.dogs.ownedBy(who.id).length >= DOG.MAX) { this.toast(`개는 한 사람이 ${DOG.MAX}마리까지 데리고 있을 수 있어요.`); this.sound('deny'); return; }
+    // 풀·꽃·작물을 가리키면 그 자리에 (위가 아니라)
+    const [x, y, z] = BLOCKS[h.id].shape === 'cross' ? [h.x, h.y, h.z] : h.prev;
+    if (collides(this.world, x + 0.5, y + 0.01, z + 0.5, 0.25, 0.7, true) || !this.world.solidAt(x, y - 1, z)) { this.toast('개가 설 수 있는 땅을 탭해 주세요.'); this.sound('deny'); return; }
+    this.inv.remove(item, 1);
+    const used = new Set(this.dogs.list.map((d) => d.name));
+    const names = DOG_NAMES.filter((n) => !used.has(n));
+    const name = names.length ? names[Math.floor(this.r() * names.length)] : BREEDS[breed].n;
+    const ab = this.actorBody();
+    const d = this.dogs.add({ breed, name, owner: who.id, pos: [x + 0.5, y + 0.01, z + 0.5], yaw: Math.atan2(x + 0.5 - ab.pos[0], z + 0.5 - ab.pos[2]) });
+    d.happyT = 3;
+    this.fx.sparkle(x + 0.5, y + 0.5, z + 0.5, 10);
+    this.sound('bark');
+    this.toast(`${BREEDS[breed].n} ${j(name, '이가/가')} 왔어요!`, 'love');
+    this.tip('dog', '목장개', `개를 <b>탭</b>하면 쓰다듬고 일을 시킬 수 있어요. <b>따라오기</b> · <b>기다리기</b> · <b>동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 모아요)를 고를 수 있어요. 따라다니다 가끔 씨앗·사과 같은 것을 <b>물어 와요</b>. 보더콜리는 더 넓게 몰아요.`);
+  }
+  // 개에게 시키기 (참가자는 RPC). cmd: pet · follow · stay · herd · bag · name:이름
+  dogCmd(id, cmd) {
+    const d = this.dogs.byId(id), who = this.actor || this.me;
+    if (!d) return { ok: false, msg: '개가 보이지 않아요.' };
+    const b = this.actorBody();
+    if (Math.hypot(b.pos[0] - d.pos[0], b.pos[2] - d.pos[2]) > 12) return { ok: false, msg: '개가 너무 멀리 있어요.' };
+    if (cmd === 'pet') {
+      this.dogs.command(d, 'pet');
+      this.fx.hearts({ pos: d.pos, body: { h: 0.6 } }, 3);
+      this.sound('bark');
+      return { ok: true };
+    }
+    if (d.owner !== who.id) { const P = this.players.get(d.owner); return { ok: false, msg: `${P ? P.name : '다른 사람'}의 개라서 쓰다듬기만 할 수 있어요.` }; }
+    if (cmd === 'bag') {
+      const item = BREEDS[d.breed].item;
+      if (this.inv.room(item) < 1) return { ok: false, msg: '가방이 가득 찼어요.' };
+      this.dogs.remove(d);
+      this.inv.add(item, 1);
+      this.sound('pickup');
+      return { ok: true, msg: `${j(d.name, '을/를')} 가방에 넣었어요. 다시 땅을 탭하면 나와요.` };
+    }
+    if (cmd.startsWith('name:')) {
+      const n = cleanName(cmd.slice(5));
+      if (!n) return { ok: false, msg: '이름을 적어 주세요.' };
+      d.name = n;
+      return { ok: true };
+    }
+    if (!MODE_NAME[cmd]) return { ok: false };
+    this.dogs.command(d, cmd);
+    if (cmd === 'herd') { this.sound('bark'); return { ok: true, msg: `${j(d.name, '이가/가')} 둘레 ${BREEDS[d.breed].herd}칸의 길들인 동물을 몰아와요!` }; }
+    return { ok: true };
+  }
+
+  // ───── 감정 표현 ─────
+  emote(e) {
+    if (!EMOTE[e] || !this.playing) return;
+    const now = performance.now();
+    if (this.emoteAt && now - this.emoteAt < 600) return;
+    this.emoteAt = now;
+    this.ui.emotePick(false);
+    if (this.mode === 'client') this.net.emote(e);
+    else if (this.mode === 'host' && this.net) this.net.emoteOut(this.me, e);
+    if (this.mode !== 'client') this.emoteReact(this.player.body.pos, e);
+    // 내 모습: 운전 중이면 뒤에서 보는 모습에, 아니면 잠깐 앞에서 보여 준다
+    const b = this.player.body, p = this.player;
+    if (!this.drive) { this.emoteView = { t: EMOTE[e].time, e }; this.camDist = 3.2; document.body.classList.add('emoting'); }
+    const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, 0, false, this.drive ? vehicleIndex(this.drive.id) : 0);
+    a.tag.visible = false;
+    this.selfAv.emote('me', e);
+    this.sound('click');
+  }
+  // 둘레의 길들인 동물이 반긴다
+  emoteReact(pos, e) {
+    if (!['wave', 'clap', 'heart', 'dance'].includes(e)) return;
+    let n = 0;
+    for (const a of this.animals.list) {
+      if (!a.tamed || n >= 8) continue;
+      if (Math.hypot(a.pos[0] - pos[0], a.pos[2] - pos[2]) > 7 || Math.abs(a.pos[1] - pos[1]) > 3) continue;
+      this.fx.hearts(a, e === 'heart' ? 3 : 1); n++;
+    }
+  }
+  // 감정 표현을 하는 동안 앞에서 나를 본다. 움직이면 바로 1인칭으로
+  emoteCam(dt, look) {
+    const v = this.emoteView, p = this.player, b = p.body, inp = this.input;
+    v.t -= dt;
+    if (v.t <= 0 || Math.hypot(inp.move.x, inp.move.y) > 0.1 || inp.jump || Math.abs(look.dx) + Math.abs(look.dy) > 0.002) { this.endEmoteView(); return; }
+    const tgt = [b.pos[0], b.pos[1] + 1.25, b.pos[2]];
+    const [fx, fz] = p.forward();
+    const dir = [fx * 0.94, 0.33, fz * 0.94];
+    const far = this.camRoom(tgt, dir, 3.2);
+    this.camDist += (far - this.camDist) * Math.min(1, dt * (far < this.camDist ? 20 : 4));
+    this.camera.position.set(tgt[0] + dir[0] * this.camDist, tgt[1] + dir[1] * this.camDist, tgt[2] + dir[2] * this.camDist);
+    this.camera.lookAt(tgt[0], tgt[1] - 0.1, tgt[2]);
+    const a = this.selfAv.map.get('me');
+    if (a) { a.pos = b.pos.slice(); a.target = b.pos.slice(); a.yaw = a.tyaw = p.yaw; a.crouch = p.sneak; }
+    this.selfAv.update(dt, this.sky.daylight);
+  }
+  endEmoteView() {
+    this.emoteView = null;
+    document.body.classList.remove('emoting');
+    if (!this.drive) this.selfAv.clear();
+  }
+  // 사진기를 tgt에서 dir 쪽으로 max까지 물릴 수 있는 거리 (블록에 막히면 당긴다)
+  camRoom(tgt, dir, max) {
+    for (let t = 0.5; t <= max; t += 0.25) {
+      if (this.world.solidAt(Math.floor(tgt[0] + dir[0] * t), Math.floor(tgt[1] + dir[1] * t), Math.floor(tgt[2] + dir[2] * t))) return Math.max(0.9, t - 0.4);
+    }
+    return max;
+  }
+  stepRest(dt) {
+    const p = this.player;
     this.fx.update(dt);
     this.aim(dt);
+    this.fishUpdate(dt);
     this.checkIsland();
     this.animalSounds(dt);
     this.updateTrack(dt);
@@ -722,6 +970,7 @@ export class Game {
     this.ui.hotbar();
     this.ui.clock(this.time);
     this.ui.coins(this.coins);
+    this.ui.buffs(this.myBuffs());
     this.ui.compass(p.yaw);
   }
 
@@ -1160,35 +1409,32 @@ export class Game {
 
   // ───── 조준과 행동 ─────
   aim(dt) {
+    if (this.drive) { this.driveAim(dt); return; }
     const p = this.player, input = this.input;
     const eye = p.eye(), dir = p.lookDir();
     const hit = raycast(this.world, eye, dir, PLAYER.REACH);
-    let ani = null, ad = hit ? hit.t : PLAYER.REACH;
+    // 풀·꽃 너머의 동물도 고를 수 있게 (풀은 동물을 가리지 않는다)
+    let ani = null, ad = hit && BLOCKS[hit.id].shape !== 'cross' ? hit.t : PLAYER.REACH;
     for (const a of this.animals.list) {
       const t = rayBox(eye, dir, a.pos[0] - a.body.hw, a.pos[1], a.pos[2] - a.body.hw, a.pos[0] + a.body.hw, a.pos[1] + a.body.h, a.pos[2] + a.body.hw);
       if (t !== null && t < ad) { ad = t; ani = a; }
     }
+    let dog = null;
+    for (const d of this.dogs.list) {
+      const t = rayBox(eye, dir, d.pos[0] - 0.32, d.pos[1], d.pos[2] - 0.32, d.pos[0] + 0.32, d.pos[1] + 0.8, d.pos[2] + 0.32);
+      if (t !== null && t < ad) { ad = t; dog = d; ani = null; }
+    }
+    this.targetDog = dog;
     this.targetAnimal = ani;
-    this.targetBlock = ani ? null : hit;
+    this.targetBlock = ani || dog ? null : hit;
 
     if (this.targetBlock) {
       const h = this.targetBlock;
-      const held = this.inv.held, area = held && ITEMS[held.id].area;
-      const g = area && this.machineGround(h);
       this.selBox.visible = true;
-      const mat = this.selBox.material;
-      if (g) { // 농기계: 일할 넓이를 노란 네모로 보여 준다
-        const n = area * 2 + 1;
-        this.selBox.position.set(g[0] + 0.5, g[1] + 0.5, g[2] + 0.5);
-        this.selBox.scale.set(n, 1.02, n);
-        mat.color.setHex(0xffe14a); mat.opacity = 0.95; mat.depthTest = false;
-      } else {
-        this.selBox.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
-        this.selBox.scale.set(1, 1, 1);
-        mat.color.setHex(0x000000); mat.opacity = 0.55; mat.depthTest = true;
-      }
+      this.selBox.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
     } else this.selBox.visible = false;
 
+    this.updateRange();
     // 정보 카드
     this.infoT = (this.infoT || 0) - dt;
     if (this.infoT <= 0) { this.infoT = 0.15; this.ui.target(this.targetInfo()); }
@@ -1216,6 +1462,19 @@ export class Game {
   }
 
   targetInfo() {
+    const f = this.fishing;
+    if (f) return f.state === 'bite' ? '<div class="tn bite">지금 탭!</div><div class="dim">찌가 잠겼어요</div>' : `<div class="tn">낚시 중</div><div class="dim">${f.state === 'reel' ? '끌어올리는 중…' : '찌가 잠기면 탭 · 그냥 탭하면 줄 거두기'}</div>`;
+    const held = this.inv.held;
+    if (held && held.id === 'fishing_rod' && !this.targetDog && !(this.targetBlock && this.opensOnTap(this.targetBlock)) && this.waterAhead()) return '<div class="tn">물</div><div class="act">탭: 찌 던지기</div>';
+    if (held && ITEMS[held.id].kind === 'dish' && !this.targetAnimal && !this.targetDog && !(this.targetBlock && this.opensOnTap(this.targetBlock))) {
+      const it = ITEMS[held.id];
+      return `<div class="tn">${it.name}</div><div class="${it.buff ? 'act' : 'dim'}">${it.buff ? '탭: 먹기 · ' + Object.keys(it.buff).map((k) => BUFFS[k].name).join(' · ') : '출하 상자에서 팔면 비싸게 팔려요'}</div>`;
+    }
+    const dg = this.targetDog;
+    if (dg) {
+      const P = this.players.get(dg.owner), mine = dg.owner === this.me.id;
+      return `<div class="tn">${esc(dg.name)}</div><div class="dim">${BREEDS[dg.breed].n} · ${mine ? '내 개' : `${esc(P ? P.name : '누군가')}의 개`} · ${MODE_NAME[dg.mode]}</div><div class="act">탭: ${mine ? '쓰다듬기 · 시키기' : '쓰다듬기'}</div>`;
+    }
     const a = this.targetAnimal;
     if (a) {
       const sp = SPECIES[a.species];
@@ -1235,12 +1494,9 @@ export class Game {
     }
     const h = this.targetBlock;
     const mh = this.inv.held && ITEMS[this.inv.held.id];
-    const mg = h && mh && mh.area && this.machineGround(h);
-    if (mg) {
-      const g = mg, n = mh.area * 2 + 1;
-      const { ripe, grass, dry, empty, seed } = machinePlan(this.world, this.inv, g[0], g[1], g[2], mh.area);
-      const jobs = [ripe && `거둘 작물 ${ripe}`, grass && `갈 땅 ${grass}`, dry && `마른 밭 ${dry}`, empty && `빈 밭 ${empty}`].filter(Boolean).join(' · ') || '할 일이 없어요';
-      return `<div class="tn">${mh.name} ${n}×${n}</div><div class="dim">${jobs}</div><div class="dim">심을 씨앗: ${seed ? `${ITEMS[seed].name} ×${this.inv.count(seed)}` : '없음 (가방에 씨앗을 넣어 두세요)'}</div><div class="act">탭: 거두기 · 갈기 · 물 주기 · 씨 뿌리기</div>`;
+    if (mh && VEHICLE[this.inv.held.id] && !(h && this.opensOnTap(h))) {
+      const n = mh.area * 2 + 1, seed = machineSeed(this.inv);
+      return `<div class="tn">${mh.name} ${n}×${n}</div><div class="dim">심을 씨앗: ${seed ? `${ITEMS[seed].name} ×${this.inv.count(seed)}` : '없음 (가방에 씨앗을 넣어 두세요)'}</div><div class="act">탭: 타고 운전하기</div>`;
     }
     if (h) {
       if (h.id === B.CROP) {
@@ -1275,6 +1531,7 @@ export class Game {
         return `<div class="tn">경매장</div><div class="dim">경매 중 ${open}마리${lead ? ` · 내가 1등 ${lead}건` : ''} · 탭해서 열기</div>`;
       }
       if (h.id === B.STATION) return `<div class="tn">구름 정류장</div><div class="dim">띄운 섬 ${this.extraIslands.length}/${ISLAND_SHOP.SLOTS.length} · 탭해서 열기</div>`;
+      if (h.id === B.KITCHEN) return '<div class="tn">조리대</div><div class="dim">탭해서 요리하기</div>';
       if (h.id === B.MILL) return '<div class="tn">방앗간</div><div class="dim">사료와 케이크를 만들어요 · 탭해서 열기</div>';
       if (h.id === B.APPLE_LEAVES) return '<div class="tn">사과나무 잎</div><div class="dim">길게 눌러 캐면 사과가 잘 나와요</div>';
       if (h.id === B.FARM) return '<div class="tn">밭</div><div class="dim">말라 있어요 · 물뿌리개로 물을 주세요</div>';
@@ -1311,8 +1568,67 @@ export class Game {
   // 쓰기 버튼: 참가자는 방장 폰에 부탁한다
   doUse() {
     const t = { animal: this.targetAnimal, block: this.targetBlock, sneak: this.input.sneak };
+    const held = this.inv.held;
+    const free = !t.animal && !this.targetDog && !(t.block && this.opensOnTap(t.block)); // 아무것도 열지 않는 탭
+    // 낚싯대: 물 위의 오리 너머로도 던진다
+    if (held && held.id === 'fishing_rod' && (this.fishing || free || (t.animal && this.waterAhead()))) { this.fishTap(); return; }
+    if (this.targetDog) { this.ui.open('dog', null, { id: this.targetDog.id }); return; }
+    if (held && ITEMS[held.id].kind === 'dish' && free) { this.eat(this.inv.sel); return; }
+    if (held && VEHICLE[held.id] && !t.animal && !(t.block && this.opensOnTap(t.block))) { this.mount(held.id); return; }
+    if (this.previewPlace(t)) return;
+    this.dispatchUse(t);
+  }
+  dispatchUse(t) {
     if (this.mode === 'client') this.net.use(t);
     else this.use(t);
+  }
+
+  // ───── 범위가 있는 시설: 놓기 전에 범위를 보여 주고, 확인하면 놓는다 ─────
+  // 처음 탭: 미리 보기 · 같은 곳을 다시 탭하거나 '여기에 놓기': 놓기. 미리 보기를 했으면 true
+  previewPlace(t) {
+    const held = this.inv.held, it = held && ITEMS[held.id];
+    const h = t.block;
+    if (!it || it.kind !== 'block' || !RANGE[it.block] || t.animal || !h || !h.prev) { this.cancelPlace(); return false; }
+    // 출하 상자·게시판·상자·문 같은 것을 누르면 그대로 연다
+    const opens = [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL].includes(h.id) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
+    if (opens) return false;
+    const [x, y, z] = h.prev;
+    const p = this.placing;
+    if (p && p.x === x && p.y === y && p.z === z && p.hid === held.id) { this.confirmPlace(); return true; }
+    const w = this.world;
+    const bad = !w.inside(x, y, z) || !isReplaceable(w.get(x, y, z)) || this.blocked(x, y, z);
+    this.placing = { t, x, y, z, hid: held.id, block: it.block, sel: this.inv.sel, bad };
+    const info = RANGE[it.block];
+    this.range.show(info, x, y, z, true, bad);
+    this.ui.placeBar(bad ? '여기에는 놓을 수 없어요' : `${it.name}: ${info.text}`, !bad, this.input.touch);
+    this.sound('click');
+    return true;
+  }
+  confirmPlace() {
+    const p = this.placing;
+    this.cancelPlace();
+    if (!p || p.bad) return;
+    const held = this.inv.held;
+    if (!held || held.id !== p.hid || this.inv.sel !== p.sel) return;
+    this.dispatchUse(p.t);
+  }
+  cancelPlace() {
+    if (!this.placing) return;
+    this.placing = null;
+    this.range.hide();
+    this.ui.placeBar(null);
+  }
+  // 매 프레임: 미리 보기를 지키거나, 놓은 시설을 보고 있으면 그 범위를 보여 준다
+  updateRange() {
+    const p = this.placing;
+    if (p) {
+      const held = this.inv.held, pos = this.player.body.pos;
+      if (!held || held.id !== p.hid || this.inv.sel !== p.sel || Math.hypot(pos[0] - p.x - 0.5, pos[2] - p.z - 0.5) > 10) this.cancelPlace();
+      return;
+    }
+    const h = this.targetBlock;
+    if (h && RANGE[h.id]) this.range.show(RANGE[h.id], h.x, h.y, h.z, false, false);
+    else if (!this.drive) this.range.hide();
   }
   doBreak(x, y, z) {
     if (this.mode === 'client') this.net.breakAt(x, y, z);
@@ -1354,8 +1670,10 @@ export class Game {
     if (h.id === B.AUCTION) { this.village.built.auction = true; this.openBuilding('auction'); return; }
     if (h.id === B.STATION) { this.village.built.station = true; this.openBuilding('station'); return; }
     if (h.id === B.MILL) { this.village.built.mill = true; this.openBuilding('mill'); return; }
+    if (h.id === B.KITCHEN && !placing) { this.openFor('kitchen'); this.tip('kitchen', '조리대', '물고기·달걀·우유·당근 같은 재료로 요리를 해요. <b>요리를 들고 탭하면 먹어요</b>: 낚시 기운·빠른 걸음 같은 기운이 잠깐 생겨요. 먹지 않고 팔면 재료보다 훨씬 비싸게 팔려요.'); return; }
     if (isStore(h.id) && !placing) { this.openFor('chest', null, { x: h.x, y: h.y, z: h.z, title: BLOCKS[h.id].name }); return; }
     if (isDoor(h.id) && !placing) { this.toggleDoor(h.x, h.y, h.z); this.swing(); return; }
+    if (it && it.kind === 'dog') { this.releaseDog(hid, h); return; }
     if (h.id === B.TROUGH && it && it.food && it.treat) { this.toast(`${j(it.name, '은/는')} 여물통에 넣지 않아요. 동물에게 직접 먹여 주세요.`); return; }
     if (h.id === B.TROUGH && it && it.food) {
       // 들고 있는 먹이를 한 묶음 통째로 넣는다
@@ -1369,8 +1687,6 @@ export class Game {
       return;
     }
     if (h.id === B.BED && !(it && it.kind === 'block')) { this.useBed(h.x, h.y, h.z); return; }
-    const mg = it && it.area && this.machineGround(h);
-    if (mg) { this.machineWork(mg[0], mg[1], mg[2], it.area, it.name); this.swing(); return; }
     if (h.id === B.CROP) {
       const c = w.crop(h.x, h.y, h.z);
       if (c && c.stage >= 3) { this.harvest(h.x, h.y, h.z); this.swing(); return; }
@@ -1741,27 +2057,159 @@ export class Game {
   }
 
   // ───── 농기계 ─────
-  // 농기계로 가리킨 땅 칸 (작물·풀이면 그 아래). 풀밭·흙·밭이 아니면 null
-  machineGround(h) {
-    if (!h) return null;
-    const gy = BLOCKS[h.id].shape === 'cross' ? h.y - 1 : h.y;
-    return MACHINE_GROUND.has(this.world.get(h.x, gy, h.z)) ? [h.x, gy, h.z] : null;
-  }
-  machineWork(gx, gy, gz, R, name) {
+  // 타고 가며 한 칸 옮길 때마다 부른다. 알림 대신 센 것을 돌려준다 { reaped, tilled, wet, sown }
+  machineWork(gx, gy, gz, R) {
     const res = machineWork(this.world, this.inv, gx, gy, gz, R, this.time, this.r, (id, n) => this.give(id, n));
     const { reaped, tilled, wet, sown } = res;
     const col = { carrot: 0xec8028, wheat: 0xe0bc50 };
-    reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 10) this.fx.burst(x, y, z, col[kind] || 0x6ab050, 4); });
-    tilled.forEach(([x, y, z], i) => { this.questEvent('till'); if (i < 10) this.fx.burst(x, y + 0.6, z, 0x7a5434, 3); });
-    if (wet) { this.questEvent('water', null, wet); this.fx.water(gx + 0.5, gy, gz + 0.5); }
+    reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 6) this.fx.burst(x, y, z, col[kind] || 0x6ab050, 3); });
+    tilled.forEach(([x, y, z], i) => { this.questEvent('till'); if (i < 6) this.fx.burst(x, y + 0.6, z, 0x7a5434, 2); });
+    if (wet) this.questEvent('water', null, wet);
     for (let i = 0; i < sown; i++) this.questEvent('plant');
-    const parts = [reaped.length && `거두기 ${reaped.length}`, tilled.length && `갈기 ${tilled.length}`, wet && `물 ${wet}`, sown && `심기 ${sown}`].filter(Boolean);
-    if (!parts.length) { this.toast(`${j(name, '이/가')} 할 일이 없어요. 풀밭이나 밭을 가리켜 보세요.`); this.sound('deny'); return false; }
-    this.toast(`${name}: ${parts.join(' · ')}`, 'good');
-    this.sound(reaped.length ? 'pickup' : sown ? 'plant' : tilled.length ? 'till' : 'water');
+    const n = { reaped: reaped.length, tilled: tilled.length, wet, sown };
+    if (n.reaped + n.tilled + n.sown) {
+      // 소리는 사람마다 0.3초에 한 번까지
+      const a = this.actor || this.me, now = performance.now();
+      if (!a.mSnd || now - a.mSnd > 300) { a.mSnd = now; this.sound(n.reaped ? 'pickup' : n.sown ? 'plant' : 'till'); }
+    }
     if (res.bare && !machineSeed(this.inv)) this.tip('machine-seed', '씨앗이 없어요', '농기계는 가방에서 처음 나오는 <b>씨앗</b>(밀 씨앗·당근·클로버 씨앗)을 빈 밭에 심어요. 거둔 자리에는 같은 작물을 다시 심어요.');
-    this.ui.netRefresh();
+    if (n.reaped || n.sown) this.ui.netRefresh();
+    return n;
+  }
+  // 방장·혼자: 타고 있는 농기계로 발밑 둘레 일하기 (참가자는 RPC로 부른다)
+  driveWork(pos) {
+    const held = this.inv.held, it = held && ITEMS[held.id];
+    if (!it || !it.area || !VEHICLE[held.id] || !Array.isArray(pos)) return null;
+    const [gx, gy, gz] = pos, b = this.actorBody();
+    if (Math.hypot(b.pos[0] - gx - 0.5, b.pos[2] - gz - 0.5) > 3 || Math.abs(b.pos[1] - gy) > 7) return null;
+    const a = this.actor || this.me, now = performance.now();
+    if (a.driveAt && now - a.driveAt < 80) return null; // 너무 잦은 요청
+    a.driveAt = now;
+    return this.machineWork(gx, gy, gz, it.area);
+  }
+
+  // ───── 농기계 타기 (3인칭) ─────
+  // 탭하면 여는 블록 (농기계를 들고 있어도 타지 않고 연다)
+  opensOnTap(h) {
+    return [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL, B.TROUGH, B.BED, B.KITCHEN].includes(h.id) || isStore(h.id) || isDoor(h.id);
+  }
+  mount(id) {
+    const v = VEHICLE[id], b = this.player.body;
+    this.cancelPlace();
+    if (this.emoteView) this.endEmoteView();
+    this.player.fly = false;
+    this.player.sneak = false;
+    this.drive = { id, area: ITEMS[id].area, work: true, speed: 0, cell: '', workT: 0, sel: this.inv.sel, sk: this.input.sneak, n: { reaped: 0, tilled: 0, sown: 0, wet: 0 } };
+    b.hw = v.hw;
+    if (collides(this.world, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h, b.tallFence)) escape(b, this.world);
+    this.camPitch = -0.55; this.camDist = v.cam;
+    this.selBox.visible = false;
+    this.ui.target(null);
+    document.body.classList.add('driving');
+    this.ui.driveBar(this.drive);
+    this.sound('click');
+    this.tip('drive', `${ITEMS[id].name} 운전`, (this.input.touch ? '왼쪽 아래를 끌어 앞뒤로 가고 좌우로 돌아요. 오른쪽을 끌면 방향을 틀고 위아래로 둘러봐요.' : 'W·S로 앞뒤, A·D 또는 마우스로 방향을 바꿔요.') + ` 지나가는 자리 둘레 <b>${ITEMS[id].area * 2 + 1}×${ITEMS[id].area * 2 + 1}칸</b>을 거두고 · 갈고 · 물 주고 · 씨를 뿌려요. ${this.input.touch ? '<b>일하기</b> 단추로 켜고 끄고, <b>내리기</b>로 내려요.' : '<b>F</b>나 오른쪽 클릭으로 일하기를 켜고 끄고, <b>Shift</b>로 내려요.'}${VEHICLE[id].fly ? ' 구름 농사선은 땅이 없는 하늘에서도 떠 있어요. 점프로 높이 올라가요.' : ''}`);
+  }
+  dismount() {
+    const d = this.drive;
+    if (!d) return;
+    this.drive = null;
+    const b = this.player.body;
+    b.hw = PLAYER.WIDTH / 2;
+    if (collides(this.world, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h, b.tallFence)) escape(b, this.world);
+    this.selfAv.clear();
+    this.range.hide();
+    document.body.classList.remove('driving');
+    this.ui.driveBar(null);
+    const inp = this.input;
+    inp.sneakToggle = false;
+    if (this.ui.el.sneakBtn) this.ui.el.sneakBtn.classList.remove('on');
+    this.player.pitch = -0.35;
+  }
+  toggleWork() {
+    const d = this.drive;
+    if (!d) return;
+    d.work = !d.work; d.cell = '';
+    this.ui.driveBar(d);
+    this.sound('click');
+  }
+  // 운전 한 프레임. false면 내렸다 (보통 걷기로 이어 간다)
+  driveStep(dt, look) {
+    const d = this.drive, p = this.player, b = p.body, input = this.input, v = VEHICLE[d.id], w = this.world;
+    const held = this.inv.held;
+    if (!held || held.id !== d.id || this.inv.sel !== d.sel) { this.dismount(); return false; }
+    if (input.sneak && !d.sk) { this.dismount(); return false; }
+    d.sk = input.sneak;
+    // 앞뒤(뒤로는 절반 속도)와 방향
+    const mx = input.move.x, my = input.move.y;
+    const want = my > 0.05 ? my * v.speed : my < -0.05 ? my * v.speed * 0.5 : 0;
+    d.speed += (want - d.speed) * Math.min(1, dt * (Math.abs(want) > Math.abs(d.speed) ? 2.5 : 5));
+    if (Math.abs(d.speed) < 0.02 && !want) d.speed = 0;
+    p.yaw -= mx * v.turn * dt * (d.speed < -0.1 ? -1 : 1) + look.dx;
+    this.camPitch = Math.max(-1.25, Math.min(-0.08, this.camPitch - look.dy));
+    p.pitch = 0;
+    const [fx, fz] = p.forward();
+    b.vel[0] = fx * d.speed; b.vel[2] = fz * d.speed;
+    const below = this.groundBelow(b.pos, 6);
+    if (v.fly && below === null) b.vel[1] = input.jump ? 4 : 0; // 하늘에 떠 있기
+    else if (v.fly && input.jump) b.vel[1] = 4;
+    else { b.vel[1] -= PLAYER.GRAVITY * dt; if (b.vel[1] < -50) b.vel[1] = -50; }
+    const ox = b.pos[0], oz = b.pos[2], wasGround = b.onGround;
+    moveBody(b, dt, w, false);
+    // 땅 위 농기계는 낭떠러지(4칸 넘게 아래가 비었으면)로 가지 않는다
+    if (!v.fly && wasGround && this.groundBelow(b.pos, 4) === null) { b.pos[0] = ox; b.pos[2] = oz; d.speed = 0; }
+    // 한 칸 턱은 올라간다
+    if (wasGround && b.hitWall && Math.abs(d.speed) > 0.3) {
+      const s = Math.sign(d.speed), ax = b.pos[0] + fx * s * (b.hw + 0.2), az = b.pos[2] + fz * s * (b.hw + 0.2);
+      if (collides(w, ax, b.pos[1], az, b.hw * 0.9, 0.9, false) && !collides(w, ax, b.pos[1] + 1.05, az, b.hw * 0.9, b.h, false)) b.vel[1] = PLAYER.JUMP;
+    }
+    if (b.pos[1] < PLAYER.VOID_Y) { this.dismount(); this.respawn(); return false; }
+    // 뒤에서 보는 사진기 (블록에 가리면 당겨 온다)
+    const tgt = [b.pos[0], b.pos[1] + 1.7, b.pos[2]];
+    const cp = Math.cos(this.camPitch);
+    const back = [Math.sin(p.yaw) * cp, -Math.sin(this.camPitch), Math.cos(p.yaw) * cp];
+    const far = Math.max(1.2, this.camRoom(tgt, back, v.cam));
+    this.camDist += (far - this.camDist) * Math.min(1, dt * (far < this.camDist ? 20 : 3));
+    this.camera.position.set(tgt[0] + back[0] * this.camDist, tgt[1] + back[1] * this.camDist, tgt[2] + back[2] * this.camDist);
+    this.camera.rotation.set(this.camPitch, p.yaw, 0);
+    if (Math.abs(this.baseFov - this.camera.fov) > 0.05) { this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix(); }
+    // 내 모습
+    const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, 0, false, vehicleIndex(d.id));
+    a.pos = b.pos.slice(); a.yaw = p.yaw; a.tag.visible = false; a.vspeed = d.speed; a.working = d.work;
+    this.selfAv.update(dt, this.sky.daylight);
     return true;
+  }
+  // (x,z) 기둥에서 발밑부터 아래로 max칸 안의 단단한 블록 높이 (없으면 null)
+  groundBelow(pos, max) {
+    const x = Math.floor(pos[0]), z = Math.floor(pos[2]), y0 = Math.floor(pos[1] + 0.01) - 1;
+    for (let y = y0; y >= y0 - max; y--) if (this.world.solidAt(x, y, z)) return y;
+    return null;
+  }
+  // 운전 중: 가리키기 대신 발밑 일할 넓이와 일하기
+  driveAim(dt) {
+    const d = this.drive, input = this.input;
+    this.targetAnimal = null; this.targetBlock = null; this.targetDog = null; this.selBox.visible = false;
+    input.breaking = false;
+    this.ui.progress(0);
+    // 휴대폰은 둘러보다 잘못 탭하기 쉬워서 일하기 단추로만 켜고 끈다
+    if (input.takeUse() && !input.touch) this.toggleWork();
+    const b = this.player.body;
+    const gy = this.groundBelow(b.pos, VEHICLE[d.id].fly ? 5 : 2);
+    if (gy === null) { this.range.hide(); return; }
+    const gx = Math.floor(b.pos[0]), gz = Math.floor(b.pos[2]);
+    this.range.showSquare(d.area, gx, gy + 1, gz, d.work);
+    if (!d.work) return;
+    const key = `${gx},${gy},${gz}`;
+    d.workT -= dt;
+    if (key === d.cell && d.workT > 0) return;
+    d.cell = key; d.workT = 1;
+    const add = (n) => {
+      if (!n || !this.drive) return;
+      for (const k in d.n) d.n[k] += n[k] | 0;
+      if (n.reaped + n.tilled + n.sown) this.ui.driveBar(d);
+    };
+    const r = this.driveWork([gx, gy, gz]);
+    if (r && typeof r.then === 'function') r.then(add, () => {}); else add(r);
   }
 
   give(id, n = 1) {
@@ -1865,7 +2313,7 @@ export class Game {
   buy(e) { return this.buyMany(e, 1) > 0; }
   // 상점: k묶음을 한꺼번에 (가진 돈·가방 빈자리만큼만). 산 묶음 수
   buyMany(e, k = 1) {
-    k = Math.max(1, Math.min(999, k | 0));
+    k = Math.max(1, Math.min(ITEMS[e.id].stack >= 16 ? 999 : 1, k | 0)); // 농기계·큰 시설은 하나씩
     const can = buyable(e, k, this.coins, this.inv);
     if (can <= 0) {
       this.toast(this.coins < e.price ? `${e.price.toLocaleString()}코인이 모자라요.` : '가방에 빈자리가 없어요.');
@@ -1877,22 +2325,128 @@ export class Game {
     this.sound('coin');
     const it = ITEMS[e.id];
     if (k > 1) this.toast(`${it.name} ${e.n * can}개를 ${(e.price * can).toLocaleString()}코인에 샀어요.${can < k ? ' (돈·가방 자리만큼만 샀어요)' : ''}`, 'good');
-    if (it.area) this.tip('machine', it.name, `${j(it.name, '을/를')} 들고 풀밭이나 밭을 탭하면 ${it.area * 2 + 1}×${it.area * 2 + 1}칸을 한 번에 <b>거두고 · 갈고 · 물 주고 · 씨를 뿌려요</b>. 빈 밭에는 가방에서 처음 나오는 씨앗을 심고, 거둔 자리에는 같은 작물을 다시 심어요. 가리킨 곳 둘레에 일할 넓이가 네모로 보여요.`);
+    if (it.area) this.tip('machine2', it.name, `${j(it.name, '을/를')} 단축바에 두고 들고서 탭하면 <b>올라타서 운전</b>해요. 지나가는 자리 둘레 ${it.area * 2 + 1}×${it.area * 2 + 1}칸을 <b>거두고 · 갈고 · 물 주고 · 씨를 뿌려요</b>. 빈 밭에는 가방에서 처음 나오는 씨앗을 심고, 거둔 자리에는 같은 작물을 다시 심어요.`);
     this.ui.netRefresh();
     return can;
   }
   // 재료 수. 'wool'은 아무 색 양털
-  countNeed(k) { return k === 'wool' ? WOOLS.reduce((s, w) => s + this.inv.count(w), 0) : this.inv.count(k); }
+  // 'wool'은 아무 색 양털, 'fish'는 아무 물고기 (싼 것부터 쓴다)
+  countNeed(k) { const any = ANY_OF[k]; return any ? any.reduce((s, w) => s + this.inv.count(w), 0) : this.inv.count(k); }
   removeNeed(k, n) {
-    if (k !== 'wool') return this.inv.remove(k, n);
-    for (const w of WOOLS) { const m = Math.min(n, this.inv.count(w)); if (m) { this.inv.remove(w, m); n -= m; } }
+    const any = ANY_OF[k];
+    if (!any) return this.inv.remove(k, n);
+    for (const w of any) { const m = Math.min(n, this.inv.count(w)); if (m) { this.inv.remove(w, m); n -= m; } }
     return n === 0;
   }
   craft(r) {
+    if (r.req === 'kitchen' && !this.nearBlock(B.KITCHEN, this.actorBody().pos, 6)) { this.toast('조리대 곁에서 요리할 수 있어요.'); this.sound('deny'); return; }
     for (const [k, n] of Object.entries(r.need)) if (this.countNeed(k) < n) return;
     for (const [k, n] of Object.entries(r.need)) this.removeNeed(k, n);
     this.give(r.out, r.n);
-    this.sound('place');
+    if (r.req === 'kitchen') {
+      this.sound('sizzle');
+      this.stats.cook = (this.stats.cook | 0) + 1;
+      this.toast(`${j(ITEMS[r.out].name, '을/를')} 만들었어요!`, 'good');
+    } else this.sound('place');
+  }
+  // 둘레 R칸 안에 그 블록이 있는가
+  nearBlock(id, pos, R) {
+    const x0 = Math.floor(pos[0]), y0 = Math.floor(pos[1]), z0 = Math.floor(pos[2]);
+    for (let y = y0 - 3; y <= y0 + 3; y++) for (let x = x0 - R; x <= x0 + R; x++) for (let z = z0 - R; z <= z0 + R; z++) if (this.world.get(x, y, z) === id) return true;
+    return false;
+  }
+
+  // ───── 낚시 (찌는 내 폰에서만 그리고, 낚을 때만 방장 폰에 묻는다) ─────
+  myBuffs() { return (this.me && this.me.buffs) || {}; }
+  waterAhead() { const p = this.player; return waterRay(this.world, p.eye(), p.lookDir(), FISHING.RANGE); }
+  rodTip() {
+    const p = this.player, e = p.eye(), d = p.lookDir();
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); // 오른쪽
+    return [e[0] + d[0] * 0.8 + rx * 0.45, e[1] + d[1] * 0.8 + 0.25, e[2] + d[2] * 0.8 + rz * 0.45];
+  }
+  fishTap() {
+    const f = this.fishing;
+    if (f) {
+      if (f.state === 'bite') this.reelIn(f);
+      else if (f.state !== 'reel') { this.endFish(); this.audio.play('click'); }
+      return;
+    }
+    const w = this.waterAhead();
+    if (!w) { this.ui.toast('물을 바라보고 탭하면 찌를 던져요.'); this.audio.play('deny'); return; }
+    this.fishing = { pos: [w.x, w.y, w.z], from: this.rodTip(), to: [w.x + 0.5, w.y + 0.86, w.z + 0.5], fly: 0, state: 'fly', t: biteWait(Math.random(), this.myBuffs().fish > 0), sel: this.inv.sel };
+    this.audio.play('cast'); this.ui.swing();
+    this.tip('fishing', '낚시', '찌가 물에 뜨면 기다려요. 찌가 쑥 잠기며 <b>「!」</b>가 뜨면 얼른 탭! 늦으면 놓쳐요. 그냥 탭하면 줄을 거둬요. <b>밤</b>과 <b>비 오는 날</b>에만 낚이는 물고기도 있어요. 낚은 물고기는 팔거나 <b>조리대</b>에서 요리해요.');
+  }
+  fishUpdate(dt) {
+    const f = this.fishing;
+    if (!f) return;
+    const held = this.inv.held, pos = this.player.body.pos;
+    if (!held || held.id !== 'fishing_rod' || this.inv.sel !== f.sel || this.drive || this.sleeping || this.world.get(f.pos[0], f.pos[1], f.pos[2]) !== B.WATER
+      || Math.hypot(pos[0] - f.to[0], pos[2] - f.to[2]) > FISHING.RANGE + 4) { this.endFish(); return; }
+    if (f.state === 'fly') {
+      f.fly += dt / 0.5;
+      if (f.fly >= 1) { f.fly = 1; f.state = 'wait'; this.audio.play('splash'); this.fx.water(f.to[0], f.pos[1] + 0.4, f.to[2]); }
+    } else if (f.state === 'wait') {
+      f.t -= dt;
+      if (f.t <= 0) { f.state = 'bite'; f.t = FISHING.BITE; this.audio.play('bite'); if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* 무시 */ } }
+    } else if (f.state === 'bite') {
+      f.t -= dt;
+      if (f.t <= 0) { this.ui.toast('놓쳤어요… 다시 기다려 봐요.'); f.state = 'wait'; f.t = biteWait(Math.random(), this.myBuffs().fish > 0); }
+    } else if (f.state === 'reel') {
+      f.t -= dt;
+      if (f.t <= -9) this.endFish();
+    }
+    if (this.fishing) this.fishView.update(f, this.rodTip(), performance.now() / 1000);
+  }
+  async reelIn(f) {
+    f.state = 'reel'; f.t = 0;
+    this.ui.swing();
+    const r = await this.catchFish(f.pos, f.sel);
+    if (this.fishing === f) this.endFish();
+    if (!r || !r.ok) { this.ui.toast('놓쳤어요…'); }
+  }
+  endFish() { this.fishing = null; if (this.fishView) this.fishView.hide(); }
+  // 방장: 낚기 (참가자는 RPC). 낚싯대를 들고 물 가까이에 있는지 살핀다
+  catchFish(pos, sel) {
+    const P = this.actor || this.me;
+    if (Number.isInteger(sel) && sel >= 0 && sel < HOTBAR) P.inv.sel = sel;
+    if (this.heldOf(P) !== 'fishing_rod' || !Array.isArray(pos)) return { ok: false };
+    const [x, y, z] = pos;
+    if (this.world.get(x, y, z) !== B.WATER) return { ok: false };
+    const b = this.actorBody().pos;
+    if (Math.hypot(x + 0.5 - b[0], z + 0.5 - b[2]) > FISHING.RANGE + 5 || Math.abs(y - b[1]) > 14) return { ok: false };
+    if (P.fishAt != null && this.time >= P.fishAt && this.time - P.fishAt < FISHING.MIN_GAP) return { ok: false };
+    P.fishAt = this.time;
+    const f = fishRoll(this.r(), { night: this.isNight(), rain: !!this.weather.rain, buff: !!(P.buffs && P.buffs.fish > 0) });
+    this.give(f.id, 1);
+    const log = this.stats.fishLog || (this.stats.fishLog = {});
+    const first = !log[f.id];
+    log[f.id] = (log[f.id] | 0) + 1;
+    this.stats.fish = (this.stats.fish | 0) + 1;
+    this.fx.water(x + 0.5, y + 0.4, z + 0.5);
+    if (f.junk) { this.sound('splash'); this.toast(`${j(f.name, '이/가')} 걸려 올라왔어요… 물고기가 아니에요.`); }
+    else {
+      this.sound('fish');
+      if (f.rare) this.fx.sparkle(x + 0.5, y + 1, z + 0.5, 16);
+      this.toast(`${j(f.name, '을/를')} 낚았어요!${first ? ' 처음 낚은 물고기예요.' : ''}`, f.rare ? 'gold' : 'good', f.rare ? 5 : undefined);
+    }
+    this.ui.netRefresh();
+    return { ok: true, id: f.id };
+  }
+  // 요리 먹기 (참가자는 RPC): 기운이 생긴다
+  eat(sel) {
+    const P = this.actor || this.me;
+    if (Number.isInteger(sel) && sel >= 0 && sel < HOTBAR) P.inv.sel = sel;
+    const held = this.inv.held, it = held && ITEMS[held.id];
+    if (!it || it.kind !== 'dish') return { ok: false };
+    if (!it.buff) { this.toast(`${j(it.name, '은/는')} 먹어도 기운이 생기지 않아요. 출하 상자에서 팔면 비싸게 팔려요.`); this.sound('deny'); return { ok: false }; }
+    this.inv.useHeld();
+    P.buffs = addBuffs(P.buffs, it.buff);
+    this.sound('heart'); this.swing();
+    const list = Object.entries(it.buff).map(([k, s]) => `${BUFFS[k].name} ${Math.round(s / 60)}분`).join(' · ');
+    this.toast(`${j(it.name, '을/를')} 먹었어요. 냠냠! ${list}`, 'good');
+    this.ui.netRefresh();
+    return { ok: true };
   }
 
   // ───── 이벤트 · 목표 · 도감 ─────
@@ -1963,6 +2517,24 @@ export class Game {
 // 예: "황금 양 몽글이를"
 function lotWhat(l, p) { return `${l.mystery ? SPECIES[l.species].name : phenotype(l.species, l.genes).label} ${p.includes('/') ? j(l.name, p) : l.name + p}`; }
 const WOOLS = ['wool_w', 'wool_k', 'wool_b', 'wool_g', 'wool_r']; // 만들기에 쓸 때 싼 것부터
+const ANY_OF = { wool: WOOLS, fish: ANY_FISH };
+// 기운 남은 시간을 초 단위로 (같이하기로 보낼 때 1초에 한 번만 바뀌게)
+function roundBuffs(b) {
+  const o = {};
+  if (b) for (const k in b) if (b[k] > 0) o[k] = Math.ceil(b[k]);
+  return o;
+}
+// 눈에서 바라보는 쪽으로 가다가 처음 만나는 물 (그 앞에 단단한 블록이 있으면 없음)
+export function waterRay(world, o, d, max) {
+  const n = Math.ceil(max / 0.1);
+  for (let i = 1; i <= n; i++) {
+    const x = Math.floor(o[0] + d[0] * i * 0.1), y = Math.floor(o[1] + d[1] * i * 0.1), z = Math.floor(o[2] + d[2] * i * 0.1);
+    const id = world.get(x, y, z);
+    if (id === B.WATER) return { x, y, z };
+    if (id !== B.AIR && BLOCKS[id].shape !== 'cross') return null;
+  }
+  return null;
+}
 const BURST = {
   [B.GRASS]: 0x6aa84a, [B.DIRT]: 0x86603f, [B.STONE]: 0x8a8c92, [B.SAND]: 0xdccc96, [B.LOG]: 0x6a4e30, [B.LEAVES]: 0x4a9a3a, [B.PLANKS]: 0xb08a54, [B.FARM]: 0x6a4a32, [B.FARM_WET]: 0x4a3222, [B.FENCE]: 0xc29a62, [B.BRICK]: 0x8c8e94,
   [B.GLASS]: 0xcfe8f0, [B.SLAB_STONE]: 0x8a8c92, [B.SLAB_PLANKS]: 0xb08a54, [B.LANTERN]: 0xffd070, [B.POT]: 0xb0603a, [B.SPRINKLER]: 0x9aa0a8,

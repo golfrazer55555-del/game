@@ -5,6 +5,8 @@ import { RPC, PROTO, MAX_PLAYERS, decodeArgs, plain, cleanChat } from './rpc.js'
 import { PLAYER, TIME } from '../config.js';
 import { B, BLOCKS } from '../blocks.js';
 import { PLAYER_COLORS } from '../avatars.js';
+import { vehicleIndex } from '../vehicles.js';
+import { EMOTE } from '../emotes.js';
 import { starterInventory } from '../items.js';
 
 const PART = 200000;     // 첫 세계는 이 글자 수씩 나눠 보낸다
@@ -79,6 +81,7 @@ export class NetHost {
     else if (o.t === 'break') this.brk(P, o);
     else if (o.t === 'call') this.call(P, peer, o);
     else if (o.t === 'chat') this.chat(P, o.m);
+    else if (o.t === 'emote') this.emoteIn(P, o.e);
   }
 
   // 채팅: 다듬어서 모두에게 (보낸 사람에게도 돌려보내 잘 갔는지 알게 한다)
@@ -91,6 +94,20 @@ export class NetHost {
     const msg = { t: 'chat', id: P.id, name: P.name, color: P.color | 0, m };
     if (this.peers.size) lan.broadcast(msg);
     this.g.onChat(msg);
+  }
+
+  // 감정 표현: 참가자가 보낸 것을 모두에게 (보낸 사람은 이미 제 폰에서 보고 있다)
+  emoteIn(P, e) {
+    if (!EMOTE[e] || !P.body) return;
+    const now = performance.now();
+    if (P.emAt && now - P.emAt < 500) return;
+    P.emAt = now;
+    this.emoteOut(P, e);
+    this.g.emoteReact(P.body.pos, e);
+  }
+  emoteOut(P, e) {
+    if (this.peers.size) lan.broadcast({ t: 'emote', id: P.id, e });
+    if (P !== this.g.me) this.g.avatars.emote(P.id, e);
   }
 
   reject(peer, reason) {
@@ -150,6 +167,7 @@ export class NetHost {
     P.body.pos = p.slice();
     P.body.yaw = +o.y || 0; P.body.pitch = +o.pi || 0;
     P.crouch = !!o.c;
+    P.veh = Number.isInteger(o.v) && o.v >= 0 && o.v <= 4 ? o.v : 0;
     if (Number.isInteger(o.sel) && o.sel >= 0 && o.sel < 9) P.inv.sel = o.sel;
   }
 
@@ -243,7 +261,7 @@ export class NetHost {
     for (const P of g.players.values()) {
       if (P.local || !P.online || !P.body) continue;
       ids.add(P.id);
-      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch);
+      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch, P.veh | 0);
     }
     g.avatars.keep(ids);
     this.infoT -= dt;
@@ -268,10 +286,11 @@ export class NetHost {
   snapshot() {
     const g = this.g;
     const msg = { t: 's', tm: Math.round(g.time * 10) / 10, p: [] };
+    if (g.dogs.list.length) msg.g = g.dogs.snapList();
     for (const P of g.players.values()) {
       if (!P.online) continue;
-      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0]);
-      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0]);
+      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0, g.drive ? vehicleIndex(g.drive.id) : 0]);
+      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0, P.veh | 0]);
     }
     const a = [];
     for (const an of g.animals.list) {
@@ -335,6 +354,7 @@ export class NetHost {
       extraIslands: () => g.extraIslands,
       stats: () => g.stats,
       players: () => g.playerList(),
+      dogs: () => g.dogs.meta(),
     };
     const out = {};
     let any = false;

@@ -48,6 +48,13 @@ b, h2 { font-weight: bold; }
 .logo small { display: block; font-size: 14px; letter-spacing: 0.3em; text-align: center; margin-top: 8px; color: #fff6d6; text-shadow: 2px 2px 0 #2b5b88; }
 .menu-col { display: grid; gap: 8px; width: 240px; }
 .menu-col .px-btn { font-size: 16px; padding: 11px; }
+#t-dev { position: absolute; right: calc(var(--sr, 0px) + 10px); bottom: calc(var(--sb, 0px) + 10px); font-size: 10px; padding: 5px 8px; opacity: 0.75; }
+#dev-chip { background: #6a3fb8; color: #fff; }
+#buffs { background: #2f6e3a; color: #eaffe0; font-size: 11px; justify-self: start; white-space: normal; }
+#target .tn.bite { color: #ffd23c; font-size: 18px; animation: pulse 0.3s infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.12); } }
+.row.no { opacity: 0.6; }
+.q-icon { width: 28px; height: 28px; display: grid; place-items: center; background: #4a4038; color: #bbb; font-weight: bold; }
 #title .meta { font-size: 11px; color: #eef6ff; text-shadow: 1px 1px 0 #000; text-align: center; line-height: 1.6; }
 
 /* ── 게임 화면 ── */
@@ -98,6 +105,25 @@ b, h2 { font-weight: bold; }
 #banner { position: absolute; top: 26%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: bold; color: #fff; text-shadow: 3px 3px 0 #2b5b88; opacity: 0; transition: opacity 0.6s; }
 #banner small { display: block; font-size: 13px; margin-top: 6px; }
 #banner.show { opacity: 1; }
+#place-bar { position: absolute; left: 50%; bottom: calc(var(--sb) + 64px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; max-width: calc(100vw - var(--sl) - var(--sr) - 24px); z-index: 6; }
+#drive-bar { position: absolute; left: 50%; top: calc(var(--st) + 52px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; z-index: 6; max-width: calc(100vw - var(--sl) - var(--sr) - 24px); }
+#drive-bar .pw { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#drive-bar .dn { font-size: 13px; font-weight: bold; color: var(--yel); }
+#drive-bar .ds { font-size: 11px; color: var(--dim); }
+#drive-work.on { background: #4a9a3a; color: #fff; }
+body.driving #cross, body.driving #held, body.driving #target, body.driving #b-run { display: none; }
+#emote-pick { position: absolute; right: calc(var(--sr) + 8px); top: calc(var(--st) + 50px); padding: 8px; z-index: 7; width: 300px; }
+#emote-pick .eg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#emote-pick .eg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; font-size: 11px; }
+#emote-pick .eg canvas { width: 36px; height: 36px; image-rendering: pixelated; }
+#emote-pick .ek { margin-top: 6px; font-size: 10px; text-align: center; }
+body.emoting #cross, body.emoting #held { display: none; }
+body.placing #toasts { bottom: calc(var(--sb) + 124px); }
+#place-bar .pw { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#place-bar .px-btn { flex: none; }
+#place-bar .pt { font-size: 13px; font-weight: bold; color: var(--yel); }
+#place-bar .pk { font-size: 11px; color: var(--dim); }
+#place-bar.bad .pt { color: #ff8a7a; }
 #hotbar { position: absolute; left: 50%; bottom: calc(var(--sb) + 8px); transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; background: var(--panel); border: 2px solid var(--edge); }
 .slot { width: 44px; height: 44px; position: relative; background: #0004; border: 2px solid transparent; display: grid; place-items: center; padding: 0; }
 .slot canvas { width: 32px; height: 32px; image-rendering: pixelated; }
@@ -251,16 +277,20 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
   <div id="vignette"></div>
   <div id="hud" hidden>
     <div id="topleft">
-      <div class="chips"><div id="clock" class="chip">1일차</div><div id="weather" class="chip" hidden>비</div><div id="coins" class="chip"><span class="coin"></span>0</div><button id="mp" class="chip hit" hidden></button></div>
+      <div class="chips"><div id="clock" class="chip">1일차</div><div id="weather" class="chip" hidden>비</div><div id="coins" class="chip"><span class="coin"></span>0</div><button id="mp" class="chip hit" hidden></button><button id="dev-chip" class="chip hit" hidden>개발자</button></div>
       <div id="quest" class="panel hit"><div class="qt"></div><div class="qh"></div><div class="qbar"><i></i></div></div>
+      <div id="buffs" class="chip" hidden></div>
       <div id="chatlog"></div>
     </div>
     <div id="compass"><div id="compass-strip"></div><div id="compass-mark" hidden></div></div>
-    <div id="topright"><button id="b-chat" class="px-btn" hidden>채팅</button><button id="b-bag" class="px-btn">가방</button><button id="b-dex" class="px-btn">도감</button><button id="b-menu" class="px-btn">≡</button></div>
+    <div id="topright"><button id="b-emote" class="px-btn">표현</button><button id="b-chat" class="px-btn" hidden>채팅</button><button id="b-bag" class="px-btn">가방</button><button id="b-dex" class="px-btn">도감</button><button id="b-menu" class="px-btn">≡</button></div>
     <div id="cross"></div>
     <div id="target" class="panel" hidden></div>
     <div id="banner"></div>
     <div id="toasts"></div>
+    <div id="place-bar" class="panel" hidden><div class="pw"><span class="pt"></span><span class="pk"></span></div><button id="place-ok" class="px-btn small primary">여기에 놓기</button><button id="place-no" class="px-btn small">취소</button></div>
+    <div id="emote-pick" class="panel" hidden><div class="eg"></div><div class="dim ek"></div></div>
+    <div id="drive-bar" class="panel" hidden><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-off" class="px-btn small">내리기</button></div>
     <div id="hotbar-name"></div>
     <div id="held"></div>
     <div id="hotbar"></div>
@@ -295,6 +325,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
       <button id="t-help" class="px-btn">도움말</button>
     </div>
     <div class="meta" id="t-meta"></div>
+    <button id="t-dev" class="px-btn small">개발자용</button>
   </div>
   <div id="boot" class="screen">
     <div class="logo">구름섬 목장</div>

@@ -1,9 +1,9 @@
 // 같이하기: 참가자 폰이 방장 폰에 부탁하는 일 (가방·코인·경매처럼 세계를 바꾸는 것)
 // 방장과 참가자가 같은 표를 쓴다. 동물·주문·경매는 번호로, 상점 물건·만들기는 목록 칸으로 보낸다.
-import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, RECIPES, PRICES } from '../config.js';
+import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 
-export const PROTO = 3;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계)
+export const PROTO = 4;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -13,7 +13,7 @@ export function cleanChat(s) {
   return Array.from(t).slice(0, CHAT_MAX).join('').trim(); // 이모지가 반으로 잘리지 않게
 }
 
-export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE];
+export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE, ...SHOP_PET, ...SHOP_DECOR];
 
 // 이름 → 인자 꼴
 export const RPC = {
@@ -24,6 +24,7 @@ export const RPC = {
   buyIsland: ['str'], expandIsland: ['str'], buyBag: [], rename: ['animal', 'str'],
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
   toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
+  driveWork: ['pos'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
 };
 
 // 참가자: 보낼 꼴로

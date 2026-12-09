@@ -60,6 +60,12 @@ export class Audio {
       case 'deny': this.tone(200, 0.12, 'square', 0.07, -60); break;
       case 'click': this.tone(700, 0.03, 'square', 0.05); break;
       case 'chat': this.tone(880, 0.05, 'sine', 0.08); this.tone(1175, 0.08, 'sine', 0.07, 0, 0.06); break;
+      case 'bark': this.tone(560, 0.07, 'sawtooth', 0.09, -260); this.noise(0.05, 0.12, 1200); this.tone(520, 0.09, 'sawtooth', 0.08, -260, 0.15); break;
+      case 'splash': this.noise(0.3, 0.28, 1800); this.tone(260, 0.12, 'sine', 0.06, -120); break;
+      case 'cast': this.noise(0.12, 0.12, 3000); this.tone(900, 0.12, 'sine', 0.05, -500); break;
+      case 'bite': this.tone(1400, 0.05, 'square', 0.08); this.tone(1400, 0.05, 'square', 0.08, 0, 0.09); break;
+      case 'fish': [659, 880, 1175].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.12, 0, i * 0.07)); break;
+      case 'sizzle': this.noise(0.6, 0.12, 5000); this.tone(220, 0.3, 'triangle', 0.05, 0, 0.1); break;
     }
   }
 }

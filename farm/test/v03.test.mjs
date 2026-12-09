@@ -249,9 +249,9 @@ test('문: 닫히면 막히고, 열리면 지나간다. 반 블록은 반 칸 �
   // 새 블록은 모두 아이템과 짝이 맞는다
   for (const b of BLOCKS) if (b && b.drop) assert.ok(ITEMS[b.drop], b.name);
   for (const it of Object.values(ITEMS)) if (it.kind === 'block') assert.ok(BLOCKS[it.block], it.name);
-  for (const r of RECIPES) { assert.ok(ITEMS[r.out], r.out); for (const k in r.need) assert.ok(k === 'wool' || ITEMS[k], k); }
-  // 방앗간 조리법으로 코인을 불릴 수 없다
-  for (const r of RECIPES.filter((x) => x.req)) {
+  for (const r of RECIPES) { assert.ok(ITEMS[r.out], r.out); for (const k in r.need) assert.ok(k === 'wool' || k === 'fish' || ITEMS[k], k); }
+  // 방앗간 조리법으로 코인을 불릴 수 없다 (조리대 요리는 값을 더하지만, 상점에서 사지 못하는 재료가 꼭 들어간다: 0.7 시험)
+  for (const r of RECIPES.filter((x) => x.req === 'mill')) {
     const cost = Object.entries(r.need).reduce((s, [k, n]) => s + PRICES[k] * n, 0);
     assert.ok(PRICES[r.out] * r.n <= cost, r.out);
   }

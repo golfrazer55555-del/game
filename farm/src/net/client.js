@@ -9,6 +9,7 @@ import { Auction } from '../auction.js';
 import { setExtraIslands } from '../terrain.js';
 import { setExtraWild } from '../animals.js';
 import { chunkXYZ, chunkId, CX, CY, CZ } from '../world.js';
+import { vehicleIndex } from '../vehicles.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -93,6 +94,7 @@ export class NetClient {
       case 'st': this.state(o.s); break;
       case 'ev': this.event(o); break;
       case 'chat': this.g.onChat(o); break;
+      case 'emote': if (o.id !== this.g.me.id) this.g.avatars.emote(String(o.id), String(o.e)); break;
       case 'ret': { const f = this.calls.get(o.id); if (f) { this.calls.delete(o.id); f(o.r); } break; }
       default: break;
     }
@@ -123,15 +125,16 @@ export class NetClient {
     const d = o.tm - g.time;
     if (Math.abs(d) > 3) g.time = o.tm; else g.time += d * 0.3;
     const ids = new Set();
-    for (const [id, x, y, z, yaw, pitch, crouch] of o.p || []) {
+    for (const [id, x, y, z, yaw, pitch, crouch, veh] of o.p || []) {
       if (id === g.me.id) continue;
       const P = g.players.get(id);
       if (!P) continue;
       ids.add(id);
-      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch);
+      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch, veh | 0);
     }
     g.avatars.keep(ids);
     if (o.a) g.animals.netMove(o.a);
+    if (o.g) g.dogs.netMove(o.g);
     if (o.d) this.setDrops(o.d);
     if (o.f) this.playFx(o.f);
   }
@@ -169,6 +172,7 @@ export class NetClient {
     }
     if (s.stats) g.stats = s.stats;
     if (s.players) { this.applyPlayers(s.players); g.ui.players(); }
+    if (s.dogs) g.dogs.netMeta(s.dogs);
     g.ui.netRefresh();
   }
 
@@ -176,7 +180,7 @@ export class NetClient {
     const g = this.g, seen = new Set();
     for (const p of list) {
       seen.add(p.id);
-      if (p.id === g.me.id) { g.me.coins = p.coins | 0; g.me.bed = p.bed || null; g.me.color = p.color | 0; g.me.asleep = !!p.asleep; g.me.name = p.name; continue; }
+      if (p.id === g.me.id) { g.me.buffs = p.buffs || {}; g.me.coins = p.coins | 0; g.me.bed = p.bed || null; g.me.color = p.color | 0; g.me.asleep = !!p.asleep; g.me.name = p.name; continue; }
       let P = g.players.get(p.id);
       if (!P) { P = { id: p.id, local: false }; g.players.set(p.id, P); }
       Object.assign(P, { name: p.name, coins: p.coins | 0, color: p.color | 0, online: !!p.online, asleep: !!p.asleep, bed: p.bed || null });
@@ -249,7 +253,8 @@ export class NetClient {
     if (this.posT > 0) return;
     this.posT = 0.1;
     const p = this.g.player;
-    const m = { t: 'pos', p: p.body.pos.map(r2), y: r2(p.yaw), pi: r2(p.pitch), sel: this.g.inv.sel, c: p.sneak ? 1 : 0 };
+    const d = this.g.drive;
+    const m = { t: 'pos', p: p.body.pos.map(r2), y: r2(p.yaw), pi: r2(p.pitch), sel: this.g.inv.sel, c: p.sneak ? 1 : 0, v: d ? vehicleIndex(d.id) : 0 };
     const sig = JSON.stringify(m);
     if (sig === this.lastPos && this.posQuiet > 0) { this.posQuiet--; return; }
     this.lastPos = sig; this.posQuiet = 10; // 가만히 있어도 1초에 한 번은 보낸다
@@ -260,6 +265,7 @@ export class NetClient {
     lan.csend({ t: 'use', a: t.animal ? t.animal.id : null, b: b ? { x: b.x, y: b.y, z: b.z, prev: b.prev } : null, s: t.sneak ? 1 : 0, sel: this.g.inv.sel });
   }
   breakAt(x, y, z) { lan.csend({ t: 'break', x, y, z }); }
+  emote(e) { lan.csend({ t: 'emote', e }); }
   chat(text) { const m = cleanChat(text); if (m) lan.csend({ t: 'chat', m }); }
   call(m, args) {
     const id = this.nextId++;

@@ -18,20 +18,26 @@ export class Player {
 
   update(dt, input, world) {
     const b = this.body;
-    this.sneak = input.sneak;
+    this.sneak = input.sneak && !this.fly;
     const [fx, fz] = this.forward();
     const rx = -fz, rz = fx; // 오른쪽
     let mx = input.move.x, my = input.move.y;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
     this.running = !!input.run && !this.sneak && ml > 0.1;
-    const speed = this.sneak ? PLAYER.SNEAK : this.running ? PLAYER.RUN : PLAYER.WALK;
+    const speed = (this.sneak ? PLAYER.SNEAK : this.running ? PLAYER.RUN : PLAYER.WALK) * (this.fly ? 2 : 1) * (this.speedMul || 1);
     const tx = (fx * my + rx * mx) * speed, tz = (fz * my + rz * mx) * speed;
-    const k = Math.min(1, dt * (b.onGround ? 14 : 4));
+    const k = Math.min(1, dt * (b.onGround || this.fly ? 14 : 4));
     b.vel[0] += (tx - b.vel[0]) * k;
     b.vel[2] += (tz - b.vel[2]) * k;
-    if (input.jump && b.onGround) { b.vel[1] = PLAYER.JUMP; b.onGround = false; }
-    b.vel[1] -= PLAYER.GRAVITY * dt;
+    if (this.fly) {
+      // 개발자 월드: 날기 (점프 ↑, 웅크리기 ↓)
+      const ty = input.jump ? 7 : input.sneak ? -7 : 0;
+      b.vel[1] += (ty - b.vel[1]) * Math.min(1, dt * 10);
+    } else {
+      if (input.jump && b.onGround) { b.vel[1] = PLAYER.JUMP; b.onGround = false; }
+      b.vel[1] -= PLAYER.GRAVITY * dt;
+    }
     if (b.vel[1] < -50) b.vel[1] = -50;
 
     const wasGround = b.onGround;

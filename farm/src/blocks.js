@@ -12,6 +12,8 @@ export const B = {
   // 0.6: 새 돌연변이 양털 블록, 자동 수확기
   WOOL_V: 43, WOOL_Y: 44, WOOL_E: 45, WOOL_Q: 46, WOOL_D: 47, WOOL_Z: 48, WOOL_F: 49, WOOL_I: 50,
   HARVESTER: 51,
+  // 0.7: 장식 (위쪽 모양은 decor.js가 따로 그린다)
+  SCARECROW: 52, ARCH: 53, FOUNTAIN: 54, WINDMILL: 55, STATUE_GOLD: 56, STATUE_RAINBOW: 57, CRYSTAL: 58, KITCHEN: 59,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -27,6 +29,7 @@ export const T = {
   AUCTION_TOP: 61, AUCTION_SIDE: 62, STATION_TOP: 63, STATION_SIDE: 64, MILL_TOP: 65, MILL_SIDE: 66, FEED_PILE: 67,
   WOOL_V: 68, WOOL_Y: 69, WOOL_E: 70, WOOL_Q: 71, WOOL_D: 72, WOOL_Z: 73, WOOL_F: 74, WOOL_I: 75,
   HARVESTER_TOP: 76, HARVESTER_SIDE: 77,
+  KITCHEN_TOP: 78, KITCHEN_SIDE: 79,
 };
 
 // shape: cube | cross | fence | trough | bed | water | door | slab | model | none
@@ -96,6 +99,23 @@ def(B.NURSERY, { tiles: [T.NURSERY_TOP, T.NURSERY_SIDE, T.PLANKS], hard: 0.9, dr
 def(B.COLLECTOR, { tiles: [T.COLLECTOR_TOP, T.COLLECTOR_SIDE, T.PLANKS], hard: 0.9, drop: 'collector', name: '생산물 수거함', store: true });
 // 0.6 자동 수확기: 둘레의 다 자란 작물을 거두고 다시 심어, 거둔 것을 안에 모은다 (상자처럼 연다)
 def(B.HARVESTER, { tiles: [T.HARVESTER_TOP, T.HARVESTER_SIDE, T.PLANKS], hard: 0.9, drop: 'harvester', name: '자동 수확기', store: true });
+
+// ───── 0.7: 장식 (decor: decor.js의 모양 이름) ─────
+def(B.SCARECROW, { shape: 'model', solid: false, opaque: false, hard: 0.5, drop: 'scarecrow', name: '허수아비', decor: 'scarecrow',
+  boxes: [[7, 0, 7, 9, 16, 9, T.LOG_SIDE]] });
+def(B.ARCH, { shape: 'model', solid: false, opaque: false, hard: 0.6, drop: 'arch', name: '꽃 아치', decor: 'arch', boxes: [] });
+def(B.FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'fountain', name: '분수', decor: 'fountain',
+  boxes: [[0, 0, 0, 16, 6, 2, T.STONE], [0, 0, 14, 16, 6, 16, T.STONE], [0, 0, 2, 2, 6, 14, T.STONE], [14, 0, 2, 16, 6, 14, T.STONE], [2, 0, 2, 14, 2, 14, T.STONE]] });
+def(B.WINDMILL, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'windmill', name: '풍차', decor: 'windmill',
+  boxes: [[2, 0, 2, 14, 16, 14, T.BRICK]] });
+def(B.STATUE_GOLD, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'statue_gold', name: '황금 동상', decor: 'gold',
+  boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
+def(B.STATUE_RAINBOW, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'statue_rainbow', name: '무지개 동상', decor: 'rainbow',
+  boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
+def(B.CRYSTAL, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'crystal', name: '은하수 수정탑', decor: 'crystal',
+  boxes: [[2, 0, 2, 14, 4, 14, T.STONE], [4, 4, 4, 12, 6, 12, T.METAL]] });
+// 조리대: 탭하면 요리 창 (낚시·요리)
+def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, drop: 'kitchen', name: '조리대' });
 
 // ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
 def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 9999, name: '경매장' });
