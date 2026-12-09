@@ -18,7 +18,7 @@ import { Quests } from './quests.js';
 import { FX, Rain } from './fx.js';
 import { Sky } from './sky.js';
 import { Audio } from './audio.js';
-import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, esc } from './ui.js';
+import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture } from './storage.js';
@@ -1616,7 +1616,7 @@ export class Game {
       const sp = SPECIES[a.species];
       const ph = a.ph;
       const rare = ph.rare ? ` <span class="rare r${ph.rare}">${RARE_NAME[ph.rare]}</span>` : '';
-      const name = (a.tamed ? `${esc(a.name)} <span class="wild">· ${esc(ph.label)}${a.age < 1 ? ' (새끼)' : ''}</span>` : `<span class="wild">야생</span> ${esc(ph.label)}`) + rare;
+      const name = (a.tamed ? `${esc(a.name)} <span class="wild">· ${lookHTML(a)}${a.age < 1 ? ' (새끼)' : ''}</span>` : `<span class="wild">야생</span> ${lookHTML(a)}`) + rare;
       const traits = Object.keys(TRAITS).map((k) => `${TRAITS[k]}${starHTML(a.genes[k])}`).join(' ');
       const hid = hiddenHTML(a);
       let bars = '';

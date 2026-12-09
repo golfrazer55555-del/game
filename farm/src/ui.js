@@ -45,18 +45,24 @@ export function hiddenText(a) {
   const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return sp.loci[l][k].n || '민무늬'; });
   return hid.length ? `숨은 유전자: ${hid.join(', ')}` : '';
 }
-// 유전자 이름 하나 (HTML). 돌연변이 색은 그 색 글씨로, 나머지는 회색으로
+// 유전자 이름 하나 (HTML). 유전자 글씨는 꾸미지 않는다 (보이는 색만 강조)
 function geneName(sp, locus, k, plain) {
   const name = esc(sp.loci[locus][k].n || '민무늬');
-  if (locus === 'color' && MUTANT[k]) return `<span class="gm gm-${k}">${name}</span>`;
   return plain ? name : `<span class="gn">${name}</span>`;
 }
-// 색 흰/황금 · 무늬 점박이/민무늬 (돌연변이 색만 꾸민다)
+// 겉모습 이름 (HTML): 황금 점박이 닭 — 눈에 보이는 돌연변이 색 글씨를 그 색으로 강조
+export function lookHTML(a) {
+  const sp = SPECIES[a.species], ph = a.ph;
+  const c = sp.loci.color[ph.color], p = sp.loci.pattern[ph.pattern];
+  const col = c && c.n ? (MUTANT[ph.color] ? `<span class="gm gm-${ph.color}">${esc(c.n)}</span>` : esc(c.n)) : '';
+  return [col, p && p.n ? esc(p.n) : '', esc(sp.name)].filter(Boolean).join(' ');
+}
+// 색 흰/황금 · 무늬 점박이/민무늬
 export function geneHTML(a) {
   const sp = SPECIES[a.species], g = a.genes;
   return `색 ${g.color.map((k) => geneName(sp, 'color', k, true)).join('/')} · 무늬 ${g.pattern.map((k) => geneName(sp, 'pattern', k, true)).join('/')}`;
 }
-// 숨은 유전자: 황금, 점박이 (돌연변이는 그 색, 흔한 것은 회색)
+// 숨은 유전자: 황금, 점박이 (회색)
 export function hiddenHTML(a) {
   const sp = SPECIES[a.species];
   const hid = carriers(a.species, a.genes).map((s) => { const [l, k] = s.split(':'); return geneName(sp, l, k, false); });
@@ -115,7 +121,7 @@ function animalLine(a, extraTags = []) {
   const t = Object.keys(TRAITS).map((k) => `${TRAITS[k].slice(0, 2)}${starHTML(a.genes[k])}`).join(' ');
   const tags = [a.age < 1 ? '새끼' : '', a.named ? '이름표' : '', a.trophy ? `🏆${CONTEST_TIERS[a.trophyTier || 0].name} ${a.trophy}등` : '', ...extraTags].filter(Boolean).join(' · ');
   const hid = hiddenHTML(a);
-  return `<b>${esc(a.name)}</b> · ${esc(a.ph.label)}${rareTag(a.ph)}${tags ? ` <span class="gl">(${tags})</span>` : ''}<br><span style="font-size:11px">${t}</span><br><span class="gene">${geneHTML(a)}${hid ? ` · ${hid}` : ''}</span>`;
+  return `<b>${esc(a.name)}</b> · ${lookHTML(a)}${rareTag(a.ph)}${tags ? ` <span class="gl">(${tags})</span>` : ''}<br><span style="font-size:11px">${t}</span><br><span class="gene">${geneHTML(a)}${hid ? ` · ${hid}` : ''}</span>`;
 }
 
 export class UI {
@@ -1202,7 +1208,7 @@ export class UI {
       const sp = SPECIES[l.species];
       const t = Object.keys(TRAITS).map((k) => `${TRAITS[k].slice(0, 2)}${starHTML(a.genes[k])}`).join(' ');
       const col = sp.loci.color[expressed(l.species, 'color', l.genes.color)].n, pat = sp.loci.pattern[expressed(l.species, 'pattern', l.genes.pattern)].n || '민무늬';
-      line = `<b>${esc(l.name)}</b> · ${esc(a.ph.label)}${rareTag(a.ph)} <span class="gl">(${['수수께끼', ...tags].filter(Boolean).join(' · ')})</span><br><span style="font-size:11px">${t}</span><br><span class="gene">색 ${esc(col)}/? · 무늬 ${esc(pat)}/? · <span class="hid">숨은 유전자: ???</span></span>`;
+      line = `<b>${esc(l.name)}</b> · ${lookHTML(a)}${rareTag(a.ph)} <span class="gl">(${['수수께끼', ...tags].filter(Boolean).join(' · ')})</span><br><span style="font-size:11px">${t}</span><br><span class="gene">색 ${esc(col)}/? · 무늬 ${esc(pat)}/? · <span class="hid">숨은 유전자: ???</span></span>`;
     }
     const row = document.createElement('div');
     const lead = this.myLead(l);
