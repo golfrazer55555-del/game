@@ -106,7 +106,16 @@ b, h2 { font-weight: bold; }
 #banner small { display: block; font-size: 13px; margin-top: 6px; }
 #banner.show { opacity: 1; }
 #place-bar { position: absolute; left: 50%; bottom: calc(var(--sb) + 64px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; max-width: calc(100vw - var(--sl) - var(--sr) - 24px); z-index: 6; }
-#drive-bar { position: absolute; left: 50%; top: calc(var(--st) + 52px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; z-index: 6; max-width: calc(100vw - var(--sl) - var(--sr) - 24px); }
+#drive-bar { position: absolute; left: 50%; top: calc(var(--st) + 52px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; z-index: 6; max-width: calc(100vw - var(--sl) - var(--sr) - 24px); }
+#drive-bar .dr { display: flex; align-items: center; gap: 6px; }
+#drive-bar .dr .pw { flex: 1; }
+#drive-tasks .dt { opacity: 0.75; }
+#drive-tasks .dt.on { background: #4a9a3a; color: #fff; opacity: 1; }
+#drive-tasks .dt .k, #drive-seed .k, #place-rot .k { font-size: 10px; opacity: 0.7; margin-right: 3px; }
+body.touch #drive-bar button, body.touch #place-bar button { min-height: 36px; } /* 손가락으로 누르기 좋게 */
+#drive-seed { margin-left: auto; }
+#drive-seed.bad { color: #ff8a7a; }
+#drive-seed:disabled { opacity: 0.4; }
 #drive-bar .pw { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #drive-bar .dn { font-size: 13px; font-weight: bold; color: var(--yel); }
 #drive-bar .ds { font-size: 11px; color: var(--dim); }
@@ -118,6 +127,9 @@ body.driving #cross, body.driving #held, body.driving #target, body.driving #b-r
 #emote-pick .eg canvas { width: 36px; height: 36px; image-rendering: pixelated; }
 #emote-pick .ek { margin-top: 6px; font-size: 10px; text-align: center; }
 body.emoting #cross, body.emoting #held { display: none; }
+body.view3 #held, body.view2 #held, body.view2 #cross { display: none; }
+#b-view { right: calc(var(--sr) + 22px); bottom: calc(var(--sb) + 150px); }
+body.driving #b-view { display: none; }
 body.placing #toasts { bottom: calc(var(--sb) + 124px); }
 #place-bar .pw { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #place-bar .px-btn { flex: none; }
@@ -288,15 +300,19 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
     <div id="target" class="panel" hidden></div>
     <div id="banner"></div>
     <div id="toasts"></div>
-    <div id="place-bar" class="panel" hidden><div class="pw"><span class="pt"></span><span class="pk"></span></div><button id="place-ok" class="px-btn small primary">여기에 놓기</button><button id="place-no" class="px-btn small">취소</button></div>
+    <div id="place-bar" class="panel" hidden><div class="pw"><span class="pt"></span><span class="pk"></span></div><button id="place-rot" class="px-btn small" hidden>돌리기</button><button id="place-ok" class="px-btn small primary">여기에 놓기</button><button id="place-no" class="px-btn small">취소</button></div>
     <div id="emote-pick" class="panel" hidden><div class="eg"></div><div class="dim ek"></div></div>
-    <div id="drive-bar" class="panel" hidden><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-off" class="px-btn small">내리기</button></div>
+    <div id="drive-bar" class="panel" hidden>
+      <div class="dr"><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-off" class="px-btn small">내리기</button></div>
+      <div class="dr" id="drive-tasks"><button class="px-btn small dt" data-t="1">거두기</button><button class="px-btn small dt" data-t="2">갈기</button><button class="px-btn small dt" data-t="4">물주기</button><button class="px-btn small dt" data-t="8">심기</button><button id="drive-seed" class="px-btn small"></button></div>
+    </div>
     <div id="hotbar-name"></div>
     <div id="held"></div>
     <div id="hotbar"></div>
     <div id="touch-ui" hidden>
       <div id="stick" hidden><i id="knob"></i></div>
       <button id="b-jump" class="tbtn">▲</button>
+      <button id="b-view" class="tbtn">시점</button>
       <button id="b-sneak" class="tbtn">웅크리기</button>
       <button id="b-run" class="tbtn">달리기</button>
     </div>

@@ -125,12 +125,12 @@ export class NetClient {
     const d = o.tm - g.time;
     if (Math.abs(d) > 3) g.time = o.tm; else g.time += d * 0.3;
     const ids = new Set();
-    for (const [id, x, y, z, yaw, pitch, crouch, veh] of o.p || []) {
+    for (const [id, x, y, z, yaw, pitch, crouch, veh, held] of o.p || []) {
       if (id === g.me.id) continue;
       const P = g.players.get(id);
       if (!P) continue;
       ids.add(id);
-      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch, veh | 0);
+      g.avatars.set(id, P.name, P.color | 0, [x, y, z], yaw, pitch, crouch, veh | 0, held);
     }
     g.avatars.keep(ids);
     if (o.a) g.animals.netMove(o.a);
@@ -262,7 +262,7 @@ export class NetClient {
   }
   use(t) {
     const b = t.block;
-    lan.csend({ t: 'use', a: t.animal ? t.animal.id : null, b: b ? { x: b.x, y: b.y, z: b.z, prev: b.prev } : null, s: t.sneak ? 1 : 0, sel: this.g.inv.sel });
+    lan.csend({ t: 'use', a: t.animal ? t.animal.id : null, b: b ? { x: b.x, y: b.y, z: b.z, prev: b.prev } : null, s: t.sneak ? 1 : 0, sel: this.g.inv.sel, f: Number.isInteger(t.f) ? t.f : null });
   }
   breakAt(x, y, z) { lan.csend({ t: 'break', x, y, z }); }
   emote(e) { lan.csend({ t: 'emote', e }); }

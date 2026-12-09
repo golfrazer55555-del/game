@@ -17,6 +17,8 @@ export class Input {
     this.enabled = false;
     this.onKey = null; // (code) => bool : 처리했으면 true
     this.sneakToggle = false;
+    this.sneakHold = false; // 휴대폰: 웅크리기 단추를 켜고 끄는 대신 누르고 있는 동안만 (나는 농기계에서 내려가기)
+    this.touchSneak = false;
     this.touchJump = false;
     // 달리기: PC는 W 두 번 빠르게(누르고 있는 동안) 또는 R로 켜고 끄기, 휴대폰은 달리기 단추
     this.run = false;
@@ -128,8 +130,14 @@ export class Input {
     };
     hold(ui.jumpBtn, () => { this.touchJump = true; }, () => { this.touchJump = false; });
     const tapSneak = () => { this.sneakToggle = !this.sneakToggle; ui.sneakBtn.classList.toggle('on', this.sneakToggle); };
-    ui.sneakBtn.addEventListener('touchstart', (e) => { e.preventDefault(); tapSneak(); }, { passive: false });
-    ui.sneakBtn.addEventListener('click', tapSneak);
+    const holdSneak = (on) => { this.touchSneak = on; ui.sneakBtn.classList.toggle('on', on); };
+    ui.sneakBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if (this.sneakHold) holdSneak(true); else tapSneak(); }, { passive: false });
+    ui.sneakBtn.addEventListener('touchend', (e) => { e.preventDefault(); if (this.touchSneak) holdSneak(false); });
+    ui.sneakBtn.addEventListener('touchcancel', () => { if (this.touchSneak) holdSneak(false); });
+    ui.sneakBtn.addEventListener('mousedown', () => { if (this.sneakHold) holdSneak(true); });
+    ui.sneakBtn.addEventListener('mouseup', () => { if (this.touchSneak) holdSneak(false); });
+    ui.sneakBtn.addEventListener('mouseleave', () => { if (this.touchSneak) holdSneak(false); });
+    ui.sneakBtn.addEventListener('click', () => { if (!this.sneakHold) tapSneak(); });
     this.runBtn = ui.runBtn;
     ui.runBtn.addEventListener('touchstart', (e) => { e.preventDefault(); this.setRun(!this.runToggle); }, { passive: false });
     ui.runBtn.addEventListener('click', () => this.setRun(!this.runToggle));
@@ -153,7 +161,7 @@ export class Input {
       if (k.size || !this.touch) { this.move.x = x; this.move.y = y; }
     }
     this.jump = k.has('Space') || this.touchJump;
-    this.sneak = k.has('ShiftLeft') || k.has('ShiftRight') || this.sneakToggle;
+    this.sneak = k.has('ShiftLeft') || k.has('ShiftRight') || this.sneakToggle || this.touchSneak;
     this.run = (this.runHold || this.runToggle) && !this.sneak;
   }
 

@@ -12,6 +12,8 @@ import { starterInventory } from '../items.js';
 const PART = 200000;     // 첫 세계는 이 글자 수씩 나눠 보낸다
 const START_COINS = 20;  // 처음 들어온 사람의 코인
 const r2 = (v) => Math.round(v * 100) / 100;
+// 그 사람이 손에 든 물건 (다른 사람 모습에 그린다)
+const heldOf = (P) => { const h = P.inv && P.inv.held; return h ? h.id : ''; };
 
 export function cleanName(s) { return String(s || '').replace(/[<>&"\n\r]/g, '').trim().slice(0, 10) || '농부'; }
 
@@ -184,7 +186,7 @@ export class NetHost {
       const pv = o.b.prev;
       block = { x, y, z, id, prev: Array.isArray(pv) && pv.length === 3 && pv.every(Number.isInteger) ? pv.slice() : null };
     } else return;
-    g.withActor(P, () => g.use({ animal, block, sneak: !!o.s }));
+    g.withActor(P, () => g.use({ animal, block, sneak: !!o.s, f: Number.isInteger(o.f) ? o.f & 3 : undefined }));
     this.after();
   }
 
@@ -261,7 +263,7 @@ export class NetHost {
     for (const P of g.players.values()) {
       if (P.local || !P.online || !P.body) continue;
       ids.add(P.id);
-      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch, P.veh | 0);
+      g.avatars.set(P.id, P.name, P.color | 0, P.body.pos, P.body.yaw || 0, P.body.pitch || 0, P.crouch, P.veh | 0, heldOf(P));
     }
     g.avatars.keep(ids);
     this.infoT -= dt;
@@ -289,8 +291,8 @@ export class NetHost {
     if (g.dogs.list.length) msg.g = g.dogs.snapList();
     for (const P of g.players.values()) {
       if (!P.online) continue;
-      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0, g.drive ? vehicleIndex(g.drive.id) : 0]);
-      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0, P.veh | 0]);
+      if (P.local) msg.p.push([P.id, r2(g.player.body.pos[0]), r2(g.player.body.pos[1]), r2(g.player.body.pos[2]), r2(g.player.yaw), r2(g.player.pitch), g.player.sneak ? 1 : 0, g.drive ? vehicleIndex(g.drive.id) : 0, heldOf(P)]);
+      else if (P.body) msg.p.push([P.id, r2(P.body.pos[0]), r2(P.body.pos[1]), r2(P.body.pos[2]), r2(P.body.yaw || 0), r2(P.body.pitch || 0), P.crouch ? 1 : 0, P.veh | 0, heldOf(P)]);
     }
     const a = [];
     for (const an of g.animals.list) {

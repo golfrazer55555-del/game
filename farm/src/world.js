@@ -27,6 +27,7 @@ export class World {
     this.wet = new Map();     // idx → 마르는 시각(게임 초)
     this.troughs = new Map(); // idx → { 아이템: 개수 }  (여물통에 든 먹이)
     this.chests = new Map();  // idx → Inventory (상자·급식기·수거함에 든 물건)
+    this.facing = new Map();  // idx → 0~3 (장식이 바라보는 쪽, 90도씩. 없으면 예전처럼 저절로)
     this.sprinklers = new Set(); this.feeders = new Set(); this.nurseries = new Set(); this.collectors = new Set(); this.harvesters = new Set();
     this.farms = new Set();   // 밭 블록 위치 (비가 오면 젖는다)
     this.fruit = new Set();   // 사과나무 잎 위치 (가끔 사과가 떨어진다)
@@ -46,6 +47,7 @@ export class World {
     const old = this.blocks[i];
     if (old === v) return true;
     this.blocks[i] = v;
+    this.facing.delete(i);
     if (FAC[old]) this[FAC[old]].delete(i);
     if (FAC[v]) this[FAC[v]].add(i);
     if (v !== B.CROP) this.crops.delete(i);
@@ -59,6 +61,14 @@ export class World {
     this.markDirty(x, y, z);
     return true;
   }
+  // 장식이 바라보는 쪽 (r: 0~3, 90도씩). 장식 블록에만
+  setFacing(x, y, z, r) {
+    if (!this.inside(x, y, z) || !BLOCKS[this.get(x, y, z)].decor) return false;
+    this.facing.set(this.idx(x, y, z), (((r | 0) % 4) + 4) % 4);
+    this.markDirty(x, y, z);
+    return true;
+  }
+  facingAt(x, y, z) { const f = this.inside(x, y, z) ? this.facing.get(this.idx(x, y, z)) : undefined; return f === undefined ? null : f; }
   markDirty(x, y, z) {
     const cx = (x / CHUNK) | 0, cy = (y / CHUNK) | 0, cz = (z / CHUNK) | 0;
     this.dirty.add(chunkId(cx, cy, cz));
@@ -78,14 +88,15 @@ export class World {
   }
 
   // ───── 같이하기: 청크를 보낼 꼴로 묶고 풀기 ─────
-  // [청크 번호, 블록(런 렝스 → base64), 작물 [[칸, 종류, 단계]], 여물통 [[칸, {…}]], 상자 [[칸, 칸들]]]
+  // [청크 번호, 블록(런 렝스 → base64), 작물 [[칸, 종류, 단계]], 여물통 [[칸, {…}]], 상자 [[칸, 칸들]], 장식 방향 [[칸, 0~3]]]
   packChunks(ids) {
     const want = new Map();
-    for (const id of ids) want.set(id, [id, '', [], [], []]);
+    for (const id of ids) want.set(id, [id, '', [], [], [], []]);
     const cidOf = (i) => { const [x, y, z] = this.xyz(i); return chunkId((x / CHUNK) | 0, (y / CHUNK) | 0, (z / CHUNK) | 0); };
     for (const [i, c] of this.crops) { const e = want.get(cidOf(i)); if (e) e[2].push([i, c.kind, c.stage]); }
     for (const [i, t] of this.troughs) { const e = want.get(cidOf(i)); if (e) e[3].push([i, t]); }
     for (const [i, c] of this.chests) { const e = want.get(cidOf(i)); if (e && c.slots.some(Boolean)) e[4].push([i, c.slots]); }
+    for (const [i, r] of this.facing) { const e = want.get(cidOf(i)); if (e) e[5].push([i, r]); }
     for (const [id, e] of want) {
       const [cx, cy, cz] = chunkXYZ(id);
       const out = [];
@@ -100,7 +111,7 @@ export class World {
     }
     return [...want.values()];
   }
-  unpackChunk([id, b64, crops, troughs, chests]) {
+  unpackChunk([id, b64, crops, troughs, chests, facing = []]) {
     const [cx, cy, cz] = chunkXYZ(id);
     const bytes = b64ToBytes(b64);
     let p = 0, v = 0, left = 0;
@@ -115,8 +126,9 @@ export class World {
       this.blocks[this.idx(x, y, z)] = v;
       left--;
     }
-    for (const m of [this.crops, this.troughs, this.chests]) for (const i of [...m.keys()]) if (inChunk(i)) m.delete(i);
+    for (const m of [this.crops, this.troughs, this.chests, this.facing]) for (const i of [...m.keys()]) if (inChunk(i)) m.delete(i);
     for (const [i, kind, stage] of crops) this.crops.set(i, { kind, stage, t: 0 });
+    for (const [i, r] of facing) if (Number.isInteger(i) && inChunk(i) && BLOCKS[this.blocks[i]].decor) this.facing.set(i, r & 3);
     for (const [i, t] of troughs) this.troughs.set(i, t);
     for (const [i, slots] of chests) this.chests.set(i, Inventory.from({ slots }));
     // 빈 상자·여물통도 열 수 있게
@@ -340,6 +352,7 @@ export class World {
       wet: [...this.wet].map(([k, t]) => [k, Math.round(t)]),
       troughs: [...this.troughs].map(([k, t]) => [k, t]),
       chests: [...this.chests].filter(([, c]) => c.slots.some(Boolean)).map(([k, c]) => [k, c.slots]),
+      facing: [...this.facing],
     };
   }
   load(o) {
@@ -354,12 +367,13 @@ export class World {
       i += n;
     }
     if (i !== b.length) throw new Error('세계 데이터 길이가 맞지 않습니다');
-    this.crops.clear(); this.wet.clear(); this.troughs.clear(); this.chests.clear(); this.farms.clear(); this.fruit.clear();
+    this.crops.clear(); this.wet.clear(); this.troughs.clear(); this.chests.clear(); this.farms.clear(); this.fruit.clear(); this.facing.clear();
     for (const k of Object.values(FAC)) this[k].clear();
     for (const [k, kind, stage, t] of o.crops || []) if (b[k] === B.CROP && CROP[kind]) this.crops.set(k, { kind, stage, t });
     for (const [k, t] of o.wet || []) if (b[k] === B.FARM_WET) this.wet.set(k, t);
     for (const [k, t] of o.troughs || []) if (b[k] === B.TROUGH && t && typeof t === 'object') this.troughs.set(k, t);
     for (const [k, slots] of o.chests || []) if (isStore(b[k])) this.chests.set(k, Inventory.from({ slots }));
+    for (const [k, r] of o.facing || []) if (BLOCKS[b[k]] && BLOCKS[b[k]].decor) this.facing.set(k, r & 3);
     for (let k = 0; k < b.length; k++) {
       const v = b[k];
       if (FAC[v]) this[FAC[v]].add(k);

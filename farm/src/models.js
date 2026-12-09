@@ -31,12 +31,13 @@ const NAVY = 0x1d2350;
 const light = (hex) => { const c = new THREE.Color(hex); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.5; };
 
 // 몸 겉에 붙이는 작은 점 (별·보석 반짝임). cs: 색 목록에서 고른다
+// 점끼리 겹쳐도 깜빡이지 않게 점마다 조금씩 더 띄운다 (얼룩·은하 띠보다 바깥)
 function dots(list, r, n, w, h, d, x, y, z, cs) {
   for (let i = 0; i < n; i++) {
-    const side = (i % 3) - 1, s2 = 0.035 + r() * 0.03;
+    const side = (i % 3) - 1, s2 = 0.035 + r() * 0.03, lift = 0.0105 + i * 0.0005;
     const zz = z + (r() - 0.5) * (d - 0.06), c = cs[(r() * cs.length) | 0];
-    if (side === 0) list.push(boxGeo(s2, 0.012, s2, x + (r() - 0.5) * (w - 0.06), y + h / 2 + 0.006, zz, c));
-    else list.push(boxGeo(0.012, s2, s2, x + side * (w / 2 + 0.006), y + (r() - 0.5) * (h - 0.06), zz, c));
+    if (side === 0) list.push(boxGeo(s2, 0.012, s2, x + (r() - 0.5) * (w - 0.06), y + h / 2 + lift, zz, c));
+    else list.push(boxGeo(0.012, s2, s2, x + side * (w / 2 + lift), y + (r() - 0.5) * (h - 0.06), zz, c));
   }
 }
 // 동물 겉 색 (머리·다리): 띠 색 동물은 가운데 색
@@ -59,7 +60,7 @@ function coat(list, w, h, d, x, y, z, ph, seed, spotBase, band = 'belt') {
     // 은하수: 비스듬한 빛 띠(분홍·파랑)와 하얀 별
     for (let i = 0; i < 7; i++) {
       const t = i / 6, zz = z - d / 2 + d * (0.1 + t * 0.8), yy = y - h * 0.3 + h * 0.6 * t;
-      for (const sg of [-1, 1]) list.push(boxGeo(0.012, h * 0.22, d * 0.14, x + sg * (w / 2 + 0.005), yy, zz, m.cols[2 + (i % 2)]));
+      for (const sg of [-1, 1]) list.push(boxGeo(0.012, h * 0.22, d * 0.125, x + sg * (w / 2 + 0.005), yy, zz, m.cols[2 + (i % 2)]));
     }
     list.push(boxGeo(w * 0.7, 0.012, d * 0.7, x, y + h / 2 + 0.005, z, m.cols[1]));
     dots(list, r, 16, w, h, d, x, y, z, [0xffffff, 0xffd0f4, 0xffffff]);
@@ -121,8 +122,8 @@ export function buildAnimal(a) {
     hl.push(boxGeo(0.34, 0.36, 0.36, 0, 0, 0, face));
     if (a.wool) hl.push(boxGeo(0.38, 0.14, 0.3, 0, 0.18, -0.04, mutantCols(ph) ? mutantCols(ph)[0] : ph.hex));
     hl.push(boxGeo(0.36, 0.06, 0.04, 0, 0.04, 0.17, 0x111111));
-    hl.push(boxGeo(0.08, 0.06, 0.04, -0.1, 0.04, 0.185, 0xf2f2f2));
-    hl.push(boxGeo(0.08, 0.06, 0.04, 0.1, 0.04, 0.185, 0xf2f2f2));
+    hl.push(boxGeo(0.08, 0.05, 0.04, -0.1, 0.04, 0.185, 0xf2f2f2));
+    hl.push(boxGeo(0.08, 0.05, 0.04, 0.1, 0.04, 0.185, 0xf2f2f2));
     hl.push(boxGeo(0.14, 0.1, 0.1, -0.22, 0.06, -0.06, face));
     hl.push(boxGeo(0.14, 0.1, 0.1, 0.22, 0.06, -0.06, face));
     head = part(hl);
@@ -149,7 +150,7 @@ export function buildAnimal(a) {
     head = part(hl);
     head.position.set(0, 0.74, 0.62);
     for (const [x, z] of [[-0.2, 0.32], [0.2, 0.32], [-0.2, -0.32], [0.2, -0.32]]) {
-      const leg = part([boxGeo(0.16, 0.34, 0.16, 0, -0.17, 0, shade(c, 0.92)), boxGeo(0.17, 0.06, 0.17, 0, -0.31, 0, 0x3a2a24)]);
+      const leg = part([boxGeo(0.16, 0.32, 0.16, 0, -0.16, 0, shade(c, 0.92)), boxGeo(0.17, 0.06, 0.17, 0, -0.31, 0, 0x3a2a24)]);
       leg.position.set(x, 0.34, z);
       legs.push(leg);
     }
@@ -179,7 +180,7 @@ export function buildAnimal(a) {
     const mallard = ph.color === 'M';
     const bl = [];
     coat(bl, 0.34, 0.28, 0.5, 0, 0.33, 0, ph, seed, undefined, 'bars');
-    bl.push(boxGeo(0.2, 0.08, 0.12, 0, 0.43, -0.28, shade(c, 0.8))); // 꼬리
+    bl.push(boxGeo(0.2, 0.08, 0.12, 0, 0.445, -0.28, shade(c, 0.8))); // 꼬리 (몸 윗면보다 조금 높게)
     for (const x of [-0.18, 0.18]) bl.push(boxGeo(0.04, 0.18, 0.3, x, 0.36, -0.03, mallard ? 0x6a5e52 : shade(c, 0.88)));
     if (mallard) bl.push(boxGeo(0.3, 0.2, 0.06, 0, 0.33, 0.24, 0x7a4a32)); // 갈색 가슴
     body = part(bl);
@@ -215,7 +216,7 @@ export function buildAnimal(a) {
     head = part(hl);
     head.position.set(0, 1.28, 0.78);
     for (const [x, z] of [[-0.26, 0.45], [0.26, 0.45], [-0.26, -0.45], [0.26, -0.45]]) {
-      const leg = part([boxGeo(0.2, 0.66, 0.2, 0, -0.33, 0, shade(c, 0.9)), boxGeo(0.21, 0.08, 0.21, 0, -0.62, 0, 0x2a2420)]);
+      const leg = part([boxGeo(0.2, 0.64, 0.2, 0, -0.32, 0, shade(c, 0.9)), boxGeo(0.21, 0.08, 0.21, 0, -0.62, 0, 0x2a2420)]);
       leg.position.set(x, 0.66, z);
       legs.push(leg);
     }

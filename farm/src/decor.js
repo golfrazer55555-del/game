@@ -13,7 +13,7 @@ function statueAnimal(species, color, scale) {
 }
 
 // 한 장식: { root, mats: [[mat, hex, glow]], anim(t, dt), animal? }
-function build(kind, rot) {
+export function decorModel(kind, rot) {
   const root = new THREE.Group(), mats = [];
   const mat = (hex, glow = false, opts = {}) => { const m = new THREE.MeshBasicMaterial({ color: hex, ...opts }); mats.push([m, hex, glow]); return m; };
   const box = (parent, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); parent.add(b); return b; };
@@ -24,7 +24,7 @@ function build(kind, rot) {
     box(root, 1.3, 0.1, 0.1, wood, 0, 1.55, 0);
     box(root, 0.52, 0.6, 0.3, shirt, 0, 1.4, 0);
     box(root, 0.54, 0.1, 0.32, check, 0, 1.5, 0); box(root, 0.54, 0.1, 0.32, check, 0, 1.25, 0);
-    for (const s of [-1, 1]) { box(root, 0.36, 0.2, 0.22, shirt, s * 0.42, 1.55, 0); box(root, 0.12, 0.14, 0.12, straw, s * 0.66, 1.52, 0); }
+    for (const s of [-1, 1]) { box(root, 0.36, 0.2, 0.22, shirt, s * 0.42, 1.56, 0); box(root, 0.12, 0.14, 0.12, straw, s * 0.66, 1.52, 0); }
     box(root, 0.38, 0.38, 0.36, sack, 0, 1.92, 0);
     box(root, 0.06, 0.06, 0.02, dark, -0.08, 1.96, -0.185); box(root, 0.06, 0.06, 0.02, dark, 0.08, 1.96, -0.185);
     box(root, 0.18, 0.03, 0.02, dark, 0, 1.84, -0.185);
@@ -36,19 +36,18 @@ function build(kind, rot) {
     const leaf = mat(0x5aa04a), leaf2 = mat(0x7cc060), wood = mat(0xf0ece2);
     const cols = [0xff8fb8, 0xfff0a0, 0xffffff, 0xff6070, 0xc8a0ff].map((h) => mat(h));
     const g = new THREE.Group();
-    g.rotation.y = rot ? Math.PI / 2 : 0;
     root.add(g);
-    for (const s of [-1, 1]) { box(g, 0.14, 2.3, 0.14, wood, s * 0.44, 1.15, 0); box(g, 0.22, 2.0, 0.22, leaf, s * 0.44, 1.0, 0); }
+    for (const s of [-1, 1]) { box(g, 0.14, 2.3, 0.14, wood, s * 0.44, 1.15, 0); box(g, 0.22, 2.0, 0.22, leaf, s * 0.44, 1.01, 0); }
     // 둥근 윗부분: 조각으로
     const N = 9;
     for (let i = 0; i <= N; i++) {
       const a = Math.PI * (i / N), x = -Math.cos(a) * 0.44, y = 2.3 + Math.sin(a) * 0.45;
-      box(g, 0.24, 0.22, 0.24, i % 2 ? leaf : leaf2, x, y, 0);
+      box(g, 0.24, i % 2 ? 0.22 : 0.23, i % 2 ? 0.24 : 0.25, i % 2 ? leaf : leaf2, x, y, 0); // 이웃 조각과 면이 겹치지 않게 크기를 번갈아
     }
     let k = 0;
     for (let i = 0; i < 18; i++) {
       const top = i >= 10, a = Math.PI * ((i - 10) / 7);
-      const x = top ? -Math.cos(a) * 0.44 : (i % 2 ? 0.44 : -0.44) + (i % 3 - 1) * 0.06;
+      const x = top ? -Math.cos(a) * 0.44 : (i % 2 ? 0.44 : -0.44) + (i % 3 - 1) * 0.05;
       const y = top ? 2.32 + Math.sin(a) * 0.45 + 0.1 : 0.35 + (i >> 1) * 0.42;
       box(g, 0.1, 0.1, 0.1, cols[k++ % cols.length], x, y, (i % 2 ? 1 : -1) * 0.12);
     }
@@ -88,7 +87,6 @@ function build(kind, rot) {
       box(arm, 0.06, 1.5, 0.05, white, 0, 0.8, 0);
       box(arm, 0.26, 1.1, 0.02, cloth, 0.15, 0.95, 0.02);
     }
-    root.rotation.y = rot * (Math.PI / 2);
     o.anim = (t, dt) => { hub.rotation.z -= dt * 1.2; };
   } else if (kind === 'gold' || kind === 'rainbow') {
     const a = kind === 'gold' ? statueAnimal('sheep', 'G', 1.35) : statueAnimal('cow', 'R', 1.1);
@@ -118,7 +116,15 @@ function build(kind, rot) {
       stars.forEach((s, i) => { const a = t * 1.3 + (i / 6) * Math.PI * 2; s.position.set(Math.cos(a) * 0.7, 1.2 + Math.sin(t * 2 + i) * 0.3, Math.sin(a) * 0.7); s.rotation.set(t * 2, t * 3, 0); });
     };
   } else return null;
+  root.rotation.y = ((rot | 0) & 3) * (Math.PI / 2); // 놓을 때 고른 쪽으로 (90도씩)
   return o;
+}
+// 장식의 앞(얼굴)이 r=0일 때 바라보는 쪽: 대부분 -z, 동상(동물)은 +z라서 반 바퀴 더 돈다
+export const DECOR_FRONT = { gold: 2, rainbow: 2 };
+// 놓는 사람을 바라보게 하는 방향 (yaw: 그 사람이 보는 쪽)
+export function facingToward(kind, yaw) {
+  const q = Math.round((yaw + Math.PI) / (Math.PI / 2));
+  return ((((q + (DECOR_FRONT[kind] || 0)) % 4) + 4) % 4);
 }
 
 function dispose(o) {
@@ -143,7 +149,7 @@ export class DecorView {
       const k = `${x},${y},${z},${kind},${rot}`;
       want.add(k);
       if (m.has(k)) continue;
-      const o = build(kind, rot);
+      const o = decorModel(kind, rot);
       if (!o) continue;
       o.root.position.set(x + 0.5, y, z + 0.5);
       this.scene.add(o.root);

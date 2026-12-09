@@ -206,7 +206,7 @@ test('장식물: 메시가 장식 목록을 내고, 울타리 옆 아치는 돈�
 });
 
 test('같이하기 0.7: 새 부탁과 판 번호', () => {
-  assert.equal(PROTO, 4);
+  assert.ok(PROTO >= 4, '0.6 앱과는 같이할 수 없다');
   for (const m of ['driveWork', 'dogCmd', 'catchFish', 'eat']) assert.ok(RPC[m], m);
   const fake = {};
   assert.deepEqual(decodeArgs(fake, RPC.catchFish, encodeArgs(RPC.catchFish, [[3, 10, 4], 2])), [[3, 10, 4], 2]);

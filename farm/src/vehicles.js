@@ -10,6 +10,8 @@ export const VEHICLE = {
   combine: { speed: 4.2, turn: 1.6, hw: 0.45, cam: 8.5, seat: [0, 1.75, -0.35] },
   skyfarmer: { speed: 6.0, turn: 2.2, hw: 0.45, cam: 8, seat: [0, 0.95, 0.15], fly: true },
 };
+// 나는 농기계가 오르내리는 빠르기 (칸/초)
+export const FLY = { UP: 4.5, DOWN: 5, WORK: 5 }; // WORK: 땅에서 이만큼 안에서만 일한다
 export const vehicleIndex = (id) => VEHICLES.indexOf(id) + 1; // 0: 걸어 다님
 export const vehicleAt = (i) => VEHICLES[i - 1] || null;
 
@@ -75,12 +77,14 @@ export function vehicleModel(id) {
     box(root, 1.6, 0.14, 0.3, steel, 0, 0.32, 1.15);
     for (let i = -3; i <= 3; i++) box(root, 0.06, 0.3, 0.06, steel, i * 0.24, 0.16, 1.2);
   } else if (id === 'combine') {
-    const yel = mat(0xe8b42a, mats), red = mat(0xc83a2a, mats), glass = mat(0x9fd4ee, mats), dark = mat(0x3a3a3e, mats);
+    const yel = mat(0xe8b42a, mats), red = mat(0xc83a2a, mats), dark = mat(0x3a3a3e, mats);
+    const glass = new THREE.MeshBasicMaterial({ color: 0x9fd4ee, transparent: true, opacity: 0.45, depthWrite: false }); // 운전하는 사람이 비쳐 보인다
+    mats.push([glass, 0x9fd4ee]);
     box(root, 1.6, 1.3, 2.4, yel, 0, 1.25, 0.4); // 몸통
     box(root, 1.2, 0.7, 1.0, red, 0, 2.25, 0.9); // 곡물 통
-    box(root, 1.0, 0.9, 0.9, glass, 0, 2.15, -0.35); // 운전석 유리
-    box(root, 1.1, 0.08, 1.0, yel, 0, 2.62, -0.35);
-    box(root, 0.5, 0.14, 0.4, seatM, 0, 1.82, -0.2);
+    box(root, 1.0, 1.15, 0.9, glass, 0, 2.275, -0.36); // 운전석 유리: 앉은 사람 머리까지 덮는다 (몸통 앞면과 겹치지 않게 조금 앞으로)
+    box(root, 1.1, 0.08, 1.0, yel, 0, 2.89, -0.35);
+    box(root, 0.5, 0.14, 0.4, seatM, 0, 1.68, -0.2); // 의자: 윗면이 엉덩이 높이
     box(root, 0.16, 0.16, 1.4, yel, 0.75, 2.3, 1.2).rotation.x = 0.5; // 곡물 관
     // 무한궤도
     for (const s of [-1, 1]) { box(root, 0.36, 0.62, 2.4, dark, s * 0.86, 0.31, 0.35); }

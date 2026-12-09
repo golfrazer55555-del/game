@@ -5,7 +5,7 @@ import { B, BLOCKS, isReplaceable, isStore, isDoor } from './blocks.js';
 import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF } from './world.js';
 import { generate, ISLANDS, islandAt, addIslands, WORLD_VERSION, ISLAND_SUB, setExtraIslands, raiseIsland, placeNear, expandIsland } from './terrain.js';
-import { meshChunk } from './mesher.js';
+import { meshChunk, decorFacing } from './mesher.js';
 import { unstick, escape, collides, moveBody } from './physics.js';
 import { makeAtlas, itemIcon } from './atlas.js';
 import { Player } from './player.js';
@@ -27,17 +27,20 @@ import { NetHost, cleanName } from './net/host.js';
 import { cleanChat } from './net/rpc.js';
 import { NetClient } from './net/client.js';
 import { Avatars } from './avatars.js';
-import { machineWork, machineSeed } from './machines.js';
+import { machineWork, machineSeed, TASK, TASK_ALL, MACHINE_SEEDS, cleanTasks, cleanSeed } from './machines.js';
 import { RangeView, RANGE } from './range.js';
 import { devSetup, devAction, DEV_PASSWORD } from './devtools.js';
-import { VEHICLE, vehicleIndex } from './vehicles.js';
+import { VEHICLE, FLY, vehicleIndex } from './vehicles.js';
 import { EMOTE, EMOTES, EMOTE_KEYS } from './emotes.js';
 import { Dogs, BREEDS, BREED_OF, DOG, DOG_NAMES, MODE_NAME, fetchRoll } from './dogs.js';
-import { DecorView } from './decor.js';
+import { DecorView, decorModel, facingToward } from './decor.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
 import { FishView } from './fishview.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
+// 3인칭·2인칭 사진기: 뒤로 BACK, 오른쪽 SIDE, 위로 UP / 앞에서 FRONT (칸)
+const VIEW = { BACK: 3.3, SIDE: 0.6, UP: 0.35, FRONT: 2.6 };
+const VIEW_NAME = ['1인칭', '3인칭 (뒤에서)', '2인칭 (앞에서 나를 봐요)'];
 const PROFILE_KEY = 'cloudisle.profile.v1'; // 같이하기에서 쓰는 이 기기의 이름표 (id, 별명)
 const MP_TIPS_KEY = 'cloudisle.mptips.v1';   // 같이하기 참가자로 본 안내
 const { CHUNK } = WORLD;
@@ -45,7 +48,7 @@ const { CHUNK } = WORLD;
 export class Game {
   constructor() {
     this.canvas = document.getElementById('view');
-    this.settings = Object.assign({ sens: 1, autoJump: true, sound: true, hq: true }, readJSON(SET_KEY));
+    this.settings = Object.assign({ sens: 1, autoJump: true, sound: true, hq: true, mTasks: TASK_ALL, mSeed: '', view: 0 }, readJSON(SET_KEY));
     this.audio = new Audio();
     this.playing = false;
     // 이 기기의 이름표. id는 같이하기 월드에서 내 코인·침대를 찾는 데 쓴다
@@ -88,7 +91,10 @@ export class Game {
     this.fx = new FX(this.scene);
     this.rain = new Rain(this.scene);
     this.avatars = new Avatars(this.scene);
-    this.selfAv = new Avatars(this.scene); // 농기계를 탈 때 뒤에서 보는 내 모습
+    this.selfAv = new Avatars(this.scene); // 농기계를 탈 때·3인칭·2인칭에서 보는 내 모습
+    this.camMode = [0, 1, 2].includes(this.settings.view) ? this.settings.view : 0; // 시점: 0 1인칭 · 1 3인칭(뒤) · 2 2인칭(앞)
+    this.viewDist = 1;
+    this.applyViewClass();
     this.dogs = new Dogs(this.scene);
     this.decor = new DecorView(this.scene);
     this.fishView = new FishView(this.scene);
@@ -171,6 +177,7 @@ export class Game {
   playerById(id) { return (id && this.players.get(id)) || null; }
   // 지금 행동하는 사람의 몸 (방장 폰에서 참가자 대신 일을 할 때는 그 사람)
   actorBody() { const a = this.actor; return a && !a.local && a.body ? a.body : this.player.body; }
+  actorYaw() { const a = this.actor; return a && !a.local && a.body ? +a.body.yaw || 0 : this.player.yaw; }
   heldOf(P) { const inv = P.inv, sl = inv && inv.slots[inv.sel]; return sl ? sl.id : null; }
   // 동물이 바라보는 사람들
   simPlayers() {
@@ -239,7 +246,8 @@ export class Game {
     this.breakT = 0; this.breakKey = '';
     this.placing = null;
     if (this.range) this.range.hide();
-    if (this.drive) { this.drive = null; document.body.classList.remove('driving'); this.ui.driveBar(null); }
+    if (this.scene) this.hideGhost();
+    if (this.drive) { this.drive = null; document.body.classList.remove('driving'); this.ui.driveBar(null); this.input.sneakHold = false; this.input.touchSneak = false; }
     this.emoteView = null; document.body.classList.remove('emoting');
     if (this.selfAv) this.selfAv.clear();
     this.endFish();
@@ -609,9 +617,16 @@ export class Game {
       if (code === 'Escape' || code === 'KeyV') { this.ui.emotePick(false); return true; }
     }
     if (code === 'KeyV' && !this.ui.isOpen) { this.ui.emotePick(true); return true; }
+    if (code === 'KeyC' && !this.ui.isOpen) { this.cycleView(); return true; }
     if (this.drive && !this.ui.isOpen && code === 'KeyF') { this.toggleWork(); return true; }
+    // 운전 중 숫자: 1~4 할 일 켜고 끄기 · 5 심을 씨앗 (단축바를 바꾸면 내리게 되므로 대신 쓴다)
+    if (this.drive && !this.ui.isOpen) {
+      const dm = /^Digit([1-5])$/.exec(code);
+      if (dm) { if (dm[1] === '5') this.cycleDriveSeed(); else this.toggleDriveTask([TASK.HARVEST, TASK.TILL, TASK.WATER, TASK.PLANT][+dm[1] - 1]); return true; }
+    }
     if (this.placing && !this.ui.isOpen) {
       if (code === 'Enter' || code === 'NumpadEnter' || code === 'KeyF') { this.confirmPlace(); return true; }
+      if (code === 'KeyQ' && this.placing.kind) { this.rotatePlace(); return true; }
       if (code === 'Escape') { this.cancelPlace(); return true; }
     }
     if ((code === 'Enter' || code === 'NumpadEnter' || code === 'KeyT') && this.mode !== 'single' && !this.ui.isOpen) { this.ui.openChat(); return true; }
@@ -710,6 +725,7 @@ export class Game {
 
     this.dogs.animate(dt, this.sky.daylight);
     this.decor.update(dt, this.sky.daylight);
+    if (this.ghost && this.ghost.o.anim) this.ghost.o.anim(this.decor.t, dt);
     this.flushChunks(this.playing ? 3 : 8);
     const eye = this.camera.position;
     this.sky.update((this.time / TIME.DAY) % 1, eye, dt, this.rainAmt || 0);
@@ -794,8 +810,11 @@ export class Game {
     if (p.body.pos[1] < PLAYER.VOID_Y) this.respawn();
 
     const e = p.eye();
-    this.camera.position.set(e[0], e[1], e[2]);
-    this.camera.rotation.set(p.pitch, p.yaw, 0);
+    if (this.camMode && !this.emoteView) this.viewCam(dt, e);
+    else {
+      this.camera.position.set(e[0], e[1], e[2]);
+      this.camera.rotation.set(p.pitch, p.yaw, 0);
+    }
     // 달리면 시야가 조금 넓어진다
     const fov = this.baseFov + (p.running && Math.hypot(pb.vel[0], pb.vel[2]) > PLAYER.WALK * 0.9 ? 8 : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 8); this.camera.updateProjectionMatrix(); }
@@ -915,7 +934,7 @@ export class Game {
     const b = this.player.body, p = this.player;
     if (!this.drive) { this.emoteView = { t: EMOTE[e].time, e }; this.camDist = 3.2; document.body.classList.add('emoting'); }
     const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, 0, false, this.drive ? vehicleIndex(this.drive.id) : 0);
-    a.tag.visible = false;
+    a.tag.visible = false; a.live = 0; a.root.visible = true;
     this.selfAv.emote('me', e);
     this.sound('click');
   }
@@ -949,6 +968,46 @@ export class Game {
     this.emoteView = null;
     document.body.classList.remove('emoting');
     if (!this.drive) this.selfAv.clear();
+  }
+  // ───── 시점: 1인칭 · 3인칭(뒤에서, 오른쪽 어깨 너머) · 2인칭(앞에서 나를 본다) ─────
+  cycleView() {
+    this.camMode = (this.camMode + 1) % 3;
+    this.settings.view = this.camMode; this.applySettings();
+    this.viewDist = 1;
+    this.applyViewClass();
+    if (!this.camMode && !this.drive && !this.emoteView) this.selfAv.clear();
+    this.toast(`시점: ${VIEW_NAME[this.camMode]}${this.drive ? ' (내리면 바뀌어요)' : ''}`);
+    this.sound('click');
+  }
+  applyViewClass() {
+    document.body.classList.toggle('view3', this.camMode === 1);
+    document.body.classList.toggle('view2', this.camMode === 2);
+  }
+  viewCam(dt, e) {
+    const p = this.player, b = p.body, dir = p.lookDir(), front = this.camMode === 2;
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); // 오른쪽
+    const v = front ? [dir[0] * VIEW.FRONT, dir[1] * VIEW.FRONT + 0.2, dir[2] * VIEW.FRONT]
+      : [-dir[0] * VIEW.BACK + rx * VIEW.SIDE, -dir[1] * VIEW.BACK + VIEW.UP, -dir[2] * VIEW.BACK + rz * VIEW.SIDE];
+    const len = Math.hypot(v[0], v[1], v[2]), n = [v[0] / len, v[1] / len, v[2] / len];
+    const room = this.camRoom(e, n, len);
+    this.viewDist += (room - this.viewDist) * Math.min(1, dt * (room < this.viewDist ? 20 : 4));
+    const d = Math.min(this.viewDist, room);
+    this.camera.position.set(e[0] + n[0] * d, e[1] + n[1] * d, e[2] + n[2] * d);
+    if (front) this.camera.lookAt(e[0], e[1] - 0.15, e[2]);
+    else this.camera.rotation.set(p.pitch, p.yaw, 0);
+    // 내 모습 (사진기가 너무 가까우면 감춘다)
+    const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, p.pitch, p.sneak, 0, this.inv.held ? this.inv.held.id : '');
+    a.pos = b.pos.slice(); a.yaw = p.yaw; a.tag.visible = false; a.live = Math.hypot(b.vel[0], b.vel[2]);
+    a.root.visible = d > 1.1;
+    this.selfAv.update(dt, this.sky.daylight);
+  }
+  // 조준하는 줄: 1인칭·2인칭은 눈에서, 3인칭은 화면 가운데(십자선)를 지나는 사진기의 시선 (몸 뒤쪽은 건너뛴다)
+  aimRay() {
+    const p = this.player, eye = p.eye(), dir = p.lookDir();
+    if (this.camMode !== 1 || this.drive || this.emoteView) return [eye, dir];
+    const c = this.camera.position;
+    const t0 = Math.max(0, (eye[0] - c.x) * dir[0] + (eye[1] - c.y) * dir[1] + (eye[2] - c.z) * dir[2]);
+    return [[c.x + dir[0] * t0, c.y + dir[1] * t0, c.z + dir[2] * t0], dir];
   }
   // 사진기를 tgt에서 dir 쪽으로 max까지 물릴 수 있는 거리 (블록에 막히면 당긴다)
   camRoom(tgt, dir, max) {
@@ -1411,10 +1470,12 @@ export class Game {
   aim(dt) {
     if (this.drive) { this.driveAim(dt); return; }
     const p = this.player, input = this.input;
-    const eye = p.eye(), dir = p.lookDir();
-    const hit = raycast(this.world, eye, dir, PLAYER.REACH);
+    const [eye, dir] = this.aimRay();
+    // 3인칭은 십자선 줄이 눈보다 조금 위·옆을 지나서 땅에 조금 멀리 닿는다: 그만큼 더 닿게
+    const reach = PLAYER.REACH + (this.camMode === 1 && !this.emoteView ? 1 : 0);
+    const hit = raycast(this.world, eye, dir, reach);
     // 풀·꽃 너머의 동물도 고를 수 있게 (풀은 동물을 가리지 않는다)
-    let ani = null, ad = hit && BLOCKS[hit.id].shape !== 'cross' ? hit.t : PLAYER.REACH;
+    let ani = null, ad = hit && BLOCKS[hit.id].shape !== 'cross' ? hit.t : reach;
     for (const a of this.animals.list) {
       const t = rayBox(eye, dir, a.pos[0] - a.body.hw, a.pos[1], a.pos[2] - a.body.hw, a.pos[0] + a.body.hw, a.pos[1] + a.body.h, a.pos[2] + a.body.hw);
       if (t !== null && t < ad) { ad = t; ani = a; }
@@ -1495,10 +1556,15 @@ export class Game {
     const h = this.targetBlock;
     const mh = this.inv.held && ITEMS[this.inv.held.id];
     if (mh && VEHICLE[this.inv.held.id] && !(h && this.opensOnTap(h))) {
-      const n = mh.area * 2 + 1, seed = machineSeed(this.inv);
-      return `<div class="tn">${mh.name} ${n}×${n}</div><div class="dim">심을 씨앗: ${seed ? `${ITEMS[seed].name} ×${this.inv.count(seed)}` : '없음 (가방에 씨앗을 넣어 두세요)'}</div><div class="act">탭: 타고 운전하기</div>`;
+      const n = mh.area * 2 + 1, pick = cleanSeed(this.settings.mSeed), seed = machineSeed(this.inv, null, pick);
+      const what = seed ? `${ITEMS[seed].name} ×${this.inv.count(seed)}` : pick ? `${ITEMS[pick].name} 없음` : '없음 (가방에 씨앗을 넣어 두세요)';
+      return `<div class="tn">${mh.name} ${n}×${n}</div><div class="dim">심을 씨앗: ${pick ? '' : '자동 · '}${what}</div><div class="act">탭: 타고 운전하기</div>`;
     }
     if (h) {
+      if (BLOCKS[h.id].decor) {
+        const turn = this.turnsOnTap(h);
+        return `<div class="tn">${BLOCKS[h.id].name}</div>${turn ? '<div class="act">탭: 돌리기 (90°)</div>' : '<div class="dim">블록을 내려놓으면 탭해서 돌릴 수 있어요</div>'}`;
+      }
       if (h.id === B.CROP) {
         const c = this.world.crop(h.x, h.y, h.z);
         if (!c) return null;
@@ -1573,6 +1639,7 @@ export class Game {
     // 낚싯대: 물 위의 오리 너머로도 던진다
     if (held && held.id === 'fishing_rod' && (this.fishing || free || (t.animal && this.waterAhead()))) { this.fishTap(); return; }
     if (this.targetDog) { this.ui.open('dog', null, { id: this.targetDog.id }); return; }
+    if (!t.animal && t.block && this.turnsOnTap(t.block)) { this.turnDecor([t.block.x, t.block.y, t.block.z]); return; }
     if (held && ITEMS[held.id].kind === 'dish' && free) { this.eat(this.inv.sel); return; }
     if (held && VEHICLE[held.id] && !t.animal && !(t.block && this.opensOnTap(t.block))) { this.mount(held.id); return; }
     if (this.previewPlace(t)) return;
@@ -1583,12 +1650,14 @@ export class Game {
     else this.use(t);
   }
 
-  // ───── 범위가 있는 시설: 놓기 전에 범위를 보여 주고, 확인하면 놓는다 ─────
+  // ───── 범위가 있는 시설·장식: 놓기 전에 범위나 모습을 보여 주고, 확인하면 놓는다 ─────
   // 처음 탭: 미리 보기 · 같은 곳을 다시 탭하거나 '여기에 놓기': 놓기. 미리 보기를 했으면 true
+  // 장식은 반투명한 모습으로 보여 주고 '돌리기'(Q)로 방향을 고른다
   previewPlace(t) {
     const held = this.inv.held, it = held && ITEMS[held.id];
     const h = t.block;
-    if (!it || it.kind !== 'block' || !RANGE[it.block] || t.animal || !h || !h.prev) { this.cancelPlace(); return false; }
+    const kind = it && it.kind === 'block' ? BLOCKS[it.block].decor || null : null;
+    if (!it || it.kind !== 'block' || !(RANGE[it.block] || kind) || t.animal || !h || !h.prev) { this.cancelPlace(); return false; }
     // 출하 상자·게시판·상자·문 같은 것을 누르면 그대로 연다
     const opens = [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL].includes(h.id) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
     if (opens) return false;
@@ -1597,12 +1666,23 @@ export class Game {
     if (p && p.x === x && p.y === y && p.z === z && p.hid === held.id) { this.confirmPlace(); return true; }
     const w = this.world;
     const bad = !w.inside(x, y, z) || !isReplaceable(w.get(x, y, z)) || this.blocked(x, y, z);
-    this.placing = { t, x, y, z, hid: held.id, block: it.block, sel: this.inv.sel, bad };
+    // 장식: 처음에는 나를 바라보게. 다른 자리로 옮겨 볼 때는 고른 방향 그대로
+    const rot = kind ? (p && p.hid === held.id && p.kind ? p.rot : facingToward(kind, this.player.yaw)) : 0;
+    this.placing = { t, x, y, z, hid: held.id, block: it.block, sel: this.inv.sel, bad, kind, rot };
     const info = RANGE[it.block];
-    this.range.show(info, x, y, z, true, bad);
-    this.ui.placeBar(bad ? '여기에는 놓을 수 없어요' : `${it.name}: ${info.text}`, !bad, this.input.touch);
+    if (info) this.range.show(info, x, y, z, true, bad); else this.range.hide();
+    if (kind) this.showGhost(it.block, rot, x, y, z, bad); else this.hideGhost();
+    this.ui.placeBar(bad ? '여기에는 놓을 수 없어요' : info ? `${it.name}: ${info.text}` : `${it.name}: 방향을 골라 놓아요`, !bad, this.input.touch, !!kind);
     this.sound('click');
     return true;
+  }
+  // 장식 미리 보기를 90도 돌린다
+  rotatePlace() {
+    const p = this.placing;
+    if (!p || !p.kind) return;
+    p.rot = (p.rot + 1) % 4;
+    this.showGhost(p.block, p.rot, p.x, p.y, p.z, p.bad);
+    this.sound('click');
   }
   confirmPlace() {
     const p = this.placing;
@@ -1610,13 +1690,61 @@ export class Game {
     if (!p || p.bad) return;
     const held = this.inv.held;
     if (!held || held.id !== p.hid || this.inv.sel !== p.sel) return;
-    this.dispatchUse(p.t);
+    this.dispatchUse(p.kind ? { ...p.t, f: p.rot } : p.t);
   }
   cancelPlace() {
     if (!this.placing) return;
     this.placing = null;
     this.range.hide();
+    this.hideGhost();
     this.ui.placeBar(null);
+  }
+  // 반투명한 장식 모습 (놓을 수 없는 자리면 붉게). 블록 받침도 함께
+  showGhost(block, rot, x, y, z, bad) {
+    const bd = BLOCKS[block], kind = bd.decor;
+    const key = `${kind},${rot},${bad ? 1 : 0}`;
+    if (!this.ghost || this.ghost.key !== key) {
+      this.hideGhost();
+      const o = decorModel(kind, rot);
+      if (!o) return;
+      const base = new THREE.MeshBasicMaterial({ color: 0xc8c4bc });
+      for (const [x0, y0, z0, x1, y1, z1] of bd.boxes || []) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) / 16, (y1 - y0) / 16, (z1 - z0) / 16), base);
+        m.position.set((x0 + x1) / 32 - 0.5, (y0 + y1) / 32, (z0 + z1) / 32 - 0.5);
+        o.root.add(m);
+      }
+      const mats = [], old = new Set();
+      o.root.traverse((m) => {
+        if (!m.isMesh) return;
+        const src = m.material;
+        old.add(src);
+        const mt = new THREE.MeshBasicMaterial({ color: bad ? 0xff6050 : src.color ? src.color.getHex() : 0xffffff, vertexColors: !bad && !!src.vertexColors, transparent: true, opacity: 0.55, depthWrite: false });
+        m.material = mt; m.renderOrder = 3;
+        mats.push(mt);
+      });
+      for (const mt of old) if (!mt.vertexColors) mt.dispose(); // 동물 모형이 함께 쓰는 재질은 남긴다
+      this.ghost = { key, o, mats };
+      this.scene.add(o.root);
+    }
+    this.ghost.o.root.position.set(x + 0.5, y, z + 0.5);
+  }
+  hideGhost() {
+    const g = this.ghost;
+    if (!g) return;
+    this.ghost = null;
+    this.scene.remove(g.o.root);
+    g.o.root.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
+    for (const m of g.mats) m.dispose();
+  }
+  // 놓인 장식을 90도 돌린다 (방장·혼자. 참가자는 방장에게 부탁한다)
+  turnDecor(pos) {
+    const [x, y, z] = pos, w = this.world, bd = BLOCKS[w.get(x, y, z)];
+    if (!bd.decor) return false;
+    const ab = this.actorBody();
+    if (Math.hypot(ab.pos[0] - x - 0.5, ab.pos[1] - y, ab.pos[2] - z - 0.5) > PLAYER.REACH + 3) return false;
+    w.setFacing(x, y, z, decorFacing(w, x, y, z, bd.decor) + 1);
+    this.sound('click'); this.swing();
+    return true;
   }
   // 매 프레임: 미리 보기를 지키거나, 놓은 시설을 보고 있으면 그 범위를 보여 준다
   updateRange() {
@@ -1734,6 +1862,9 @@ export class Game {
         this.tip('door', '문', '문을 탭하면 열리고 닫혀요. 닫힌 문은 동물이 지나가지 못해요. 문을 놓은 채로 블록을 붙이려면 웅크리고 탭하세요.');
       }
       w.set(x, y, z, it.block);
+      // 장식: 고른 방향으로 (고르지 않았으면 놓는 사람을 바라보게)
+      const kind = BLOCKS[it.block].decor;
+      if (kind) w.setFacing(x, y, z, Number.isInteger(t.f) ? t.f : facingToward(kind, this.actorYaw()));
       // 여유 안에서 살짝 스친 몸은 바깥으로 밀어 낸다 (끼임 방지)
       if (!this.actor || this.actor.local) unstick(this.player.body, w);
       for (const a of this.animals.list) unstick(a.body, w);
@@ -2058,8 +2189,8 @@ export class Game {
 
   // ───── 농기계 ─────
   // 타고 가며 한 칸 옮길 때마다 부른다. 알림 대신 센 것을 돌려준다 { reaped, tilled, wet, sown }
-  machineWork(gx, gy, gz, R) {
-    const res = machineWork(this.world, this.inv, gx, gy, gz, R, this.time, this.r, (id, n) => this.give(id, n));
+  machineWork(gx, gy, gz, R, opts = {}) {
+    const res = machineWork(this.world, this.inv, gx, gy, gz, R, this.time, this.r, (id, n) => this.give(id, n), opts);
     const { reaped, tilled, wet, sown } = res;
     const col = { carrot: 0xec8028, wheat: 0xe0bc50 };
     reaped.forEach(([x, y, z, kind], i) => { this.questEvent('harvest', kind); if (i < 6) this.fx.burst(x, y, z, col[kind] || 0x6ab050, 3); });
@@ -2072,12 +2203,14 @@ export class Game {
       const a = this.actor || this.me, now = performance.now();
       if (!a.mSnd || now - a.mSnd > 300) { a.mSnd = now; this.sound(n.reaped ? 'pickup' : n.sown ? 'plant' : 'till'); }
     }
-    if (res.bare && !machineSeed(this.inv)) this.tip('machine-seed', '씨앗이 없어요', '농기계는 가방에서 처음 나오는 <b>씨앗</b>(밀 씨앗·당근·클로버 씨앗)을 빈 밭에 심어요. 거둔 자리에는 같은 작물을 다시 심어요.');
+    const pick = cleanSeed(opts.seed);
+    if (res.bare && pick && !this.inv.count(pick)) this.tip('machine-pick', '고른 씨앗이 떨어졌어요', `농기계가 심을 <b>${ITEMS[pick].name}</b>이(가) 가방에 없어요. 더 사 오거나, 운전 막대의 씨앗 단추로 다른 씨앗이나 <b>자동</b>을 고르세요.`);
+    else if (res.bare && !pick && !machineSeed(this.inv)) this.tip('machine-seed', '씨앗이 없어요', '농기계는 가방에서 처음 나오는 <b>씨앗</b>(밀 씨앗·당근·클로버 씨앗)을 빈 밭에 심어요. 거둔 자리에는 같은 작물을 다시 심어요. 운전 막대의 씨앗 단추로 심을 씨앗을 고를 수도 있어요.');
     if (n.reaped || n.sown) this.ui.netRefresh();
     return n;
   }
   // 방장·혼자: 타고 있는 농기계로 발밑 둘레 일하기 (참가자는 RPC로 부른다)
-  driveWork(pos) {
+  driveWork(pos, tasks = TASK_ALL, seed = '') {
     const held = this.inv.held, it = held && ITEMS[held.id];
     if (!it || !it.area || !VEHICLE[held.id] || !Array.isArray(pos)) return null;
     const [gx, gy, gz] = pos, b = this.actorBody();
@@ -2085,13 +2218,18 @@ export class Game {
     const a = this.actor || this.me, now = performance.now();
     if (a.driveAt && now - a.driveAt < 80) return null; // 너무 잦은 요청
     a.driveAt = now;
-    return this.machineWork(gx, gy, gz, it.area);
+    return this.machineWork(gx, gy, gz, it.area, { tasks: cleanTasks(tasks), seed: cleanSeed(seed) });
   }
 
   // ───── 농기계 타기 (3인칭) ─────
   // 탭하면 여는 블록 (농기계를 들고 있어도 타지 않고 연다)
   opensOnTap(h) {
-    return [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL, B.TROUGH, B.BED, B.KITCHEN].includes(h.id) || isStore(h.id) || isDoor(h.id);
+    return [B.SHIPBOX, B.BOARD, B.AUCTION, B.STATION, B.MILL, B.TROUGH, B.BED, B.KITCHEN].includes(h.id) || isStore(h.id) || isDoor(h.id) || this.turnsOnTap(h);
+  }
+  // 놓인 장식을 가리키고 블록이 아닌 것을 들고 있으면 탭은 '돌리기' (블록을 들면 옆에 붙여 놓는다)
+  turnsOnTap(h) {
+    const held = this.inv.held;
+    return !!(h && BLOCKS[h.id].decor && !(held && ITEMS[held.id].kind === 'block'));
   }
   mount(id) {
     const v = VEHICLE[id], b = this.player.body;
@@ -2099,7 +2237,9 @@ export class Game {
     if (this.emoteView) this.endEmoteView();
     this.player.fly = false;
     this.player.sneak = false;
-    this.drive = { id, area: ITEMS[id].area, work: true, speed: 0, cell: '', workT: 0, sel: this.inv.sel, sk: this.input.sneak, n: { reaped: 0, tilled: 0, sown: 0, wet: 0 } };
+    this.drive = { id, area: ITEMS[id].area, work: true, speed: 0, cell: '', workT: 0, sel: this.inv.sel, sk: this.input.sneak, lift: 0, n: { reaped: 0, tilled: 0, sown: 0, wet: 0 },
+      tasks: cleanTasks(this.settings.mTasks), seed: cleanSeed(this.settings.mSeed) };
+    this.input.sneakHold = !!v.fly; // 나는 농기계: 웅크리기 단추를 누르고 있는 동안 내려간다
     b.hw = v.hw;
     if (collides(this.world, b.pos[0], b.pos[1], b.pos[2], b.hw, b.h, b.tallFence)) escape(b, this.world);
     this.camPitch = -0.55; this.camDist = v.cam;
@@ -2108,7 +2248,7 @@ export class Game {
     document.body.classList.add('driving');
     this.ui.driveBar(this.drive);
     this.sound('click');
-    this.tip('drive', `${ITEMS[id].name} 운전`, (this.input.touch ? '왼쪽 아래를 끌어 앞뒤로 가고 좌우로 돌아요. 오른쪽을 끌면 방향을 틀고 위아래로 둘러봐요.' : 'W·S로 앞뒤, A·D 또는 마우스로 방향을 바꿔요.') + ` 지나가는 자리 둘레 <b>${ITEMS[id].area * 2 + 1}×${ITEMS[id].area * 2 + 1}칸</b>을 거두고 · 갈고 · 물 주고 · 씨를 뿌려요. ${this.input.touch ? '<b>일하기</b> 단추로 켜고 끄고, <b>내리기</b>로 내려요.' : '<b>F</b>나 오른쪽 클릭으로 일하기를 켜고 끄고, <b>Shift</b>로 내려요.'}${VEHICLE[id].fly ? ' 구름 농사선은 땅이 없는 하늘에서도 떠 있어요. 점프로 높이 올라가요.' : ''}`);
+    this.tip('drive', `${ITEMS[id].name} 운전`, (this.input.touch ? '왼쪽 아래를 끌어 앞뒤로 가고 좌우로 돌아요. 오른쪽을 끌면 방향을 틀고 위아래로 둘러봐요.' : 'W·S로 앞뒤, A·D 또는 마우스로 방향을 바꿔요.') + ` 지나가는 자리 둘레 <b>${ITEMS[id].area * 2 + 1}×${ITEMS[id].area * 2 + 1}칸</b>을 거두고 · 갈고 · 물 주고 · 씨를 뿌려요. ${this.input.touch ? '위 막대에서 <b>할 일</b>(여러 개)과 <b>심을 씨앗</b>을 고르고, <b>일하기</b> 단추로 켜고 끄고, <b>내리기</b>로 내려요.' : '<b>1~4</b>로 할 일(거두기·갈기·물주기·심기, 여러 개)을 켜고 끄고 <b>5</b>로 심을 씨앗을 골라요. <b>F</b>나 오른쪽 클릭으로 일하기를 켜고 끄고, <b>Shift</b>로 내려요.'}${VEHICLE[id].fly ? (this.input.touch ? ' 구름 농사선은 하늘에 떠 있어요. <b>▲</b>를 누르고 있으면 올라가고 <b>▼ 내려가기</b>를 누르고 있으면 내려가요. 땅에 닿으면 그 단추가 <b>내리기</b>가 돼요.' : ' 구름 농사선은 하늘에 떠 있어요. <b>스페이스</b>로 올라가고 <b>Shift</b>를 누르고 있으면 내려가요. 땅에 닿은 뒤 Shift를 한 번 더 누르면 내려요.') : ''}`);
   }
   dismount() {
     const d = this.drive;
@@ -2122,7 +2262,7 @@ export class Game {
     document.body.classList.remove('driving');
     this.ui.driveBar(null);
     const inp = this.input;
-    inp.sneakToggle = false;
+    inp.sneakToggle = false; inp.sneakHold = false; inp.touchSneak = false;
     if (this.ui.el.sneakBtn) this.ui.el.sneakBtn.classList.remove('on');
     this.player.pitch = -0.35;
   }
@@ -2133,13 +2273,34 @@ export class Game {
     this.ui.driveBar(d);
     this.sound('click');
   }
+  // 할 일 하나 켜고 끄기 (여러 개를 함께 고를 수 있다). 고른 것은 다음에 탈 때도 그대로
+  toggleDriveTask(bit) {
+    const d = this.drive;
+    if (!d) return;
+    d.tasks = cleanTasks(d.tasks ^ bit); d.cell = '';
+    this.settings.mTasks = d.tasks; this.applySettings();
+    this.ui.driveBar(d);
+    this.sound('click');
+  }
+  // 심을 씨앗: 자동 → 밀 씨앗 → 당근 → 클로버 씨앗 → 자동
+  cycleDriveSeed() {
+    const d = this.drive;
+    if (!d) return;
+    const list = ['', ...MACHINE_SEEDS];
+    d.seed = list[(list.indexOf(d.seed) + 1) % list.length]; d.cell = '';
+    this.settings.mSeed = d.seed; this.applySettings();
+    this.ui.driveBar(d);
+    this.sound('click');
+  }
   // 운전 한 프레임. false면 내렸다 (보통 걷기로 이어 간다)
   driveStep(dt, look) {
     const d = this.drive, p = this.player, b = p.body, input = this.input, v = VEHICLE[d.id], w = this.world;
     const held = this.inv.held;
     if (!held || held.id !== d.id || this.inv.sel !== d.sel) { this.dismount(); return false; }
-    if (input.sneak && !d.sk) { this.dismount(); return false; }
+    // 내리기: 웅크리기(Shift·내리기 단추)를 새로 누르면. 나는 농기계는 땅에 닿아 있을 때만 (하늘에서는 내려가기)
+    if (input.sneak && !d.sk && (!v.fly || b.onGround)) { this.dismount(); return false; }
     d.sk = input.sneak;
+    if (v.fly) this.ui.sneakLabel(b.onGround ? '내리기' : '▼ 내려가기');
     // 앞뒤(뒤로는 절반 속도)와 방향
     const mx = input.move.x, my = input.move.y;
     const want = my > 0.05 ? my * v.speed : my < -0.05 ? my * v.speed * 0.5 : 0;
@@ -2150,10 +2311,12 @@ export class Game {
     p.pitch = 0;
     const [fx, fz] = p.forward();
     b.vel[0] = fx * d.speed; b.vel[2] = fz * d.speed;
-    const below = this.groundBelow(b.pos, 6);
-    if (v.fly && below === null) b.vel[1] = input.jump ? 4 : 0; // 하늘에 떠 있기
-    else if (v.fly && input.jump) b.vel[1] = 4;
-    else { b.vel[1] -= PLAYER.GRAVITY * dt; if (b.vel[1] < -50) b.vel[1] = -50; }
+    if (v.fly) {
+      // 떠 있기: 점프(▲)로 오르고 웅크리기(Shift·▼)로 내려간다. 아무것도 안 누르면 그 높이에 머문다
+      d.lift = Math.max(0, (d.lift || 0) - dt);
+      const want = input.jump || d.lift > 0 ? FLY.UP : input.sneak && !b.onGround ? -FLY.DOWN : 0;
+      b.vel[1] += (want - b.vel[1]) * Math.min(1, dt * 8);
+    } else { b.vel[1] -= PLAYER.GRAVITY * dt; if (b.vel[1] < -50) b.vel[1] = -50; }
     const ox = b.pos[0], oz = b.pos[2], wasGround = b.onGround;
     moveBody(b, dt, w, false);
     // 땅 위 농기계는 낭떠러지(4칸 넘게 아래가 비었으면)로 가지 않는다
@@ -2161,7 +2324,9 @@ export class Game {
     // 한 칸 턱은 올라간다
     if (wasGround && b.hitWall && Math.abs(d.speed) > 0.3) {
       const s = Math.sign(d.speed), ax = b.pos[0] + fx * s * (b.hw + 0.2), az = b.pos[2] + fz * s * (b.hw + 0.2);
-      if (collides(w, ax, b.pos[1], az, b.hw * 0.9, 0.9, false) && !collides(w, ax, b.pos[1] + 1.05, az, b.hw * 0.9, b.h, false)) b.vel[1] = PLAYER.JUMP;
+      if (collides(w, ax, b.pos[1], az, b.hw * 0.9, 0.9, false) && !collides(w, ax, b.pos[1] + 1.05, az, b.hw * 0.9, b.h, false)) {
+        if (v.fly) d.lift = 0.3; else b.vel[1] = PLAYER.JUMP;
+      }
     }
     if (b.pos[1] < PLAYER.VOID_Y) { this.dismount(); this.respawn(); return false; }
     // 뒤에서 보는 사진기 (블록에 가리면 당겨 온다)
@@ -2175,7 +2340,7 @@ export class Game {
     if (Math.abs(this.baseFov - this.camera.fov) > 0.05) { this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix(); }
     // 내 모습
     const a = this.selfAv.set('me', this.myName, this.me.color | 0, b.pos, p.yaw, 0, false, vehicleIndex(d.id));
-    a.pos = b.pos.slice(); a.yaw = p.yaw; a.tag.visible = false; a.vspeed = d.speed; a.working = d.work;
+    a.pos = b.pos.slice(); a.yaw = p.yaw; a.tag.visible = false; a.vspeed = d.speed; a.working = d.work; a.live = 0; a.root.visible = true;
     this.selfAv.update(dt, this.sky.daylight);
     return true;
   }
@@ -2194,11 +2359,15 @@ export class Game {
     // 휴대폰은 둘러보다 잘못 탭하기 쉬워서 일하기 단추로만 켜고 끈다
     if (input.takeUse() && !input.touch) this.toggleWork();
     const b = this.player.body;
-    const gy = this.groundBelow(b.pos, VEHICLE[d.id].fly ? 5 : 2);
+    const fly = VEHICLE[d.id].fly;
+    const gy = this.groundBelow(b.pos, fly ? FLY.WORK : 2);
+    // 나는 농기계가 너무 높으면 일하지 못한다고 알려 준다
+    const high = !!fly && gy === null && d.work && d.tasks > 0;
+    if (high !== !!d.high) { d.high = high; this.ui.driveBar(d); }
     if (gy === null) { this.range.hide(); return; }
     const gx = Math.floor(b.pos[0]), gz = Math.floor(b.pos[2]);
-    this.range.showSquare(d.area, gx, gy + 1, gz, d.work);
-    if (!d.work) return;
+    this.range.showSquare(d.area, gx, gy + 1, gz, d.work && d.tasks > 0);
+    if (!d.work || !d.tasks) return;
     const key = `${gx},${gy},${gz}`;
     d.workT -= dt;
     if (key === d.cell && d.workT > 0) return;
@@ -2208,7 +2377,7 @@ export class Game {
       for (const k in d.n) d.n[k] += n[k] | 0;
       if (n.reaped + n.tilled + n.sown) this.ui.driveBar(d);
     };
-    const r = this.driveWork([gx, gy, gz]);
+    const r = this.driveWork([gx, gy, gz], d.tasks, d.seed);
     if (r && typeof r.then === 'function') r.then(add, () => {}); else add(r);
   }
 
@@ -2358,7 +2527,7 @@ export class Game {
 
   // ───── 낚시 (찌는 내 폰에서만 그리고, 낚을 때만 방장 폰에 묻는다) ─────
   myBuffs() { return (this.me && this.me.buffs) || {}; }
-  waterAhead() { const p = this.player; return waterRay(this.world, p.eye(), p.lookDir(), FISHING.RANGE); }
+  waterAhead() { const [e, d] = this.aimRay(); return waterRay(this.world, e, d, FISHING.RANGE); }
   rodTip() {
     const p = this.player, e = p.eye(), d = p.lookDir();
     const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); // 오른쪽

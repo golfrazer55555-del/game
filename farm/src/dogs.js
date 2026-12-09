@@ -13,6 +13,7 @@ export const BREEDS = {
 export const BREED_OF = Object.fromEntries(Object.entries(BREEDS).map(([k, b]) => [b.item, k]));
 export const DOG = {
   WALK: 4.6, RUN: 7.4, FOLLOW: 2.6, TELEPORT: 26, HERD_T: 16, FETCH: [300, 480], MAX: 4, // 사람마다 데리고 있을 수 있는 수
+  GAP: 0.95, PUSH: 3.2, // 개끼리 이만큼은 떨어져 있는다 (가까우면 서로 비켜선다)
 };
 export const DOG_NAMES = ['바둑이', '초코', '보리', '콩이', '해피', '두부', '마루', '별이', '구름', '누룽지', '호두', '까미'];
 // 물어 오는 것: [아이템, 개수, 무게]
@@ -40,15 +41,16 @@ export function dogModel(breed) {
   root.add(body);
   const bh = 0.3;
   box(body, B.w, bh, B.len, main, 0, bh / 2, B.len / 2 - 0.16);
-  box(body, B.w * 0.8, bh * 0.7, 0.12, light, 0, bh * 0.4, -0.1); // 가슴
+  // 겉에 붙이는 조각은 바탕 면보다 조금 나오게 둔다 (같은 자리에 면이 겹치면 화면에서 깜빡인다)
+  box(body, B.w * 0.8, bh * 0.7, 0.12, light, 0, bh * 0.4, -0.11); // 가슴
   const head = new THREE.Group();
   head.position.set(0, bh * 0.9, -0.2);
   body.add(head);
   box(head, 0.28, 0.26, 0.26, main, 0, 0.1, -0.08);
-  box(head, 0.16, 0.12, 0.14, light, 0, 0.03, -0.27); // 주둥이
+  box(head, 0.16, 0.12, 0.14, light, 0, 0.04, -0.27); // 주둥이
   box(head, 0.06, 0.05, 0.04, dark, 0, 0.08, -0.34); // 코
   for (const s of [-1, 1]) box(head, 0.04, 0.04, 0.02, dark, s * 0.07, 0.15, -0.215); // 눈
-  const tongue = box(head, 0.06, 0.02, 0.06, pink, 0, -0.02, -0.3);
+  const tongue = box(head, 0.06, 0.03, 0.05, pink, 0, -0.035, -0.31);
   const ears = [];
   for (const s of [-1, 1]) {
     const e = new THREE.Group();
@@ -65,14 +67,14 @@ export function dogModel(breed) {
     const l = new THREE.Group();
     l.position.set(x * (B.w / 2 - 0.05), B.legH, z ? B.len / 2 - 0.08 : fz);
     root.add(l);
-    box(l, 0.09, B.legH, 0.09, main, 0, -B.legH / 2, 0);
-    box(l, 0.1, Math.min(0.06, B.legH * 0.4), 0.1, light, 0, -B.legH + 0.03, 0);
+    box(l, 0.09, B.legH - 0.02, 0.09, main, 0, -(B.legH - 0.02) / 2, 0); // 발 속에서 끝난다
+    box(l, 0.096, Math.min(0.06, B.legH * 0.4), 0.1, light, 0, -B.legH + 0.03, 0); // 발: 앉아서 접어도 몸 옆면과 겹치지 않는 폭
     legs.push(l);
   }
   const tail = new THREE.Group();
   tail.position.set(0, bh * 0.85, B.len - 0.16);
   body.add(tail);
-  if (B.curl) { box(tail, 0.08, 0.16, 0.08, main, 0, 0.08, 0); box(tail, 0.08, 0.08, 0.12, light, 0, 0.16, -0.06); }
+  if (B.curl) { box(tail, 0.08, 0.16, 0.08, main, 0, 0.08, 0); box(tail, 0.09, 0.08, 0.12, light, 0, 0.16, -0.06); }
   else if (breed === 'corgi') box(tail, 0.08, 0.06, 0.08, main, 0, 0.02, 0.04);
   else { box(tail, 0.07, 0.07, 0.3, main, 0, 0, 0.15); box(tail, 0.08, 0.08, 0.08, light, 0, 0, 0.3); }
   // 앉는 각도: 엉덩이가 땅에 닿을 만큼만 (다리가 짧으면 조금)
@@ -154,6 +156,9 @@ export class Dogs {
         const gx = goal[0] - d.pos[0], gz = goal[2] - d.pos[2], l = Math.hypot(gx, gz);
         if (l > 0.3) { vx = (gx / l) * speed; vz = (gz / l) * speed; d.yaw = Math.atan2(-gx, -gz); }
       }
+      // 다른 개와 겹치지 않게 비켜선다
+      const [sx, sz] = this.apart(d);
+      vx += sx * DOG.PUSH; vz += sz * DOG.PUSH;
       const k = Math.min(1, dt * 10);
       b.vel[0] += (vx - b.vel[0]) * k; b.vel[2] += (vz - b.vel[2]) * k;
       b.vel[1] -= PLAYER.GRAVITY * dt;
@@ -173,6 +178,19 @@ export class Dogs {
       if (b.pos[1] < PLAYER.VOID_Y) { if (own) this.toOwner(d, own, w); else { b.pos[0] = ctx.spawn[0]; b.pos[1] = ctx.spawn[1] + 1; b.pos[2] = ctx.spawn[2]; } }
     }
   }
+  // 가까운 개에게서 멀어지는 쪽 (가까울수록 세게). 딱 겹치면 번호에 따라 정한 쪽으로
+  apart(d) {
+    let sx = 0, sz = 0;
+    for (const e of this.list) {
+      if (e === d || Math.abs(e.pos[1] - d.pos[1]) > 0.9) continue;
+      const dx = d.pos[0] - e.pos[0], dz = d.pos[2] - e.pos[2], l = Math.hypot(dx, dz);
+      if (l >= DOG.GAP) continue;
+      const k = (DOG.GAP - l) / DOG.GAP;
+      if (l < 1e-3) { const a = (d.id - e.id) * 2.39996; sx += Math.cos(a) * k; sz += Math.sin(a) * k; }
+      else { sx += (dx / l) * k; sz += (dz / l) * k; }
+    }
+    return [sx, sz];
+  }
   ground(w, pos, max) {
     const x = Math.floor(pos[0]), z = Math.floor(pos[2]), y0 = Math.floor(pos[1] + 0.01) - 1;
     for (let y = y0; y >= y0 - max; y--) if (w.solidAt(x, y, z)) return true;
@@ -181,9 +199,13 @@ export class Dogs {
   // 주인 곁으로 (멀어지거나 막혔을 때)
   toOwner(d, own, w) {
     const b = d.body;
-    for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1.5], [1.5, 0], [0, 0]]) {
-      const x = own.pos[0] + dx, z = own.pos[2] + dz, y = own.pos[1] + 0.05;
-      if (!collides(w, x, y, z, b.hw, b.h, true) && this.ground(w, [x, y, z], 2)) { b.pos[0] = x; b.pos[1] = y; b.pos[2] = z; b.vel = [0, 0, 0]; d.stuck = 0; return; }
+    const taken = (x, z) => this.list.some((e) => e !== d && Math.hypot(e.pos[0] - x, e.pos[2] - z) < DOG.GAP);
+    for (const pass of [0, 1]) {
+      for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1.5], [1.5, 0], [0, -1.5], [-1.5, 0], [0, 0]]) {
+        const x = own.pos[0] + dx, z = own.pos[2] + dz, y = own.pos[1] + 0.05;
+        if (!pass && taken(x, z)) continue; // 다른 개가 있는 자리는 되도록 피한다
+        if (!collides(w, x, y, z, b.hw, b.h, true) && this.ground(w, [x, y, z], 2)) { b.pos[0] = x; b.pos[1] = y; b.pos[2] = z; b.vel = [0, 0, 0]; d.stuck = 0; return; }
+      }
     }
   }
   // 주인이 시킨 일

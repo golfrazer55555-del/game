@@ -14,6 +14,8 @@ import { PLAYER_COLORS } from './avatars.js';
 import { EMOTES, emoteCanvas } from './emotes.js';
 import { BREEDS, MODE_NAME, DOG } from './dogs.js';
 import { FISH, BUFFS, buffTime } from './fishing.js';
+import { TASKS, TASK } from './machines.js';
+import { FLY, VEHICLE } from './vehicles.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -148,6 +150,7 @@ export class UI {
     $('mp').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'room'); });
     $('dev-chip').addEventListener('click', () => { if (this.isOpen) this.close(); this.open('menu', 'dev'); });
     $('b-emote').addEventListener('click', () => this.emotePick(!this.emoteOpen));
+    $('b-view').addEventListener('click', () => this.g.cycleView());
     // 채팅 (같이하기)
     this.chatLines = []; this.chatOpen = false;
     $('b-chat').addEventListener('click', () => this.openChat());
@@ -223,6 +226,9 @@ export class UI {
     if (this.sheet && this.sheet.kind === 'menu' && this.sheet.tab === 'room') this.netRefresh();
   }
   swing() {
+    // 3인칭·2인칭: 내 모습도 팔을 휘두른다
+    const me = this.g.selfAv && this.g.selfAv.map.get('me');
+    if (me) me.swingT = 0.28;
     const h = this.el.held;
     h.classList.add('swing');
     clearTimeout(this.swingT);
@@ -345,31 +351,52 @@ export class UI {
     }
     el.querySelector('.ek').textContent = this.g.input.touch ? '누르면 내 모습을 잠깐 앞에서 보여 줘요' : '숫자 1~8로 골라요 · V로 닫기';
   }
+  sneakLabel(t) { const sb = this.el.sneakBtn; if (sb && sb.textContent !== t) sb.textContent = t; }
   // 농기계 운전 중 위쪽 막대: 이름 · 한 일 · 일하기 켜고 끄기 · 내리기
   driveBar(d) {
     const b = $('drive-bar');
     const sb = this.el.sneakBtn;
-    if (sb) sb.textContent = d ? '내리기' : '웅크리기';
+    if (sb) sb.textContent = !d ? '웅크리기' : VEHICLE[d.id].fly && !this.g.player.body.onGround ? '▼ 내려가기' : '내리기';
     if (!d) { b.hidden = true; return; }
     b.hidden = false;
     const it = ITEMS[d.id], n = d.area * 2 + 1;
     b.querySelector('.dn').textContent = `${it.name} ${n}×${n}`;
-    const c = d.n;
-    b.querySelector('.ds').textContent = c.reaped + c.tilled + c.sown ? `거두기 ${c.reaped} · 갈기 ${c.tilled} · 심기 ${c.sown}` : (d.work ? '지나가는 자리를 거두고 · 갈고 · 물 주고 · 심어요' : '일하기가 꺼져 있어요 (그냥 달리기)');
+    const c = d.n, pc = !this.g.input.touch;
+    const names = TASKS.filter(([bit]) => d.tasks & bit).map(([, n]) => n);
+    b.querySelector('.ds').textContent = !d.work ? '일하기가 꺼져 있어요 (그냥 달리기)' : !names.length ? '아래에서 할 일을 하나 이상 골라요'
+      : d.high ? `너무 높아요: 땅에서 ${FLY.WORK}칸 안으로 내려가면 일해요 (${pc ? 'Shift' : '▼'})`
+      : c.reaped + c.tilled + c.sown ? `거두기 ${c.reaped} · 갈기 ${c.tilled} · 심기 ${c.sown}` : `지나가는 자리를 ${names.join(' · ')}`;
     const wk = $('drive-work');
     wk.textContent = d.work ? '일하기 켜짐' : '일하기 꺼짐';
     wk.classList.toggle('on', d.work);
     wk.onclick = () => this.g.toggleWork();
     $('drive-off').onclick = () => this.g.dismount();
+    // 할 일 (여러 개 고르기) · 심을 씨앗
+    b.querySelectorAll('#drive-tasks .dt').forEach((el, i) => {
+      const bit = +el.dataset.t, name = TASKS.find(([t]) => t === bit)[1];
+      el.innerHTML = `${pc ? `<span class="k">${i + 1}</span>` : ''}${name}`;
+      el.classList.toggle('on', !!(d.tasks & bit));
+      el.onclick = () => this.g.toggleDriveTask(bit);
+    });
+    const sd = $('drive-seed'), inv = this.g.inv;
+    const seedName = d.seed ? `${ITEMS[d.seed].name} ${inv.count(d.seed)}` : '자동';
+    sd.innerHTML = `${pc ? '<span class="k">5</span>' : ''}씨앗: ${seedName}`;
+    sd.classList.toggle('bad', !!d.seed && !inv.count(d.seed));
+    sd.disabled = !(d.tasks & TASK.PLANT);
+    sd.onclick = () => this.g.cycleDriveSeed();
   }
-  placeBar(text, ok, touch) {
+  placeBar(text, ok, touch, rot = false) {
     const b = document.getElementById('place-bar');
     document.body.classList.toggle('placing', !!text);
     if (!text) { b.hidden = true; return; }
     b.hidden = false;
     b.classList.toggle('bad', !ok);
     b.querySelector('.pt').textContent = text;
-    b.querySelector('.pk').textContent = ok ? (touch ? '같은 곳을 다시 탭해도 놓아져요' : '같은 곳을 다시 오른쪽 클릭 또는 Enter · 취소 Esc') : '다른 곳을 탭해 보세요';
+    b.querySelector('.pk').textContent = ok ? (touch ? (rot ? '돌리기로 방향을 바꿔요 · 같은 곳을 다시 탭해도 놓아져요' : '같은 곳을 다시 탭해도 놓아져요') : (rot ? 'Q: 돌리기 · 같은 곳을 다시 오른쪽 클릭 또는 Enter · 취소 Esc' : '같은 곳을 다시 오른쪽 클릭 또는 Enter · 취소 Esc')) : '다른 곳을 탭해 보세요';
+    const rb = document.getElementById('place-rot');
+    rb.hidden = !rot;
+    rb.innerHTML = touch ? '돌리기' : '<span class="k">Q</span>돌리기';
+    rb.onclick = () => this.g.rotatePlace();
     const okBtn = document.getElementById('place-ok');
     okBtn.hidden = !ok;
     okBtn.onclick = () => this.g.confirmPlace();
@@ -1427,6 +1454,7 @@ export class UI {
       <div class="setting"><label><input type="checkbox" id="s-auto" ${g.settings.autoJump ? 'checked' : ''}> 자동 점프 (턱에 막히면 저절로 올라가기)</label></div>
       <div class="setting"><label><input type="checkbox" id="s-sound" ${g.settings.sound ? 'checked' : ''}> 소리</label></div>
       <div class="setting"><label><input type="checkbox" id="s-hq" ${g.settings.hq ? 'checked' : ''}> 선명한 화면 (느린 휴대폰에서는 끄세요)</label></div>
+      <div class="setting"><span>시점</span><select id="s-view" class="px-select">${['1인칭', '3인칭 (뒤에서)', '2인칭 (앞에서)'].map((n, i) => `<option value="${i}" ${g.camMode === i ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="dim">${g.input.touch ? '오른쪽 아래 시점 단추' : 'C 키'}로도 바꿔요</span></div>
       <div class="menu-col" style="margin-top:12px">
         <button class="px-btn primary" id="m-resume">계속하기</button>
         ${g.mode === 'client' ? '' : '<button class="px-btn" id="m-save">지금 저장하기</button>'}
@@ -1438,6 +1466,7 @@ export class UI {
     body.querySelector('#s-auto').addEventListener('change', (e) => { g.settings.autoJump = e.target.checked; g.applySettings(); });
     body.querySelector('#s-sound').addEventListener('change', (e) => { g.settings.sound = e.target.checked; g.applySettings(); });
     body.querySelector('#s-hq').addEventListener('change', (e) => { g.settings.hq = e.target.checked; g.applySettings(); });
+    body.querySelector('#s-view').addEventListener('change', (e) => { const v = +e.target.value; while (g.camMode !== v) g.cycleView(); });
     body.querySelector('#m-resume').addEventListener('click', () => this.close());
     const sv = body.querySelector('#m-save');
     if (sv) sv.addEventListener('click', () => { g.save(); this.toast('저장했어요.', 'good'); });
@@ -1616,8 +1645,8 @@ export class UI {
     body.innerHTML = `<div class="help">
       <h3>조작</h3>
       <table>
-        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요 · 표현: 감정 표현 고르기</td></tr>
-        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · V: 감정 표현(그다음 1~8) · Esc: 메뉴<br>농기계 운전: W·S 앞뒤 · A·D·마우스 방향 · F 일하기 켜고 끄기 · Shift 내리기</td></tr>
+        <tr><td><b>휴대폰</b></td><td>왼쪽 아래 끌기: 이동 · 오른쪽 끌기: 둘러보기<br>짧게 탭: 쓰기/놓기/먹이 주기 · 길게 누르기: 블록 캐기<br>▲: 점프 · 웅크리기: 가장자리에서 안 떨어짐 · 달리기: 켜면 빨리 걸어요 · 표현: 감정 표현 고르기<br>시점: 1인칭 → 3인칭(뒤에서) → 2인칭(앞에서 나를 봄) · 장식을 놓을 때 <b>돌리기</b>로 방향 고르기<br>농기계: 위 막대에서 할 일(여러 개)·씨앗 고르기 · 구름 농사선은 ▲ 누르고 있기: 오르기, ▼ 누르고 있기: 내려가기</td></tr>
+        <tr><td><b>PC</b></td><td>WASD: 이동 · W 두 번 빠르게(누르고 있기) 또는 R: 달리기 · 마우스: 둘러보기 · 스페이스: 점프 · Shift: 웅크리기<br>왼쪽 클릭(누르고 있기): 캐기 · 오른쪽 클릭: 쓰기/놓기<br>1~9, 휠: 단축바 · E: 가방 · G: 도감 · V: 감정 표현(그다음 1~8) · Esc: 메뉴<br>C: 시점(1인칭 → 3인칭 → 2인칭) · Q: 장식 돌리기(놓기 전 미리 보기에서) · Enter·F: 여기에 놓기<br>농기계 운전: W·S 앞뒤 · A·D·마우스 방향 · 1~4 할 일(거두기·갈기·물주기·심기) 켜고 끄기 · 5 심을 씨앗 · F 일하기 켜고 끄기 · Shift 내리기<br>구름 농사선: 스페이스 오르기 · Shift 누르고 있기 내려가기 · 땅에서 Shift 한 번 더: 내리기</td></tr>
       </table>
       <h3>농사</h3>
       괭이로 풀밭을 갈고 → 씨앗을 심고 → 물뿌리개로 물을 줍니다. <b>젖은 밭에서만</b> 자라고, 하루가 지나면 말라요.<br>
@@ -1643,11 +1672,11 @@ export class UI {
       출하 상자의 <b>건축</b> 탭에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
       <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>자동 수확기</b>(둘레 9×9칸 다 자란 작물을 거두어 모으고 다시 심음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩, ${BAG.PRICES.length}단계).<br>
       범위가 있는 시설(스프링클러·급식기·육아방·수거함·자동 수확기)은 놓을 곳을 탭하면 <b>닿는 넓이가 선으로</b> 보여요. 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>를 누르면 놓아요.<br>
-      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 탭하면 <b>올라타서 운전</b>해요(뒤에서 보는 화면). 지나가는 자리를 거두고·갈고·물 주고·씨 뿌려요. 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요. 구름 농사선은 섬 사이 하늘을 날아요.<br>
+      <b>농기계</b> 탭: <b>경운기</b>(3×3) · <b>트랙터</b>(5×5) · <b>콤바인</b>(7×7) · <b>구름 농사선</b>(9×9). 들고 탭하면 <b>올라타서 운전</b>해요(뒤에서 보는 화면). 지나가는 자리를 거두고·갈고·물 주고·씨 뿌려요. 운전하면서 위 막대에서 <b>할 일</b>(거두기·갈기·물주기·심기, 여러 개 함께)과 <b>심을 씨앗</b>을 골라요. 씨앗이 '자동'이면 빈 밭엔 가방에서 처음 나오는 씨앗을, 거둔 자리엔 같은 작물을 심어요. 고른 것은 다음에 탈 때도 그대로예요. 구름 농사선은 섬 사이 하늘을 날고, 땅에서 ${FLY.WORK}칸 안으로 내려가야 일해요.<br>
       상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요 (씨앗·블록처럼 많이 쌓이는 것만).
       <h3>목장개 · 장식</h3>
       출하 상자의 <b>개</b> 탭에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
-      <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 캐면 돌려받아요.
+      <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 놓을 곳을 탭하면 <b>반투명한 모습</b>이 보이고, <b>돌리기</b>(PC: Q)로 방향을 골라 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>로 놓아요. 놓은 장식은 블록이 아닌 것(맨손·괭이 등)을 들고 탭하면 90°씩 돌아가요. 캐면 돌려받아요.
       <h3>낚시 · 요리</h3>
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { PLAYER } from './config.js';
 import { VEHICLE, vehicleAt, vehicleModel, animateVehicle, shadeVehicle, disposeVehicle } from './vehicles.js';
 import { EMOTE, emoteSprite, emotePose } from './emotes.js';
+import { itemIcon } from './atlas.js';
+import { ITEMS } from './items.js';
 
 // 사람마다 다른 옷 색 (들어온 순서대로)
 export const PLAYER_COLORS = [0x4a8fe0, 0xe0584a, 0x4ab86a, 0xe0b23c, 0xa05ae0, 0x3cc4c4, 0xe07ab4, 0x8a8a8a];
@@ -108,7 +110,7 @@ export class Avatars {
     tag.position.set(0, H + 0.35, 0);
     root.add(tag);
     this.scene.add(root);
-    return { root, person, legH, upper, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0, crouch: false, cr: 0, veh: 0, vm: null };
+    return { root, person, legH, bodyH, upper, head, legL, legR, armL, armR, tag, mats, name, color, pos: null, yaw: 0, pitch: 0, target: null, walk: 0, speed: 0, seen: 0, crouch: false, cr: 0, veh: 0, vm: null, heldId: '', heldS: null };
   }
   // 농기계에 타기/내리기 (veh: vehicles.js의 번호, 0이면 걸어 다님)
   ride(a, veh) {
@@ -123,14 +125,36 @@ export class Avatars {
   }
 
   // pos: 발 위치, yaw: 바라보는 쪽 (플레이어와 같은 뜻)
-  set(id, name, color, pos, yaw, pitch, crouch, veh = 0) {
+  // held: 손에 든 물건 (아이템 이름, 없으면 '')
+  set(id, name, color, pos, yaw, pitch, crouch, veh = 0, held = '') {
     let a = this.map.get(id);
     if (a && (a.name !== name || a.color !== color)) { this.remove(id); a = null; }
     if (!a) { a = this.make(id, name, color); this.map.set(id, a); }
     if (!a.pos) { a.pos = pos.slice(); a.yaw = yaw; }
     a.target = pos.slice(); a.tyaw = yaw; a.pitch = pitch || 0; a.crouch = !!crouch && !veh;
     this.ride(a, veh | 0);
+    this.hold(a, veh ? '' : held);
     return a;
+  }
+  // 손에 든 물건: 아이콘 그림을 오른손에 붙인다 (농기계를 타면 감춘다)
+  hold(a, id) {
+    id = typeof id === 'string' && ITEMS[id] ? id : '';
+    if (a.heldId === id) return;
+    if (a.heldS) {
+      a.armR.remove(a.heldS);
+      a.mats = a.mats.filter(([m]) => m !== a.heldS.material);
+      a.heldS.material.map.dispose(); a.heldS.material.dispose(); a.heldS = null;
+    }
+    a.heldId = id;
+    if (!id) return;
+    const t = new THREE.CanvasTexture(itemIcon(id));
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t }));
+    s.scale.set(0.42, 0.42, 1);
+    s.position.set(0, -a.bodyH + 0.04, -0.18);
+    a.armR.add(s);
+    a.heldS = s;
+    a.mats.push([s.material, 0xffffff]);
   }
   // 이 목록에 없는 사람은 지운다
   keep(ids) { for (const id of [...this.map.keys()]) if (!ids.has(id)) this.remove(id); }
@@ -139,6 +163,7 @@ export class Avatars {
     if (!a) return;
     this.scene.remove(a.root);
     this.ride(a, 0);
+    this.hold(a, '');
     this.unemote(a);
     a.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
     this.map.delete(id);
@@ -183,7 +208,7 @@ export class Avatars {
       const dx = a.target[0] - a.pos[0], dy = a.target[1] - a.pos[1], dz = a.target[2] - a.pos[2];
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 8) { a.pos = a.target.slice(); }
       else { a.pos[0] += dx * k; a.pos[1] += dy * k; a.pos[2] += dz * k; }
-      const sp = Math.hypot(dx, dz) * k / Math.max(dt, 1e-3);
+      const sp = a.live != null ? a.live : Math.hypot(dx, dz) * k / Math.max(dt, 1e-3); // live: 내 모습은 몸의 실제 빠르기
       a.speed = a.speed * 0.8 + Math.min(6, sp) * 0.2;
       let d = a.tyaw - a.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -197,6 +222,7 @@ export class Avatars {
       a.upper.position.z = 0.06 * cr;
       a.legL.rotation.x = sw + 0.25 * cr; a.legR.rotation.x = -sw + 0.25 * cr;
       a.armL.rotation.x = -sw - 0.3 * cr; a.armR.rotation.x = sw - 0.3 * cr;
+      if (a.swingT > 0) { a.swingT -= dt; a.armR.rotation.x = -1.5 * Math.sin(Math.max(0, a.swingT) / 0.28 * Math.PI); } // 쓰기·캐기 팔 휘두르기
       if (a.veh) {
         // 앉아서 운전: 다리는 앞으로, 팔은 핸들로
         a.legL.rotation.x = a.legR.rotation.x = 1.45;
