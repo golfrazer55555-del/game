@@ -2,7 +2,7 @@
 import { ITEMS, HOTBAR } from './items.js';
 import { THEMES, orderText, fits, contestScore } from './board.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION } from './config.js';
+import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed } from './genetics.js';
 import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
@@ -750,7 +750,7 @@ export class UI {
   }
   // 클로버 교환: 클로버 여러 개 → 네잎클로버 · 색 네잎클로버
   renderClover(body) {
-    body.insertAdjacentHTML('beforeend', `<div class="dim" style="margin-bottom:6px">밭에서 기른 <b>클로버</b>를 모아 네잎클로버로 바꿔요. 네잎클로버를 먹이고 짝지으면 새끼에게 돌연변이가 잘 생기고, <b>색 네잎클로버</b>는 그보다 더 잘 생기며 그 색이 잘 나와요(은하수는 은하수 네잎클로버로만 희귀 부모 없이도 나올 수 있어요). 가진 클로버: <b>${this.g.countNeed('clover')}개</b></div>`);
+    body.insertAdjacentHTML('beforeend', `<div class="dim" style="margin-bottom:6px">밭에서 기른 <b>클로버</b> ${CLOVER_COST}개를 <b>네잎클로버</b> 1개로 바꿔요. 네잎클로버를 먹이고 짝지으면 새끼에게 돌연변이가 잘 생겨요. <b>황금 네잎클로버</b> 같은 색 네잎클로버는 바꿀 수 없고, 그 색 <b>토끼</b>만 찾아 와요. 가진 클로버: <b>${this.g.countNeed('clover')}개</b></div>`);
     this.renderCraft(body, 'clover');
   }
   renderKitchen(body) {
@@ -785,7 +785,7 @@ export class UI {
         <div class="dim">4마리 중 1마리꼴로 황금 닭이 나와요. 2마리는 숨은 황금을 가진 흰 닭이에요. 황금 닭끼리 짝지으면 새끼는 모두 황금이에요.</div></div>
       <div class="gcard"><h3>⑤ 돌연변이</h3>
         새끼가 태어날 때 아주 드물게 부모에게 없던 <b>새 색 유전자</b>가 생겨요. 처음에는 숨은 유전자로 숨어 있는 일이 많아요.
-        <div class="dim"><b>클로버</b>를 먹여 짝지으면 돌연변이가 잘 생기고, <b>네잎클로버</b>는 아주 잘 생겨요. <b>황금 네잎클로버</b>처럼 색 네잎클로버는 더 잘 생기고 그 색이 잘 나와요(가방 → 클로버 교환). 희귀한 동물(황금 이상)끼리 짝지으면 더 희귀한 색이 잘 나와요. 새 섬의 야생 동물은 숨은 돌연변이를 가진 경우가 많아요.</div>
+        <div class="dim"><b>클로버</b>를 먹여 짝지으면 돌연변이가 잘 생기고, <b>네잎클로버</b>는 아주 잘 생겨요. <b>황금 네잎클로버</b>처럼 색 네잎클로버(그 색 토끼가 찾아 와요)는 더 잘 생기고 그 색이 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요. 희귀한 동물(황금 이상)끼리 짝지으면 더 희귀한 색이 잘 나와요. 새 섬의 야생 동물은 숨은 돌연변이를 가진 경우가 많아요.</div>
         <div class="grow2">${mut.map(gene).join(' ')} …</div></div>
       <div class="gcard"><h3>⑥ 무늬</h3>
         무늬도 색과 같아요. 민무늬 › 점박이 › 줄무늬 순서로 세요. 줄무늬는 귀해서 두 유전자가 모두 줄무늬여야 보여요.</div>
@@ -1871,8 +1871,8 @@ export class UI {
       동물마다 <b>색·무늬 유전자 두 개</b>와 <b>크기·생산량·온순함</b> 수치가 있어요. 새끼는 부모에게서 하나씩 물려받아요.<br>
       겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 숨은 돌연변이 색은 그 색으로 빛나는 글씨로, 흔한 것은 회색 글씨로 보여요. 이름 옆 겉모습 색도 돌연변이면 그 색으로 빛나요. 그림으로 된 설명은 <b>도감 → 유전 안내</b>에 있어요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
       희귀도: ${rarityHTML()} 은하수는 희귀 동물(황금 이상)끼리 짝지을 때만 생겨요.<br>
-      <b>네잎클로버</b> 얻는 법: 길들인 <b>토끼</b>가 가끔 찾아 와요(황금 토끼는 황금 네잎클로버) · 게시판 <b>동물 수집가</b> 주문 보상 · <b>품평회</b> 1~2등 상품 · 몇몇 <b>목표</b> 보상. · <b>가방 → 클로버 교환</b>에서 클로버 6개로 네잎클로버 1개.<br>
-      <b>색 네잎클로버</b>(황금·은빛·루비 … 은하수): 색 토끼가 찾아 오거나 클로버 교환에서 바꿔요(희귀 80 · 아주 희귀 160 · 전설 400 · 은하수 1100개). 먹이면 네잎클로버보다 돌연변이가 더 잘 생기고, 그 색이 훨씬 잘 나와요.<br>
+      <b>네잎클로버</b> 얻는 법: 길들인 <b>토끼</b>가 가끔 찾아 와요(황금 토끼는 황금 네잎클로버) · 게시판 <b>동물 수집가</b> 주문 보상 · <b>품평회</b> 1~2등 상품 · 몇몇 <b>목표</b> 보상. · <b>가방 → 클로버 교환</b>에서 클로버 ${CLOVER_COST}개로 네잎클로버 1개.<br>
+      <b>색 네잎클로버</b>(황금·은빛·루비 … 은하수): 그 색 <b>토끼</b>만 찾아 와요. 먹이면 네잎클로버보다 돌연변이가 더 잘 생기고, 그 색이 훨씬 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요.<br>
       먹이에 따라 새끼가 달라져요: <b>클로버</b> → 돌연변이가 잘 생김 · <b>네잎클로버</b> → 돌연변이가 아주 잘 생김 · <b>당근</b> → 몸집이 커짐 · <b>밀</b> → 생산량이 늘어남. 희귀 동물끼리 짝지으면 더 희귀한 돌연변이가 잘 나와요.<br>
       생산량이 높을수록 생산물이 많이, 자주 나와요. 희귀 색 동물의 생산물은 아주 비싸게 팔려요.
       <h3>날씨 · 풀</h3>

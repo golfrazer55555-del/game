@@ -155,8 +155,15 @@ export function breed(species, a, b, r, opts = {}) {
   for (const locus of LOCI) {
     const pair = [pick(r, a[locus]), pick(r, b[locus])];
     const table = mutTable(species, locus, opts.rareBoost, opts.favor);
+    const al = SPECIES[species].loci[locus];
     for (let i = 0; i < 2; i++) {
-      if (table && r() < mut) { pair[i] = weighted(r, table); child.mutated = true; }
+      if (!table || r() >= mut) continue;
+      // 돌연변이는 물려받은 유전자를 더 흔한 색으로 바꾸지 않는다 (네잎클로버가 부모의 은하수를 지우지 않게).
+      // 색 네잎클로버로 바라던 색을 이미 물려받았으면 그대로 둔다.
+      const cur = pair[i];
+      if (opts.favor && opts.favor.includes(cur)) continue;
+      const k = weighted(r, table);
+      if (k !== cur && al[k].rare >= al[cur].rare) { pair[i] = k; child.mutated = true; }
     }
     child[locus] = pair;
   }

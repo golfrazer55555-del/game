@@ -145,8 +145,8 @@ export const TROUGH = {
 // 양털 색 (보통 색 + 돌연변이 색). 양털 2개로 같은 색 양털 블록을 만든다
 export const WOOL_COLORS = ['w', 'k', 'b', 'p', ...MUTANTS.map((m) => m.k.toLowerCase())];
 
-// 클로버 몇 개로 바꾸는가: [네잎클로버, -, 희귀, 아주 희귀, 전설, 신화]
-export const CLOVER_COST = [6, 0, 80, 160, 400, 1100];
+// 클로버 교환: 클로버 몇 개로 네잎클로버 하나 (색 네잎클로버는 색 토끼만 찾아 온다)
+export const CLOVER_COST = 6;
 export const RECIPES = [
   { out: 'planks', n: 4, need: { log: 1 } },
   { out: 'fence', n: 2, need: { planks: 3 } },
@@ -167,13 +167,9 @@ export const RECIPES = [
   { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
   // 조리대 곁에서 만든다 (fish: 아무 물고기)
   ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
-  // 클로버 교환 (가방 → 클로버 교환): 바꾼 것을 팔아도 클로버값보다 싸게 (클로버 3코인)
-  ...CLOVER_EXCHANGE(),
+  // 클로버 교환 (가방 → 클로버 교환): 팔아도 클로버값보다 싸게 (클로버 3코인)
+  { out: 'clover4', n: 1, need: { clover: CLOVER_COST }, req: 'clover' },
 ];
-function CLOVER_EXCHANGE() {
-  return [{ out: 'clover4', n: 1, need: { clover: CLOVER_COST[0] }, req: 'clover' },
-    ...MUTANTS.map((m) => ({ out: `clover4_${m.v}`, n: 1, need: { clover: CLOVER_COST[m.rare] }, req: 'clover' }))];
-}
 
 export const WEATHER = {
   RAIN_CHANCE: 0.35,          // 맑음이 끝날 때 비가 올 확률

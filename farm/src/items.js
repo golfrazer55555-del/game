@@ -101,7 +101,7 @@ ITEMS.clover4.treat = true;
 for (const m of MUTANTS) {
   const it = ITEMS[`clover4_${m.v}`];
   it.food = true; it.treat = true;
-  it.desc = `${m.n} 토끼가 찾아 오거나 클로버로 바꿔요. 아무 동물에게나 먹이면, 먹고 태어난 새끼는 돌연변이가 네잎클로버보다 더 잘 생기고 ${m.n}색이 잘 나와요.`;
+  it.desc = `${m.n} 토끼만 찾아 와요. 아무 동물에게나 먹이면, 먹고 태어난 새끼는 돌연변이가 네잎클로버보다 더 잘 생기고 ${m.n}색이 잘 나와요.`;
 }
 ITEMS.cake.treat = true;
 // 양털 블록 (양털 2개로 만든다)

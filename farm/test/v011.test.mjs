@@ -62,14 +62,11 @@ test('색 네잎클로버: 그 색이 훨씬 잘 나온다 (은하수도)', () =
   assert.ok(galaxy.galaxy > 50, `은하수 네잎클로버면 나온다 (${galaxy.galaxy})`);
 });
 
-test('클로버 교환: 네잎클로버부터 은하수까지, 팔아서 남지 않게', () => {
+test('클로버 교환: 클로버 → 네잎클로버만 (0.12), 팔아서 남지 않게', () => {
   const ex = RECIPES.filter((r) => r.req === 'clover');
-  assert.equal(ex.length, 1 + MUTANTS.length);
-  for (const r of ex) {
-    assert.deepEqual(Object.keys(r.need), ['clover']);
-    assert.ok(r.need.clover * PRICES.clover >= PRICES[r.out] * r.n, `${r.out}: 클로버 ${r.need.clover}개 → ${PRICES[r.out]}코인`);
-  }
-  assert.equal(ex.find((r) => r.out === 'clover4').need.clover, CLOVER_COST[0]);
-  const g = ex.find((r) => r.out === 'clover4_galaxy'), go = ex.find((r) => r.out === 'clover4_gold');
-  assert.ok(g.need.clover > go.need.clover);
+  assert.equal(ex.length, 1);
+  assert.equal(ex[0].out, 'clover4');
+  assert.deepEqual(ex[0].need, { clover: CLOVER_COST });
+  assert.ok(CLOVER_COST * PRICES.clover >= PRICES.clover4);
+  for (const m of MUTANTS) assert.ok(!RECIPES.some((r) => r.out === `clover4_${m.v}`), m.v);
 });
