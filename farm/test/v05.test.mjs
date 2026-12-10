@@ -44,8 +44,8 @@ test('0.6 돌연변이: 은하수는 희귀 동물끼리 짝지을 때만, 새 �
   const count = (opts) => { const n = {}; for (let i = 0; i < 20000; i++) for (const k of breed('sheep', a, a, r, opts).color) n[k] = (n[k] || 0) + 1; return n; };
   const plain = count({ mutation: 20 });
   assert.ok(!plain.I, '보통 짝짓기에서는 은하수가 나오지 않는다');
-  for (const k of ['G', 'V', 'Y', 'R', 'E', 'Q', 'D', 'X']) assert.ok(plain[k] > 0, k);
-  assert.ok(plain.G > plain.V && plain.V > plain.R && plain.R > plain.X, JSON.stringify(plain));
+  for (const k of ['G', 'R', 'X']) assert.ok(plain[k] > 0, k);
+  assert.ok(plain.G > plain.R && plain.R > plain.X, JSON.stringify(plain));
   const boosted = count({ mutation: 20, rareBoost: true });
   assert.ok(boosted.I > 0, '희귀 동물끼리면 은하수가 나온다');
   for (const sp in SP) for (const m of MUTANTS) {

@@ -19,9 +19,11 @@ import { FX, Rain } from './fx.js';
 import { Sky } from './sky.js';
 import { Audio } from './audio.js';
 import { MUTANT } from './mutants.js';
+import { migrateSave } from './migrate.js';
+import { WEAR } from './wear.js';
 import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
-import { RARE_NAME, MUTANTS } from './genetics.js';
+import { RARE_NAME, MUTANTS, CLOVER4, mutOdds, cloverChance } from './genetics.js';
 import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture } from './storage.js';
 import { ALBUM_MAX, FRAME, composePhoto, photoFileName, albumAll, albumPut, albumDel, albumCount } from './album.js';
 import { lan } from './net/lan.js';
@@ -304,6 +306,7 @@ export class Game {
 
   load(s) {
     if (!s || s.v !== 1) throw new Error('버전이 다릅니다');
+    migrateSave(s);
     this.extraIslands = Array.isArray(s.extraIslands) ? s.extraIslands.filter((e) => e && ISLAND_SHOP.KINDS[e.kind]) : [];
     setExtraIslands(this.extraIslands); setExtraWild(this.extraIslands);
     const w = new World();
@@ -1224,6 +1227,7 @@ export class Game {
   deliverAnimal(o, a) {
     if (o.done || !fits(o, a) || !this.animals.list.includes(a)) return false;
     if (this.track === a.id) this.track = null;
+    this.stripWear(a);
     this.animals.remove(a);
     this.finishOrder(o);
     return true;
@@ -1435,6 +1439,7 @@ export class Game {
   }
   listAnimal(a, min) {
     if (!a.tamed || a.age < 1 || !this.animals.list.includes(a)) return { ok: false, msg: '다 자란 내 동물만 올릴 수 있어요.' };
+    this.stripWear(a);
     const res = this.auction.list(this.animals.one(a), min, this.time, this.r, (this.actor || this.me).id);
     if (!res.ok) return res;
     if (this.track === a.id) this.track = null;
@@ -1715,9 +1720,17 @@ export class Game {
   actionHint(a) {
     const held = this.inv.held ? this.inv.held.id : null;
     const sp = SPECIES[a.species];
+    if (held && WEAR[held]) {
+      if (!a.tamed) return '길들인 동물에게만 입힐 수 있어요';
+      const old = a.wear && a.wear[WEAR[held].slot];
+      return old === held ? `이미 ${j(ITEMS[held].name, '을/를')} 하고 있어요` : `탭: ${ITEMS[held].name} 입히기${old ? ` (${j(ITEMS[old].name, '은/는')} 가방으로)` : ''}`;
+    }
     if (held && this.animals.likes(a, held)) {
       if (!a.tamed) return held === sp.tame ? '탭: 먹이 주기 (길들이기)' : `길들이려면 ${j(ITEMS[sp.tame].name, '이/가')} 필요해요`;
-      if (held && held.startsWith('clover4') && a.age >= 1) return `탭: ${ITEMS[held].name} 먹이기 (새끼에게 돌연변이가 잘 생겨요${ITEMS[held].mutant ? ` · ${MUTANT[ITEMS[held].mutant].n}색이 잘 나와요` : ''})`;
+      if (held && CLOVER4[held] && a.age >= 1) {
+        const o = mutOdds(a.species, false, CLOVER4[held].odds), legend = Math.round((o.X || 0) + (o.I || 0));
+        return `탭: ${ITEMS[held].name} 먹이기 (새끼 돌연변이 ${Math.round(cloverChance(held, 1) * 100)}% · 별빛 이상 ${legend}%)`;
+      }
       if (held === 'cake') return a.age < 1 ? '탭: 케이크 먹이기 (바로 다 자람)' : '탭: 케이크 먹이기 (바로 번식할 수 있음)';
       return a.age < 1 ? '탭: 먹이 주기 (빨리 자람)' : '탭: 먹이 주기 (번식)';
     }
@@ -1874,6 +1887,7 @@ export class Game {
         this.openFor('name', null, { animal: a });
         return;
       }
+      if (it && it.kind === 'wear') { this.dress(a, hid); this.swing(); return; }
       if (hid && (it.food || it.kind === 'seed') && this.animals.likes(a, hid)) {
         res = this.animals.feed(a, hid);
         if (res.ok) { this.inv.useHeld(); this.sound('heart'); }
@@ -2044,6 +2058,41 @@ export class Game {
     this.sound('click');
     return true;
   }
+  // ───── 동물 옷 (0.13) ─────
+  // 든 옷을 입힌다. 그 자리에 입던 것은 가방으로 돌아온다
+  dress(a, id) {
+    const w = WEAR[id];
+    if (!w || !a || !this.animals.list.includes(a)) return false;
+    if (!a.tamed) { this.toast('길들인 동물에게만 입힐 수 있어요.'); this.sound('deny'); return false; }
+    const inv = this.inv;
+    if (!inv.held || inv.held.id !== id) return false;
+    const old = a.wear && a.wear[w.slot];
+    if (old === id) { this.toast(`이미 ${j(ITEMS[id].name, '을/를')} 하고 있어요.`); return false; }
+    inv.useHeld();
+    if (old && inv.add(old, 1) > 0) this.spawnDrop(old, [a.pos[0], a.pos[1] + 0.5, a.pos[2]]);
+    a.wear = { ...(a.wear || {}), [w.slot]: id };
+    this.animals.rebuild(a);
+    this.toast(`${a.name || '동물'}에게 ${j(ITEMS[id].name, '을/를')} 입혔어요!`, 'love');
+    this.sound('heart');
+    this.questEvent('dress');
+    return true;
+  }
+  // 벗기기: slot이 없으면 모두
+  undress(a, slot) {
+    if (!a || !this.animals.list.includes(a) || !a.wear) return false;
+    const slots = slot && a.wear[slot] ? [slot] : Object.keys(a.wear);
+    for (const s of slots) {
+      const id = a.wear[s];
+      delete a.wear[s];
+      if (id && this.inv.add(id, 1) > 0) this.spawnDrop(id, [a.pos[0], a.pos[1] + 0.5, a.pos[2]]);
+    }
+    if (!Object.keys(a.wear).length) a.wear = undefined;
+    this.animals.rebuild(a);
+    this.sound('click');
+    return true;
+  }
+  // 팔거나 내보내는 동물의 옷은 가방으로 돌려받는다
+  stripWear(a) { if (a && a.wear) this.undress(a); }
   toggleFollowAnimal(a) {
     if (!a || !this.animals.list.includes(a)) return null;
     return this.animals.toggleFollow(a);
@@ -2591,6 +2640,7 @@ export class Game {
     for (const a of list) {
       if (!a.tamed || !this.animals.list.includes(a)) continue;
       total += this.animals.price(a);
+      this.stripWear(a);
       this.animals.remove(a);
       n++;
     }

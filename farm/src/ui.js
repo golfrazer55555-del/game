@@ -2,8 +2,8 @@
 import { ITEMS, HOTBAR } from './items.js';
 import { THEMES, orderText, fits, contestScore } from './board.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
-import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed } from './genetics.js';
+import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
+import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed, CLOVER4, mutOdds, cloverChance, babyMutChance } from './genetics.js';
 import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
 import { ISLANDS } from './terrain.js';
@@ -492,7 +492,7 @@ export class UI {
     this.g.audio.play('click');
     const defs = {
       bag: { title: '가방', tabs: this.g.mode === 'single' ? [['items', '물건'], ['craft', '만들기'], ['clover', '클로버 교환']] : [['items', '물건'], ['craft', '만들기'], ['clover', '클로버 교환'], ['gift', '주기']] },
-      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계'], ['pet', '개'], ['decor', '장식']] },
+      shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ['build', '건축'], ['facility', '시설'], ['machine', '농기계'], ['pet', '개'], ['decor', '장식'], ['wear', '꾸미기']] },
       dog: { title: '개', tabs: [['dog', '개']] },
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['fishlog', '물고기'], ['guide', '유전 안내'], ['album', '사진첩']] },
       menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
@@ -609,7 +609,7 @@ export class UI {
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, gift: this.renderGift, clover: this.renderClover, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
-      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, dog: this.renderDog,
+      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
       village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
@@ -785,8 +785,9 @@ export class UI {
         <div class="dim">4마리 중 1마리꼴로 황금 닭이 나와요. 2마리는 숨은 황금을 가진 흰 닭이에요. 황금 닭끼리 짝지으면 새끼는 모두 황금이에요.</div></div>
       <div class="gcard"><h3>⑤ 돌연변이</h3>
         새끼가 태어날 때 아주 드물게 부모에게 없던 <b>새 색 유전자</b>가 생겨요. 처음에는 숨은 유전자로 숨어 있는 일이 많아요.
-        <div class="dim"><b>클로버</b>를 먹여 짝지으면 돌연변이가 잘 생기고, <b>네잎클로버</b>는 아주 잘 생겨요. <b>황금 네잎클로버</b>처럼 색 네잎클로버(그 색 토끼가 찾아 와요)는 더 잘 생기고 그 색이 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요. 희귀한 동물(황금 이상)끼리 짝지으면 더 희귀한 색이 잘 나와요. 새 섬의 야생 동물은 숨은 돌연변이를 가진 경우가 많아요.</div>
+        <div class="dim"><b>클로버</b>를 먹여 짝지으면 돌연변이가 잘 생기고, <b>네잎클로버</b>는 아주 잘 생겨요. <b>황금 네잎클로버</b>처럼 색 네잎클로버(그 색 토끼가 찾아 와요)는 더 잘 생기고, 귀한 클로버일수록 <b>더 희귀한 색</b>이 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요. 희귀한 동물(황금 이상)끼리 짝지으면 더 희귀한 색이 잘 나와요. 새 섬의 야생 동물은 숨은 돌연변이를 가진 경우가 많아요.</div>
         <div class="grow2">${mut.map(gene).join(' ')} …</div></div>
+      <div class="gcard"><h3>⑤-2 네잎클로버 확률표</h3>${cloverTableHTML()}</div>
       <div class="gcard"><h3>⑥ 무늬</h3>
         무늬도 색과 같아요. 민무늬 › 점박이 › 줄무늬 순서로 세요. 줄무늬는 귀해서 두 유전자가 모두 줄무늬여야 보여요.</div>
       <div class="gcard"><h3>⑦ 크기 · 생산량 · 온순함</h3>
@@ -935,7 +936,7 @@ export class UI {
 
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = shown.length ? `<div class="dim wide">'모두 선택'은 지금 보이는 동물 중 이름표를 단 동물과 희귀 동물(황금·은빛·루비 이상 돌연변이)을 빼고 골라요. <span class="hid">숨은 유전자</span> 가운데 돌연변이 색은 그 색 글씨로, 흔한 것은 <span class="gn">회색</span>으로 보여요.</div>` : '<div class="dim wide">길들인 동물이 없어요.</div>';
+    list.innerHTML = shown.length ? `<div class="dim wide">'모두 선택'은 지금 보이는 동물 중 이름표를 단 동물과 희귀 동물(황금 이상 돌연변이)을 빼고 골라요. <span class="hid">숨은 유전자</span> 가운데 돌연변이 색은 그 색 글씨로, 흔한 것은 <span class="gn">회색</span>으로 보여요.</div>` : '<div class="dim wide">길들인 동물이 없어요.</div>';
     const sumEl = top.querySelector('#a-sum'), sellBtn = top.querySelector('#a-sell');
     const summary = () => {
       const sel = mine.filter((a) => s.sel.has(a.id));
@@ -1040,6 +1041,7 @@ export class UI {
     return p;
   }
   renderMachine(body) { this.renderBuy(body, SHOP_MACHINE, '들고 탭하면 올라타요. 운전하며 지나가는 넓은 땅을 거두고·갈고·물 주고·씨 뿌려요.'); }
+  renderWear(body) { this.renderBuy(body, SHOP_WEAR, '동물에게 입히는 옷과 장식이에요. 들고 길들인 동물을 탭하면 입혀요 (머리·목에 하나씩). 벗기기는 도감 → 내 동물에서 해요. 동물을 팔면 입던 것은 가방으로 돌아와요.'); }
   renderDecor(body) { this.renderBuy(body, SHOP_DECOR, '목장을 꾸미는 장식물이에요. 길게 눌러 캐면 다시 가방으로 돌아와요.'); }
   renderPet(body) { this.renderBuy(body, SHOP_PET, `목장개는 따라다니고, 길들인 동물을 내 쪽으로 몰아오고, 가끔 물건을 물어 와요. 한 사람이 ${DOG.MAX}마리까지 데리고 있을 수 있어요.`); }
   // 개 창: 쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기 · 이름 · 가방에 넣기
@@ -1136,9 +1138,16 @@ export class UI {
     for (const a of shown) {
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `<span class="grow">${animalLine(a)}</span>`;
+      const worn = a.wear ? Object.values(a.wear).map((id) => ITEMS[id].name).join(' · ') : '';
+      row.innerHTML = `<span class="grow">${animalLine(a)}${worn ? `<br><span class="dim">입은 것: ${esc(worn)}</span>` : ''}</span>`;
       const col = document.createElement('div');
       col.className = 'btn-col';
+      if (worn) {
+        const u = document.createElement('button');
+        u.className = 'px-btn small'; u.textContent = '벗기기'; u.dataset.undress = a.id;
+        u.addEventListener('click', async () => { u.disabled = true; await g.undress(a, ''); s.keepScroll = true; this.refresh(); });
+        col.appendChild(u);
+      }
       const f = document.createElement('button');
       f.className = 'px-btn small' + (g.track === a.id ? ' primary' : ''); f.textContent = g.track === a.id ? '찾는 중' : '찾기';
       f.addEventListener('click', () => { if (g.track === a.id) { g.track = null; s.keepScroll = true; this.render(); } else { g.findAnimal(a); this.close(); } });
@@ -1850,6 +1859,8 @@ export class UI {
       <h3>목장개 · 장식</h3>
       출하 상자의 <b>개</b> 탭에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
       <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 놓을 곳을 탭하면 <b>반투명한 모습</b>이 보이고, <b>돌리기</b>(PC: Q)로 방향을 골라 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>로 놓아요. 놓은 장식은 블록이 아닌 것(맨손·괭이 등)을 들고 탭하면 90°씩 돌아가요. 캐면 돌려받아요.
+      <h3>동물 꾸미기</h3>
+      출하 상자의 <b>꾸미기</b> 탭에서 밀짚모자 · 리본 · 꽃 화관 · 고깔모자 · 왕관(머리)과 스카프 · 나비넥타이 · 방울 목걸이(목)를 사요. 들고 <b>길들인 동물을 탭</b>하면 입혀요. 머리와 목에 하나씩 할 수 있고, 다른 것을 입히면 입던 것은 가방으로 돌아와요. 벗기기는 <b>도감 → 내 동물</b>의 <b>벗기기</b> 단추로. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.<br>
       <h3>낚시 · 요리</h3>
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
@@ -1872,7 +1883,7 @@ export class UI {
       겉으로 안 보이는 <b>숨은 유전자</b>도 있어요. 숨은 돌연변이 색은 그 색으로 빛나는 글씨로, 흔한 것은 회색 글씨로 보여요. 이름 옆 겉모습 색도 돌연변이면 그 색으로 빛나요. 그림으로 된 설명은 <b>도감 → 유전 안내</b>에 있어요. 같은 숨은 유전자를 가진 두 마리를 짝지으면 4마리 중 1마리꼴로 그 모습이 나와요.<br>
       희귀도: ${rarityHTML()} 은하수는 희귀 동물(황금 이상)끼리 짝지을 때만 생겨요.<br>
       <b>네잎클로버</b> 얻는 법: 길들인 <b>토끼</b>가 가끔 찾아 와요(황금 토끼는 황금 네잎클로버) · 게시판 <b>동물 수집가</b> 주문 보상 · <b>품평회</b> 1~2등 상품 · 몇몇 <b>목표</b> 보상. · <b>가방 → 클로버 교환</b>에서 클로버 ${CLOVER_COST}개로 네잎클로버 1개.<br>
-      <b>색 네잎클로버</b>(황금·은빛·루비 … 은하수): 그 색 <b>토끼</b>만 찾아 와요. 먹이면 네잎클로버보다 돌연변이가 더 잘 생기고, 그 색이 훨씬 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요.<br>
+      <b>색 네잎클로버</b>(황금·무지개·별빛·은하수): 그 색 <b>토끼</b>만 찾아 와요. 먹이면 네잎클로버보다 돌연변이가 더 잘 생기고, 귀한 클로버일수록 <b>더 희귀한 색</b>이 잘 나와요. 돌연변이는 부모에게 물려받은 귀한 색을 더 흔한 색으로 바꾸지 않아요. 정확한 확률은 <b>도감 → 유전 안내</b>의 확률표에 있어요.<br>
       먹이에 따라 새끼가 달라져요: <b>클로버</b> → 돌연변이가 잘 생김 · <b>네잎클로버</b> → 돌연변이가 아주 잘 생김 · <b>당근</b> → 몸집이 커짐 · <b>밀</b> → 생산량이 늘어남. 희귀 동물끼리 짝지으면 더 희귀한 돌연변이가 잘 나와요.<br>
       생산량이 높을수록 생산물이 많이, 자주 나와요. 희귀 색 동물의 생산물은 아주 비싸게 팔려요.
       <h3>날씨 · 풀</h3>
@@ -1901,6 +1912,20 @@ function frameButtons(el, frame, stamp, pick) {
 
 // 상점에서 '여러 개'로 살 수 있는 것: 한 칸에 16개 이상 쌓이는 것
 export const bulkOK = (e) => ITEMS[e.id].stack >= 16;
+
+// 네잎클로버 확률표: 먹은 부모 수에 따른 새끼 돌연변이 확률과, 돌연변이가 생길 때 나오는 색의 비율
+export function cloverTableHTML() {
+  const ids = Object.keys(CLOVER4);
+  const cols = MUTANTS.map((m) => m.k);
+  const p = (v) => (v > 0 && v < 10 ? (Math.round(v * 10) / 10) : Math.round(v)) + '%';
+  const rows = ids.map((id) => {
+    const o = mutOdds('chicken', false, CLOVER4[id].odds);
+    return `<tr><th>${esc(ITEMS[id].name)}</th><td>${p(cloverChance(id, 1) * 100)}</td><td>${p(cloverChance(id, 2) * 100)}</td>${cols.map((k) => `<td>${o[k] ? p(o[k]) : '-'}</td>`).join('')}</tr>`;
+  }).join('');
+  return `<div class="ctab-wrap"><table class="gpun ctab"><tr><th rowspan="2">먹이</th><th colspan="2">새끼 돌연변이</th><th colspan="${cols.length}">나오는 색</th></tr>
+    <tr><th>한 부모</th><th>두 부모</th>${cols.map((k) => `<th><span class="gm gm-${k}">${MUTANT[k].n}</span></th>`).join('')}</tr>${rows}</table></div>
+    <div class="dim">아무것도 안 먹이면 새끼 돌연변이 ${p(babyMutChance(1) * 100)}예요. 두 부모가 서로 다른 네잎클로버를 먹으면 확률은 더해지고, 색은 더 귀한 클로버를 따라요. 희귀 동물(황금 이상)끼리 짝지으면 클로버 없이도 더 희귀한 색이 잘 나오고, 그쪽이 더 좋으면 그걸 써요. 돌연변이는 이미 가진 귀한 색을 더 흔한 색으로 바꾸지 않아요.</div>`;
+}
 
 // 희귀도 설명 (돌연변이 목록에서)
 function rarityHTML() {

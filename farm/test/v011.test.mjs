@@ -41,25 +41,30 @@ test('색 네잎클로버: 먹일 수 있고 네잎클로버보다 세다', () =
     assert.ok(ITEMS[id].food && ITEMS[id].treat, id);
     assert.ok(TREATS.includes(id), id);
     assert.ok(CLOVER4[id].add > CLOVER4.clover4.add, id);
-    assert.equal(CLOVER4[id].favor, m.k);
+    assert.equal(CLOVER4[id].tier, m.rare);
   }
   // 더 희귀한 색일수록 더 세다
   const add = (k) => CLOVER4[`clover4_${MUTANTS.find((m) => m.k === k).v}`].add;
   assert.ok(add('G') < add('R') && add('R') < add('X') && add('X') < add('I'));
 });
 
-test('색 네잎클로버: 그 색이 훨씬 잘 나온다 (은하수도)', () => {
+test('색 네잎클로버: 귀한 클로버일수록 더 희귀한 색이 잘 나온다 (0.13)', () => {
   const r = rng(7);
   const p = wild('chicken', rng(1)), q = wild('chicken', rng(2));
   p.color = ['W', 'W']; q.color = ['W', 'W'];
-  const count = (opts) => { let gold = 0, galaxy = 0, mut = 0; for (let i = 0; i < 4000; i++) { const c = breed('chicken', p, q, r, opts); if (c.mutated) mut++; gold += c.color.filter((k) => k === 'G').length; galaxy += c.color.filter((k) => k === 'I').length; } return { gold, galaxy, mut }; };
-  const plain = count({ mutation: 1 + 5 + 5 });
-  const golden = count({ mutation: 1 + 8 + 8, favor: ['G', 'G'] });
-  const galaxy = count({ mutation: 1 + 20 + 20, favor: ['I', 'I'] });
+  const count = (opts) => { const n = { G: 0, R: 0, X: 0, I: 0, mut: 0 }; for (let i = 0; i < 4000; i++) { const c = breed('chicken', p, q, r, opts); if (c.mutated) n.mut++; for (const k of c.color) if (k in n) n[k]++; } return n; };
+  const opt = (id, n = 2) => ({ mutation: 1 + CLOVER4[id].add * n, odds: CLOVER4[id].odds });
+  const plain = count(opt('clover4'));
+  const golden = count(opt('clover4_gold'));
+  const galaxy = count(opt('clover4_galaxy'));
   assert.ok(golden.mut > plain.mut, '돌연변이가 더 잘');
-  assert.ok(golden.gold > plain.gold * 3, `황금이 훨씬 잘 (${plain.gold} → ${golden.gold})`);
-  assert.equal(plain.galaxy, 0, '보통은 은하수가 안 나온다');
-  assert.ok(galaxy.galaxy > 50, `은하수 네잎클로버면 나온다 (${galaxy.galaxy})`);
+  assert.equal(plain.I, 0, '보통 네잎클로버는 은하수가 안 나온다');
+  assert.ok(golden.I > 0, '황금 네잎클로버도 아주 가끔 은하수');
+  // 황금 네잎클로버라고 황금이 늘지는 않는다: 비율은 오히려 희귀한 쪽으로
+  const share = (n, k) => n[k] / (n.G + n.R + n.X + n.I);
+  assert.ok(share(golden, 'G') < share(plain, 'G'), '황금 비율은 줄고');
+  assert.ok(share(galaxy, 'X') + share(galaxy, 'I') > share(golden, 'X') + share(golden, 'I') + 0.2, '은하수 클로버면 전설 이상이 훨씬 잘');
+  assert.ok(galaxy.I > 300, `은하수 (${galaxy.I})`);
 });
 
 test('클로버 교환: 클로버 → 네잎클로버만 (0.12), 팔아서 남지 않게', () => {

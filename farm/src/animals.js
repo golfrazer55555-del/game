@@ -1,5 +1,6 @@
 // 동물: 행동, 길들이기, 번식, 생산
 import { ANIMAL, PLAYER, TROUGH, FACILITY } from './config.js';
+import { cleanWear } from './wear.js';
 import { SPECIES, TREATS, CLOVER4, UNIVERSAL, PRODUCE, productOf, breed, phenotype, wild, randomName, validGenes, stars, animalValue } from './genetics.js';
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
@@ -41,7 +42,7 @@ export function setExtraWild(list) {
 }
 
 // 방장이 참가자에게 보내는 동물 정보 (위치 말고)
-const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho'];
+const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear'];
 
 export class Animals {
   constructor(scene, ctx) {
@@ -61,6 +62,7 @@ export class Animals {
       pos: [0, 0, 0], yaw: Math.random() * 6.28, born: this.ctx.now(),
     }, o);
     a.id = Math.max(a.id, 1);
+    a.wear = cleanWear(a.wear);
     this.nextId = Math.max(this.nextId, a.id + 1);
     a.body = { pos: a.pos, vel: [0, 0, 0], hw: 0.3, h: 1, tallFence: true, onGround: false };
     a.path = []; a.think = Math.random() * 2; a.target = null; a.walk = 0; a.repath = 0; a.stuck = 0; a.heartT = 0;
@@ -525,7 +527,10 @@ export class Animals {
     for (const f of [a.loveFood, b.loveFood]) {
       if (f === 'clover') opts.mutation = (opts.mutation || 1) + 1.5;
       const c4 = CLOVER4[f];
-      if (c4) { opts.mutation = (opts.mutation || 1) + c4.add; if (c4.favor) (opts.favor ||= []).push(c4.favor); }
+      if (c4) {
+        opts.mutation = (opts.mutation || 1) + c4.add;
+        if (c4.odds && c4.tier > (opts.tier || 0)) { opts.odds = c4.odds; opts.tier = c4.tier; }
+      }
       if (f === 'carrot') opts.size = (opts.size || 0) + 0.025;
       if (f === 'wheat' || f === 'seed_wheat') opts.yld = (opts.yld || 0) + 0.02;
     }
@@ -575,7 +580,7 @@ export class Animals {
       id: a.id, species: a.species, genes: a.genes, name: a.name, tamed: a.tamed, affection: Math.round(a.affection), hunger: Math.round(a.hunger),
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
-      trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined,
+      trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined, wear: a.wear || undefined,
     };
   }
 
@@ -591,12 +596,14 @@ export class Animals {
         a.netPos = a.pos.slice(); a.netYaw = a.yaw;
         continue;
       }
-      const wool = a.wool, age = a.age;
+      const wool = a.wool, age = a.age, wear = JSON.stringify(a.wear || null);
       for (const k of NET_FIELDS) if (k in o) a[k] = o[k];
+      if (!('wear' in o)) a.wear = undefined;
+      a.wear = cleanWear(a.wear);
       if (!('trophy' in o)) a.trophy = undefined;
       if (!('trophyTier' in o)) a.trophyTier = undefined;
       if (!('followWho' in o)) a.followWho = undefined;
-      if (a.wool !== wool) this.rebuild(a);
+      if (a.wool !== wool || JSON.stringify(a.wear || null) !== wear) this.rebuild(a);
       if (a.age !== age) this.applyDims(a);
     }
   }

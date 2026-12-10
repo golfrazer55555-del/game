@@ -1,6 +1,8 @@
 // 아이템 정의
 import { B } from './blocks.js';
 import { MUTANTS } from './mutants.js';
+import { cloverOddsText } from './genetics.js';
+import { WEAR, WEAR_SLOTS } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
 
 // kind: tool | block | seed | food | product | fish | dish | dog
@@ -97,16 +99,19 @@ for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
 // 네잎클로버·케이크는 아무 동물이나 먹는 특별한 먹이 (여물통에는 넣지 않는다)
 ITEMS.clover4.food = true;
 ITEMS.clover4.treat = true;
-// 색 네잎클로버: 네잎클로버보다 돌연변이가 더 잘 생기고, 그 색이 잘 나온다
+ITEMS.clover4.desc += ' ' + cloverOddsText('clover4');
+// 색 네잎클로버: 네잎클로버보다 돌연변이가 더 잘 생기고, 귀한 클로버일수록 더 희귀한 색이 잘 나온다
 for (const m of MUTANTS) {
   const it = ITEMS[`clover4_${m.v}`];
   it.food = true; it.treat = true;
-  it.desc = `${m.n} 토끼만 찾아 와요. 아무 동물에게나 먹이면, 먹고 태어난 새끼는 돌연변이가 네잎클로버보다 더 잘 생기고 ${m.n}색이 잘 나와요.`;
+  it.desc = `${m.n} 토끼만 찾아 와요. 아무 동물에게나 먹이면 새끼에게 돌연변이가 네잎클로버보다 더 잘 생기고, 더 희귀한 색이 잘 나와요. ` + cloverOddsText(`clover4_${m.v}`);
 }
 ITEMS.cake.treat = true;
 // 양털 블록 (양털 2개로 만든다)
 const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
 for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
+// 동물 옷·장식: 들고 길들인 동물을 탭하면 입혀요
+for (const [k, w] of Object.entries(WEAR)) ITEMS[k] = { name: w.name, kind: 'wear', slot: w.slot, stack: 16, sell: true, desc: `${w.desc} 들고 길들인 동물을 탭하면 ${WEAR_SLOTS[w.slot]}에 입혀요. 벗기기는 도감 → 내 동물에서.` };
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;

@@ -1,9 +1,9 @@
 // 같이하기: 참가자 폰이 방장 폰에 부탁하는 일 (가방·코인·경매처럼 세계를 바꾸는 것)
 // 방장과 참가자가 같은 표를 쓴다. 동물·주문·경매는 번호로, 상점 물건·만들기는 목록 칸으로 보낸다.
-import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, RECIPES, PRICES } from '../config.js';
+import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 
-export const PROTO = 9;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만)
+export const PROTO = 10;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -13,7 +13,7 @@ export function cleanChat(s) {
   return Array.from(t).slice(0, CHAT_MAX).join('').trim(); // 이모지가 반으로 잘리지 않게
 }
 
-export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE, ...SHOP_PET, ...SHOP_DECOR];
+export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE, ...SHOP_PET, ...SHOP_DECOR, ...SHOP_WEAR];
 
 // 이름 → 인자 꼴
 export const RPC = {
@@ -25,7 +25,7 @@ export const RPC = {
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
   toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
   driveWork: ['pos', 'int', 'str'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
-  turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'],
+  turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'], undress: ['animal', 'str'],
 };
 
 // 참가자: 보낼 꼴로

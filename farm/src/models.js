@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { phenotype } from './genetics.js';
 import { MUTANT, RAINBOW } from './mutants.js';
 import { rng } from './util.js';
+import { wearHead, wearNeck } from './wear.js';
 
 export const animalMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -220,6 +221,19 @@ export function buildAnimal(a) {
       leg.position.set(x, 0.66, z);
       legs.push(leg);
     }
+  }
+  // 옷·장식: 머리 것은 머리에, 목 것은 몸에 붙여 한 덩어리로 (멀리 모델에도 함께 들어간다)
+  if (a.wear) {
+    const add = (mesh, list) => {
+      if (!list.length) return;
+      const g = mergeGeometries([mesh.geometry, ...list]);
+      mesh.geometry.dispose(); for (const x of list) x.dispose();
+      mesh.geometry = g;
+    };
+    const hl = [], nl = [];
+    if (a.wear.head) wearHead(a.wear.head, a.species, (w, h, d, x, y, z, c) => hl.push(boxGeo(w, h, d, x, y, z, c)));
+    if (a.wear.neck) wearNeck(a.wear.neck, a.species, a.species === 'sheep' && !a.wool, (w, h, d, x, y, z, c) => nl.push(boxGeo(w, h, d, x, y, z, c)));
+    add(head, hl); add(body, nl);
   }
   inner.add(body, head, ...legs);
   // 멀리 있을 때 쓰는 한 덩어리 모델 (그리기 1번, 다리·머리 움직임 없음)

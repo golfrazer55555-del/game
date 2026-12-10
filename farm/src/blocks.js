@@ -1,5 +1,5 @@
 // 블록 정의. id는 저장 파일에 들어가므로 순서를 바꾸지 말 것.
-import { MUTANTS } from './mutants.js';
+import { MUTANTS, OLD_MUTANT } from './mutants.js';
 
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
@@ -9,7 +9,7 @@ export const B = {
   GLASS: 22, DOOR: 23, DOOR_OPEN: 24, SLAB_STONE: 25, SLAB_PLANKS: 26, LANTERN: 27, POT: 28,
   WOOL_W: 29, WOOL_K: 30, WOOL_B: 31, WOOL_P: 32, WOOL_G: 33, WOOL_R: 34, WOOL_X: 35,
   SPRINKLER: 36, FEEDER: 37, NURSERY: 38, COLLECTOR: 39, AUCTION: 40, STATION: 41, MILL: 42,
-  // 0.6: 새 돌연변이 양털 블록, 자동 수확기
+  // 0.6: 새 돌연변이 양털 블록, 자동 수확기 (V·Y·E·Q·D·Z·F는 0.13에서 없앤 색: 남은 색으로 그린다)
   WOOL_V: 43, WOOL_Y: 44, WOOL_E: 45, WOOL_Q: 46, WOOL_D: 47, WOOL_Z: 48, WOOL_F: 49, WOOL_I: 50,
   HARVESTER: 51,
   // 0.7: 장식 (위쪽 모양은 decor.js가 따로 그린다)
@@ -86,6 +86,10 @@ def(B.POT, { shape: 'model', solid: false, opaque: false, hard: 0.2, drop: 'pot'
 const WOOL_NAME = { W: '흰', K: '검은', B: '갈색', P: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k, m.n])) };
 for (const c of Object.keys(WOOL_NAME)) {
   def(B['WOOL_' + c], { tiles: [T['WOOL_' + c], T['WOOL_' + c], T['WOOL_' + c]], hard: 0.4, drop: 'woolblock_' + c.toLowerCase(), name: WOOL_NAME[c] + ' 양털 블록' });
+}
+// 0.13에서 없앤 색의 양털 블록: 예전 세계에 놓인 것은 같은 희귀도의 남은 색으로 보이고 그 색으로 캐진다
+for (const [c, to] of Object.entries(OLD_MUTANT)) {
+  def(B['WOOL_' + c], { tiles: [T['WOOL_' + to], T['WOOL_' + to], T['WOOL_' + to]], hard: 0.4, drop: 'woolblock_' + to.toLowerCase(), name: WOOL_NAME[to] + ' 양털 블록' });
 }
 
 // ───── 0.3: 시설 ─────

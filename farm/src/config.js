@@ -1,5 +1,6 @@
 // 밸런스 값은 되도록 이 파일 한 곳에서 조정한다.
 import { MUTANTS } from './mutants.js';
+import { WEAR } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
 export const WORLD = { SX: 128, SY: 64, SZ: 128, CHUNK: 16 };
 
@@ -51,6 +52,7 @@ export const PRICES = {
   wheat: 3, carrot: 4, clover: 3, potato: 5, tomato: 6, strawberry: 8, pumpkin: 18, apple: 4, bread: 12, feed: 1, cake: 30,
 };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
+for (const k in WEAR) PRICES[k] = Math.round(WEAR[k].price / 2);
 for (const f of FISH) PRICES[f.id] = f.price;
 for (const d of DISHES) PRICES[d.id] = d.price;
 for (const k in PRODUCT_PRICE) {
@@ -96,6 +98,9 @@ export const SHOP_DECOR = [
   { id: 'statue_rainbow', n: 1, price: 250000 },
   { id: 'crystal', n: 1, price: 500000 },
 ];
+
+// 동물 옷·장식 (출하 상자 → 꾸미기, 0.13)
+export const SHOP_WEAR = Object.keys(WEAR).map((id) => ({ id, n: 1, price: WEAR[id].price }));
 
 // 건축·장식 (출하 상자 → 건축)
 export const SHOP_BUILD = [

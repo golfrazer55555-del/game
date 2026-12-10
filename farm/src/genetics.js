@@ -81,12 +81,19 @@ export const SPECIES = {
   },
 };
 // 아무 동물이나 먹는 특별한 먹이 (직접 먹여야 한다)
-// 네잎클로버 먹이의 힘: add 돌연변이 배수에 더하는 값, favor 잘 나오게 하는 색 (먹은 부모 하나마다)
-export const CLOVER4 = {
-  clover4: { add: 5 },
-  ...Object.fromEntries(MUTANTS.map((m) => [`clover4_${m.v}`, { add: [0, 0, 8, 11, 15, 20][m.rare], favor: m.k }])),
+// 네잎클로버 먹이의 힘 (먹은 부모 하나마다)
+// add: 돌연변이 배수에 더하는 값 · odds: 돌연변이가 생길 때 나올 색의 비율(%). 색이 귀한 네잎클로버일수록 더 희귀한 색이 잘 나온다
+// (그 클로버의 색이 잘 나오는 게 아니다). 두 부모가 모두 먹으면 add는 더하고 odds는 더 좋은 쪽을 쓴다.
+export const CLOVER_ODDS = {
+  2: { G: 55, R: 30, X: 13, I: 2 },
+  3: { G: 40, R: 35, X: 20, I: 5 },
+  4: { G: 25, R: 35, X: 30, I: 10 },
+  5: { G: 15, R: 30, X: 35, I: 20 },
 };
-export const FAVOR = 6; // 색 네잎클로버: 돌연변이가 생길 때 그 색이 나올 무게 배수
+export const CLOVER4 = {
+  clover4: { add: 5, tier: 0 },
+  ...Object.fromEntries(MUTANTS.map((m) => [`clover4_${m.v}`, { add: [0, 0, 8, 11, 15, 20][m.rare], tier: m.rare, odds: CLOVER_ODDS[m.rare] }])),
+};
 export const TREATS = [...Object.keys(CLOVER4), 'cake'];
 // 아무 동물이나 먹는 보통 먹이 (여물통에도 넣는다)
 export const UNIVERSAL = ['feed'];
@@ -135,33 +142,67 @@ export function carriers(species, g) {
 export const stars = (v) => 1 + Math.min(4, Math.floor(v * 5));
 
 // 돌연변이로 나올 색과 무게. boostRare: 희귀 동물끼리 짝지을 때 (더 희귀한 쪽으로, 은하수는 이때만)
-// favor: 색 네잎클로버로 잘 나오게 할 색들 (은하수처럼 보통은 안 나오는 색도 나올 수 있다)
-function mutTable(species, locus, boostRare, favor) {
+// odds: 색 네잎클로버의 비율 {G:55,...}. 보통 무게와 견주어 더 희귀한 쪽으로 치우친 것을 쓴다
+function mutTable(species, locus, boostRare, odds) {
   const al = SPECIES[species].loci[locus];
   const t = {};
   for (const k in al) {
     if (!al[k].mutant) continue;
-    let w = boostRare ? (al[k].boost ?? al[k].mut * (al[k].rare >= 3 ? 3 : 1)) : al[k].mut;
-    if (favor && favor.includes(k)) w = Math.max(w, 0.5) * FAVOR * favor.filter((f) => f === k).length;
+    const w = boostRare ? (al[k].boost ?? al[k].mut * (al[k].rare >= 3 ? 3 : 1)) : al[k].mut;
     if (w > 0) t[k] = w;
   }
-  return Object.keys(t).length ? t : null;
+  if (!Object.keys(t).length) return null;
+  if (odds) {
+    const o = {};
+    for (const k in odds) if (al[k] && al[k].mutant && odds[k] > 0) o[k] = odds[k];
+    if (rarity(al, o) > rarity(al, t)) return o;
+  }
+  return t;
+}
+// 표의 평균 희귀도 (어느 쪽이 더 희귀한 쪽으로 치우쳤나)
+function rarity(al, t) {
+  let s = 0, n = 0;
+  for (const k in t) { s += al[k].rare * t[k]; n += t[k]; }
+  return n ? s / n : 0;
 }
 
-// opts: { mutation: 확률 배수, rareBoost: 더 희귀한 쪽으로, size, yld, temper: 치우침 }
+// 돌연변이가 생길 때 색마다의 비율(%) — 설명 화면용
+export function mutOdds(species = 'chicken', boostRare = false, odds = null) {
+  const t = mutTable(species, 'color', boostRare, odds);
+  let n = 0;
+  for (const k in t) n += t[k];
+  return Object.fromEntries(Object.entries(t).map(([k, w]) => [k, (w / n) * 100]));
+}
+// 새끼 한 마리에 돌연변이가 생길 확률 (유전자 두 개 중 하나라도). mult: 돌연변이 배수
+export const babyMutChance = (mult) => 1 - (1 - Math.min(1, ANIMAL.MUTATION * mult)) ** 2;
+// 네잎클로버를 먹은 부모 수(1·2)에 따른 새끼 돌연변이 확률
+export function cloverChance(id, parents = 1) {
+  const c = CLOVER4[id];
+  return c ? babyMutChance(1 + c.add * parents) : 0;
+}
+
+// 네잎클로버 설명 한 줄: '새끼 돌연변이 확률 한 부모 33% · 두 부모 56% · 나오는 색 황금 55% · 무지개 30% …'
+const pct = (v) => (v >= 10 || v === 0 ? Math.round(v) : Math.round(v * 10) / 10) + '%';
+export function cloverOddsText(id) {
+  const c = CLOVER4[id];
+  if (!c) return '';
+  const odds = mutOdds('chicken', false, c.odds);
+  const cols = Object.entries(odds).sort((a, b) => MUTANT[a[0]].rare - MUTANT[b[0]].rare).map(([k, v]) => `${MUTANT[k].n} ${pct(v)}`).join(' · ');
+  return `새끼 돌연변이 확률: 한 부모만 먹으면 ${pct(cloverChance(id, 1) * 100)}, 둘 다 먹으면 ${pct(cloverChance(id, 2) * 100)} (안 먹으면 ${pct(babyMutChance(1) * 100)}). 돌연변이가 생기면 나오는 색: ${cols}.`;
+}
+
+// opts: { mutation: 확률 배수, rareBoost: 더 희귀한 쪽으로, odds: 색 네잎클로버 비율, size, yld, temper: 치우침 }
 export function breed(species, a, b, r, opts = {}) {
   const mut = ANIMAL.MUTATION * (opts.mutation ?? 1);
   const child = { mutated: false };
   for (const locus of LOCI) {
     const pair = [pick(r, a[locus]), pick(r, b[locus])];
-    const table = mutTable(species, locus, opts.rareBoost, opts.favor);
+    const table = mutTable(species, locus, opts.rareBoost, opts.odds);
     const al = SPECIES[species].loci[locus];
     for (let i = 0; i < 2; i++) {
       if (!table || r() >= mut) continue;
       // 돌연변이는 물려받은 유전자를 더 흔한 색으로 바꾸지 않는다 (네잎클로버가 부모의 은하수를 지우지 않게).
-      // 색 네잎클로버로 바라던 색을 이미 물려받았으면 그대로 둔다.
       const cur = pair[i];
-      if (opts.favor && opts.favor.includes(cur)) continue;
       const k = weighted(r, table);
       if (k !== cur && al[k].rare >= al[cur].rare) { pair[i] = k; child.mutated = true; }
     }
@@ -175,8 +216,8 @@ export function breed(species, a, b, r, opts = {}) {
 }
 
 // 야생 동물. pool: { color: {W:8,K:1,...}, pattern: {...}, carrier: 희귀 유전자 보인자 확률, base: 수치 평균 }
-// 야생에서 숨어 있을 수 있는 돌연변이는 희귀(황금·은빛·루비)와 가끔 아주 희귀. 전설·신화는 번식으로만 생긴다.
-export const WILD_CARRIER = { G: 10, V: 7, Y: 6, R: 1, E: 0.8, Q: 0.8, D: 0.6 };
+// 야생에서 숨어 있을 수 있는 돌연변이는 희귀(황금)와 가끔 아주 희귀(무지개). 전설·신화는 번식으로만 생긴다.
+export const WILD_CARRIER = { G: 10, R: 1.2 };
 export function wild(species, r, pool = {}) {
   const g = {};
   for (const locus of LOCI) {
