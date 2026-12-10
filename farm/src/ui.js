@@ -1,5 +1,5 @@
 // 화면 표시: HUD, 단축바, 창(가방·상점·도감·메뉴·도움말)
-import { ITEMS, HOTBAR } from './items.js';
+import { ITEMS, HOTBAR, sellAllOk } from './items.js';
 import { THEMES, orderText, fits, contestScore } from './board.js';
 import { itemIcon } from './atlas.js';
 import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
@@ -897,10 +897,11 @@ export class UI {
     list.className = 'list two';
     if (!ids.length) list.innerHTML = '<div class="dim wide">팔 물건이 없어요. 달걀·우유·양털·작물을 팔 수 있어요. 희귀한 색일수록 비싸요!</div>';
     else {
-      const allIds = ids.filter((k) => ITEMS[k].kind !== 'wear'); // 옷은 '전부 팔기'에서 빼고 하나씩 판다
+      // '전부 팔기'는 팔려고 모은 것만: 옷·먹이·씨앗·네잎클로버는 빼고 하나씩 판다
+      const allIds = ids.filter((k) => sellAllOk(k) && PRICES[k] > 0);
       const total = allIds.reduce((s, k) => s + inv.count(k) * PRICES[k], 0);
       const all = document.createElement('button');
-      all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})${allIds.length < ids.length ? ' · 옷 빼고' : ''}`;
+      all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})${allIds.length < ids.length ? ' · 먹이·씨앗·네잎클로버·옷은 따로' : ''}`;
       all.disabled = !allIds.length;
       all.addEventListener('click', async () => { all.disabled = true; for (const k of allIds) await this.g.sell(k, inv.count(k)); this.refresh(); });
       list.appendChild(all);
@@ -1935,6 +1936,7 @@ export class UI {
       <b>침대</b>(판자 3 + 아무 색 양털 3): 밤(저녁 7시 이후)에 탭하면 아침까지 자요. 자는 동안에도 작물은 자라고 동물은 여물통에서 먹어요. 마지막으로 쓴 침대가 다시 시작하는 곳이 돼요.<br>
       <b>이름표</b>(상점): 길들인 동물에게 쓰면 원하는 이름을 지어 줄 수 있어요.<br>
       <b>상자</b>(판자 8개): 탭하면 열려요. 칸을 누르면 묶음이 가방과 상자 사이를 옮겨 가요. 블록을 든 채 웅크리고 탭하면 상자 위에 블록을 놓아요.<br>
+      <b>전부 팔기</b>: 출하 상자의 '팔기'에서 생산물·물고기·요리를 한 번에 팔아요. 먹이·씨앗·네잎클로버·옷은 실수로 팔리지 않게 빼 두었으니 하나씩 파세요.<br>
       <b>동물 팔기</b>: 출하 상자의 '동물 팔기'에서 여러 마리를 골라 한 번에 팔 수 있어요. 숨은 유전자도 보여요. 값은 크기·생산량·온순함과 색의 희귀도에 따라 달라요. 목장에는 길들인 동물을 ${ANIMAL.MAX}마리까지 키울 수 있어요.<br>
       <b>동물 찾기</b>: 도감 → 내 동물에서 '찾기'를 누르면 나침반에 ♥로 표시돼요.
       <h3>게시판 (주문 · 품평회)</h3>
@@ -1955,7 +1957,7 @@ export class UI {
       <b>도감 → 내 동물 → 꾸미기</b>: 입은 것마다 <b>색 12가지</b>를 공짜로 골라요(벗기면 색은 처음으로). 자리별 벗기기 · 모두 벗기기도 여기서. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.
       <h3>꾸미기 대회 (게시판 → 꾸미기 대회)</h3>
       ${FASHION.EVERY}일마다 ${FASHION.DAYS}일 동안 열리는 이벤트예요. 열리면 알림이 떠요. 매번 <b>주제</b>(여름 바닷가 · 왕실 무도회 · 생일 잔치 · 겨울 눈꽃 · 봄 소풍 · 천사의 정원 · 목장 일꾼)가 정해지고, 주제에 <b>어울리는 옷</b>을 여러 자리에 입히고 <b>어울리는 색</b>으로 물들일수록 점수가 높아요. 동물의 색이 주제와 어울리면 조금 더. 안 어울리는 옷은 점수가 깎여요. 참가비 없이 한 번 나갈 수 있어요.<br>
-      <b>1등 상품</b>은 주제마다 다른, 돈으로 살 수 없는 장식이에요: 수박 모자 · 별빛 왕관 · 풍선 다발 · 눈꽃 망토 · 나비 날개 · 천사의 후광 · 황금 장화. 이길수록 다른 목장도 더 잘 꾸며 와요.
+      <b>1등 상품</b>은 주제마다 다른, 돈으로 살 수 없는 장식이에요: 수박 모자 · 별빛 왕관 · 풍선 다발 · 눈꽃 망토 · 나비 날개 · 천사의 후광 · 황금 장화. 이길수록 다른 목장도 더 잘 꾸며 와요. 상품은 섬 밖으로 떨어져도 처음 자리로 돌아와요.
       <h3>마을 건물 옮기기</h3>
       <b>출하 상자 · 게시판 · 경매장 · 방앗간</b>도 길게 눌러 캐면 가방에 들어오고, 원하는 곳에 놓아 옮길 수 있어요. 건물 옆에 블록을 붙이려면 웅크리고 탭하세요. 잃어버려도(어디에도 없으면) 다음 날 아침 마을 사람들이 다시 놓아 줘요.<br>
       <h3>낚시 · 요리</h3>

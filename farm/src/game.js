@@ -2665,7 +2665,16 @@ export class Game {
       if (this.world.solidAt(Math.floor(d.pos[0]), Math.floor(ny - 0.2), Math.floor(d.pos[2]))) { d.vy = 0; d.pos[1] = Math.floor(ny - 0.2) + 1.2; }
       else d.pos[1] = ny;
       d.sprite.position.set(d.pos[0], d.pos[1] + Math.sin(d.age * 3) * 0.06, d.pos[2]);
-      if (d.pos[1] < PLAYER.VOID_Y) { this.scene.remove(d.sprite); this.drops.splice(i, 1); continue; }
+      if (d.pos[1] < PLAYER.VOID_Y) {
+        // 다시 구할 수 없는 것(대회 상품·마을 건물)은 처음 자리로 돌아온다
+        if ((WEAR[d.id] && WEAR[d.id].unique) || VILLAGE_ITEMS.some((v) => v.item === d.id)) {
+          const [sx, sy, sz] = this.spawn;
+          d.pos = [Math.floor(sx) + 0.5, Math.max(sy, this.world.topY(Math.floor(sx), Math.floor(sz)) + 1) + 1.5, Math.floor(sz) + 0.5];
+          d.vy = 0; d.age = 0;
+          continue;
+        }
+        this.scene.remove(d.sprite); this.drops.splice(i, 1); continue;
+      }
       const who = d.age > 0.5 && near.find(([pp, P]) => P.inv && Math.hypot(d.pos[0] - pp[0], d.pos[1] - (pp[1] + 0.6), d.pos[2] - pp[2]) < 1.7);
       if (who) {
         if (who[1].inv.add(d.id, 1) === 0) {
