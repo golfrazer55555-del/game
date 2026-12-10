@@ -119,12 +119,14 @@ export class Animals {
   // 여물통에서 먹는 순서: 좋아하는 것 → 사료
   eats(a) { return [...SPECIES[a.species].likes, ...UNIVERSAL]; }
 
+  // 목장 최대 동물 수 (게임이 정한다, 없으면 기본값)
+  limit() { return this.ctx && this.ctx.limit ? this.ctx.limit() : ANIMAL.MAX; }
   feed(a, item) {
     const sp = SPECIES[a.species];
     const ctx = this.ctx;
     if (!this.likes(a, item)) return { ok: false, msg: `${j(sp.name, '은/는')} ${j(ITEMS[item].name, '을/를')} 먹지 않아요. 좋아하는 것: ${sp.likes.map((k) => ITEMS[k].name).join(', ')}` };
     if (!a.tamed) {
-      if (this.tamedCount() >= ANIMAL.MAX) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 출하 상자에서 동물을 팔면 자리가 생겨요.` };
+      if (this.tamedCount() >= this.limit()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${this.limit()}마리). 출하 상자에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.` };
       if (item !== sp.tame) return { ok: false, msg: `야생 ${j(sp.name, '은/는')} 경계하고 있어요. ${j(ITEMS[sp.tame].name, '으로/로')} 길들일 수 있어요.` };
       a.affection += 14 + a.genes.temper * 34 + ctx.r() * 10;
       ctx.fx.hearts(a, 2);
@@ -521,7 +523,7 @@ export class Animals {
     const ctx = this.ctx;
     a.love = b.love = 0;
     a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN;
-    if (this.tamedCount() >= ANIMAL.MAX) { ctx.toast(`목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 출하 상자에서 동물을 팔면 자리가 생겨요.`); return; }
+    if (this.tamedCount() >= this.limit()) { ctx.toast(`목장이 가득 찼어요 (최대 ${this.limit()}마리). 출하 상자에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.`); return; }
     const opts = {};
     // 희귀 동물끼리 짝지으면 돌연변이가 더 잘, 더 희귀한 쪽으로 생긴다
     if (a.ph.mutant && b.ph.mutant) { opts.mutation = 1.5; opts.rareBoost = true; }

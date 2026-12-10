@@ -147,10 +147,12 @@ const QUICK_HELP = {
   kitchen: '물고기와 목장 재료로 요리해요. 요리를 들고 탭하면 먹어서 잠깐 기운이 생겨요.',
   chest: '칸을 누르면 그 묶음이 가방과 상자 사이를 옮겨 가요.',
   dog: '개에게 할 일을 정해요. 따라오기 · 기다리기 · 동물 몰기를 할 수 있어요.',
-  'menu/menu': '소리 · 감도 · 화질 같은 설정이에요. 저장은 저절로 돼요.',
+  'menu/menu': '소리 · 감도 · 화질 같은 설정이에요. <b>목장 최대 동물 수</b>(기본 200)를 400이나 제한 없음으로 늘릴 수 있지만, 많을수록 폰이 느려질 수 있어요. 저장은 저절로 돼요.',
 };
 // 출하 상자 → 사기 안의 갈래. unlock: 처음에는 숨겼다가 때가 되면 보인다 (game.unlocked)
 const BUY_CATS = [['seed', '씨앗·도구'], ['build', '건축'], ['facility', '시설'], ['decor', '장식'], ['wear', '꾸미기', 'wear'], ['pet', '개', 'pet'], ['machine', '농기계', 'machine']];
+// 목장 동물 수 글자: 12/200 · 제한 없음이면 12마리
+const ranchText = (g, n) => { const m = g.ranchMax(); return m === Infinity ? `${n}마리` : `${n}/${m}`; };
 // 물건 팔기의 종류 거르기
 const SELL_KINDS = [['product', '생산물'], ['crop', '작물·먹이'], ['fish', '물고기'], ['dish', '요리'], ['wear', '옷']];
 const SELL_KIND = { product: 'product', food: 'crop', seed: 'crop', fish: 'fish', dish: 'dish', wear: 'wear' };
@@ -1074,7 +1076,7 @@ export class UI {
     const top = document.createElement('div');
     top.className = 'sticky';
     top.innerHTML = `
-      <div class="toolbar">${speciesBar(mine, s.af)}${sortSelect('a-sort', s.as)}<span class="dim push">목장 ${mine.length}/${ANIMAL.MAX}</span></div>
+      <div class="toolbar">${speciesBar(mine, s.af)}${sortSelect('a-sort', s.as)}<span class="dim push">목장 ${ranchText(this.g, mine.length)}</span></div>
       <div class="toolbar rare-bar"><button class="px-btn small" id="a-all">모두 선택</button><button class="px-btn small" id="a-none">해제</button><span class="dim">등급</span>${tiers.map((t) => `<button class="px-btn small${tierOn(t) ? ' on' : ''}" data-r="${t}">${t ? RARE_NAME[t] : '보통'} ${byTier(t).length}</button>`).join('')}
         <b id="a-sum" class="push"></b><button class="px-btn small primary" id="a-sell">팔기</button></div>`;
     body.appendChild(top);
@@ -1308,7 +1310,7 @@ export class UI {
     const shown = mine.filter((a) => s.mf === 'all' || a.species === s.mf).sort(SORTS[s.ms][1](an));
     const top = document.createElement('div');
     top.className = 'sticky';
-    top.innerHTML = `<div class="toolbar">${speciesBar(mine, s.mf)}${sortSelect('m-sort', s.ms)}<span class="dim push">목장 ${mine.length}/${ANIMAL.MAX}</span></div>`;
+    top.innerHTML = `<div class="toolbar">${speciesBar(mine, s.mf)}${sortSelect('m-sort', s.ms)}<span class="dim push">목장 ${ranchText(this.g, mine.length)}</span></div>`;
     body.appendChild(top);
     const list = document.createElement('div');
     list.className = 'list two';
@@ -1893,6 +1895,8 @@ export class UI {
       <div class="setting"><label><input type="checkbox" id="s-sound" ${g.settings.sound ? 'checked' : ''}> 소리</label></div>
       ${[['sfxVol', '효과음'], ['musicVol', '음악'], ['ambVol', '자연 소리 (새·풀벌레·비)']].map(([k, n]) => `<div class="setting"><span>${n}</span><input type="range" class="s-vol" data-k="${k}" min="0" max="1" step="0.05" value="${g.settings[k]}"><span class="dim">${Math.round(g.settings[k] * 100)}</span></div>`).join('')}
       <div class="setting"><label><input type="checkbox" id="s-hq" ${g.settings.hq ? 'checked' : ''}> 선명한 화면 (느린 휴대폰에서는 끄세요)</label></div>
+      <div class="setting"><span>목장 최대 동물 수</span><select id="s-rmax" class="px-select" ${g.mode === 'client' ? 'disabled' : ''}>${[[200, '200마리 (기본)'], [400, '400마리'], [0, '제한 없음']].map(([v, n]) => `<option value="${v}" ${(g.ranchMax() === Infinity ? 0 : g.ranchMax()) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="dim" style="margin:-2px 0 6px">${g.mode === 'client' ? '같이하기에서는 방장이 정해요.' : '동물이 많을수록 폰이 느려지거나 뜨거워질 수 있어요. 이 목장(세계)에 저장돼요.'}</div>
       <div class="setting"><span>시점</span><select id="s-view" class="px-select">${['1인칭', '3인칭 (뒤에서)', '2인칭 (앞에서)'].map((n, i) => `<option value="${i}" ${g.camMode === i ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="dim">${g.input.touch ? '오른쪽 아래 시점 단추' : 'C 키'}로도 바꿔요</span></div>
       <div class="menu-col" style="margin-top:12px">
         <button class="px-btn primary" id="m-resume">계속하기</button>
@@ -1906,6 +1910,15 @@ export class UI {
     body.querySelector('#s-sound').addEventListener('change', (e) => { g.settings.sound = e.target.checked; g.applySettings(); });
     for (const r of body.querySelectorAll('.s-vol')) r.addEventListener('input', () => { g.settings[r.dataset.k] = +r.value; r.nextElementSibling.textContent = Math.round(r.value * 100); g.audio.unlock(); g.applySettings(); if (r.dataset.k === 'sfxVol') g.audio.play('coin'); });
     body.querySelector('#s-hq').addEventListener('change', (e) => { g.settings.hq = e.target.checked; g.applySettings(); });
+    body.querySelector('#s-rmax').addEventListener('change', (e) => {
+      const v = +e.target.value, cur = g.ranchMax() === Infinity ? 0 : g.ranchMax();
+      const up = v === 0 ? cur !== 0 : cur !== 0 && v > cur; // 늘릴 때만 묻는다
+      const warn = up && !confirm(`목장 최대 동물 수를 ${v ? v + '마리로' : '제한 없음으로'} 바꿀까요?\n동물이 수백 마리를 넘으면 폰이 느려지거나 뜨거워질 수 있어요.${g.mode === 'host' ? '\n같이하기에서는 방장 폰(이 폰)이 가장 힘들어요.' : ''}`);
+      if (warn) { e.target.value = String(cur); return; }
+      g.setRanchMax(v);
+      const n = g.animals.tamedCount();
+      this.toast(v && n > v ? `최대 ${v}마리로 바꿨어요. 지금 ${n}마리라 팔아서 ${v}마리 아래가 될 때까지 새로 늘지 않아요.` : `목장 최대 동물 수: ${v ? v + '마리' : '제한 없음'}`, 'good');
+    });
     body.querySelector('#s-view').addEventListener('change', (e) => { const v = +e.target.value; while (g.camMode !== v) g.cycleView(); });
     body.querySelector('#m-resume').addEventListener('click', () => this.close());
     const sv = body.querySelector('#m-save');
@@ -2108,7 +2121,7 @@ export class UI {
       <b>상자</b>(판자 8개): 탭하면 열려요. 칸을 누르면 묶음이 가방과 상자 사이를 옮겨 가요. 블록을 든 채 웅크리고 탭하면 상자 위에 블록을 놓아요.<br>
       <b>물건 팔기</b>: 출하 상자의 '팔기'에서 줄을 눌러 팔 물건을 고르고 '팔기'를 눌러요. '모두 선택'은 지금 보이는 물건을 전부(먹이·옷 포함) 고르고, '해제'로 모두 뺄 수 있어요. 생산물·작물·먹이·물고기·요리·옷으로 걸러 볼 수 있어요. 고른 물건은 <b>− +</b>로 팔 개수를 정해요(처음에는 모두, 꾹 누르면 빠르게).<br>
       <b>꾹 누르기</b>: 만들기·클로버 교환·요리의 '만들기'를 꾹 누르고 있으면 재료가 떨어질 때까지 계속 만들어요. 손을 떼면 멈춰요.<br>
-      <b>동물 팔기</b>: 출하 상자의 '동물 팔기'에서 여러 마리를 골라 한 번에 팔 수 있어요. <b>등급</b> 버튼(보통 · 귀함 · 희귀 · 아주 희귀 · 전설 · 신화)으로 그 등급을 한꺼번에 고르거나 뺄 수 있어요(이름표 단 동물은 빼고). 숨은 유전자도 보여요. 값은 크기·생산량·온순함과 색의 희귀도에 따라 달라요. 목장에는 길들인 동물을 ${ANIMAL.MAX}마리까지 키울 수 있어요.<br>
+      <b>동물 팔기</b>: 출하 상자의 '동물 팔기'에서 여러 마리를 골라 한 번에 팔 수 있어요. <b>등급</b> 버튼(보통 · 귀함 · 희귀 · 아주 희귀 · 전설 · 신화)으로 그 등급을 한꺼번에 고르거나 뺄 수 있어요(이름표 단 동물은 빼고). 숨은 유전자도 보여요. 값은 크기·생산량·온순함과 색의 희귀도에 따라 달라요. 목장에는 길들인 동물을 기본 ${ANIMAL.MAX}마리까지 키울 수 있어요(메뉴 → 설정에서 400마리나 제한 없음으로 바꿀 수 있어요).<br>
       <b>동물 찾기</b>: 도감 → 내 동물에서 '찾기'를 누르면 나침반에 ♥로 표시돼요.
       <h3>게시판 (주문 · 대회)</h3>
       출하 상자 옆 게시판에는 마을 사람들의 <b>주문</b>이 3개씩 걸려요. 물건이나 조건에 맞는 동물을 보내면 보상을 받아요. 들어준 자리에는 다음 날 아침에 새 주문이 와요. <b>도전 주문</b>은 아직 도감에 없는 모습을 원해서 보상이 커요.<br>

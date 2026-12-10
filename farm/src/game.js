@@ -38,6 +38,8 @@ import { machineWork, machineSeed, TASK, TASK_ALL, MACHINE_SEEDS, cleanTasks, cl
 import { RangeView, RANGE } from './range.js';
 import { devSetup, devAction, DEV_PASSWORD } from './devtools.js';
 import { VEHICLE, VEHICLES, FLY, vehicleIndex } from './vehicles.js';
+// 목장 최대 동물 수로 고를 수 있는 값 (0 = 제한 없음)
+export const RANCH_MAX_OPTS = [200, 400, 0];
 // 농기계 갈래가 열리는 코인
 const UNLOCK_MACHINE_COINS = 3000;
 const UNLOCK_MSG = {
@@ -255,6 +257,7 @@ export class Game {
       get world() { return self.world; },
       get r() { return self.r; },
       get fx() { return self.fx; },
+      limit: () => this.ranchMax(),
       fxLocal: () => this.fxRaw || this.fx,
       now: () => this.time,
       daylight: () => this.sky.daylight,
@@ -1493,15 +1496,22 @@ export class Game {
     }
     return this.spawn.slice();
   }
+  // 목장 최대 동물 수 (0.17): 세계마다 저장 (stats.ranchMax). 같이하기에서는 방장 세계의 값을 따른다
+  ranchMax() { const v = this.stats && this.stats.ranchMax; return RANCH_MAX_OPTS.includes(v) ? (v || Infinity) : ANIMAL.MAX; }
+  setRanchMax(v) {
+    if (this.mode === 'client' || !RANCH_MAX_OPTS.includes(v)) return false;
+    if (v === ANIMAL.MAX) delete this.stats.ranchMax; else this.stats.ranchMax = v;
+    return true;
+  }
   // 목장 자리: 길들인 동물 + 낙찰받을 동물
   ranchFull() {
     const pending = this.auction.open().filter((l) => l.leader === 'me').length; // 우리 목장 누구든
-    return this.animals.tamedCount() + pending >= ANIMAL.MAX;
+    return this.animals.tamedCount() + pending >= this.ranchMax();
   }
   bidLot(lot, amount) {
     if (!lot) return { ok: false, msg: '이미 끝난 경매예요.' };
     const me = this.actor || this.me;
-    if (!(lot.leader === 'me' && lot.pid !== me.id) && this.ranchFull()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${ANIMAL.MAX}마리). 동물을 팔아 자리를 만들어 주세요.` };
+    if (!(lot.leader === 'me' && lot.pid !== me.id) && this.ranchFull()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${this.ranchMax()}마리). 동물을 팔아 자리를 만들어 주세요.` };
     const res = this.auction.bid(lot, amount, this.time, this.coins, this.r, me.id);
     if (res.ok) {
       this.coins -= res.cost;
