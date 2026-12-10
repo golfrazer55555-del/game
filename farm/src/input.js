@@ -62,6 +62,8 @@ export class Input {
     addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === c;
+      // 창을 닫자마자 다른 창을 열면 늦게 걸린 잠금이 창의 단추를 가로챈다: 입력을 안 받는 동안 걸리면 바로 푼다
+      if (this.locked && !this.enabled) { document.exitPointerLock(); return; }
       if (!this.locked) { this.breaking = false; this.useHeld = false; this.keys.clear(); }
       if (this.onLockChange) this.onLockChange(this.locked);
     });

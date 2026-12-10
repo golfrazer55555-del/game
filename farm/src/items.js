@@ -124,11 +124,6 @@ for (const k in ITEMS) {
 }
 
 // 상점: k묶음 가운데 실제로 살 수 있는 묶음 수 (가진 돈·가방 빈자리만큼, 한 번에 999묶음까지)
-// 출하 상자 '전부 팔기'에 넣는 것: 생산물(네잎클로버 빼고)·물고기·요리. 먹이·씨앗·옷은 하나씩 판다
-export function sellAllOk(id) {
-  const it = ITEMS[id];
-  return !!it && ['product', 'fish', 'dish'].includes(it.kind) && !id.startsWith('clover4');
-}
 export function buyable(e, k, coins, inv) {
   return Math.max(0, Math.min(Math.max(1, Math.min(999, k | 0)), Math.floor(coins / e.price), Math.floor(inv.room(e.id) / e.n)));
 }
