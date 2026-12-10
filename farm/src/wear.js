@@ -1,90 +1,221 @@
-// 동물 옷·장식 (0.13). 출하 상자 → 꾸미기에서 사서, 들고 동물을 탭하면 입혀요.
-// 자리(slot): head 머리 · neck 목. 한 자리에 하나씩. 저장: a.wear = { head: 'hat_straw', neck: 'scarf' }
+// 동물 옷·장식 (0.13~). 출하 상자 → 꾸미기에서 사서, 들고 동물을 탭하면 입혀요.
+// 자리(slot): head 머리 · neck 목 · back 등 · feet 발. 한 자리에 하나씩.
+// 저장: a.wear = { head: 'hat_straw', neck: 'scarf', … } · a.dye = { head: 3, … } (물감 번호, 없으면 본디 색)
 // 모양은 작은 상자들로 그린다: box(w, h, d, x, y, z, 색)
+// c: 본디 색이 어느 물감에 가까운지 (꾸미기 대회 색 점수) · dye: 물들일 수 있는가
+// unique: 꾸미기 대회 1등 상품 (상점에 없고, 팔 수 없다)
 export const WEAR = {
-  hat_straw: { slot: 'head', name: '밀짚모자', price: 300, desc: '햇볕 가리는 동그란 밀짚모자.' },
-  ribbon: { slot: 'head', name: '리본', price: 250, desc: '머리 위에 다는 분홍 리본.' },
-  flower_crown: { slot: 'head', name: '꽃 화관', price: 600, desc: '들꽃을 엮은 화관.' },
-  party_hat: { slot: 'head', name: '고깔모자', price: 400, desc: '생일 잔치 같은 알록달록 고깔모자.' },
-  crown: { slot: 'head', name: '왕관', price: 5000, desc: '반짝이는 금 왕관. 품평회 1등에게 딱!' },
-  scarf: { slot: 'neck', name: '스카프', price: 350, desc: '목에 두르는 빨간 스카프.' },
-  bowtie: { slot: 'neck', name: '나비넥타이', price: 300, desc: '멋쟁이 파란 나비넥타이.' },
-  bell: { slot: 'neck', name: '방울 목걸이', price: 500, desc: '걸을 때마다 딸랑일 것 같은 금방울 목걸이.' },
+  hat_straw: { slot: 'head', name: '밀짚모자', price: 300, c: 2, dye: true, desc: '햇볕 가리는 동그란 밀짚모자.' },
+  ribbon: { slot: 'head', name: '리본', price: 250, c: 8, dye: true, desc: '머리 위에 다는 리본.' },
+  flower_crown: { slot: 'head', name: '꽃 화관', price: 600, c: 8, dye: true, desc: '들꽃을 엮은 화관.' },
+  party_hat: { slot: 'head', name: '고깔모자', price: 400, c: 8, dye: true, desc: '생일 잔치 같은 알록달록 고깔모자.' },
+  crown: { slot: 'head', name: '왕관', price: 5000, c: 2, dye: true, desc: '반짝이는 왕관. 품평회 1등에게 딱!' },
+  scarf: { slot: 'neck', name: '스카프', price: 350, c: 0, dye: true, desc: '목에 두르는 스카프.' },
+  bowtie: { slot: 'neck', name: '나비넥타이', price: 300, c: 6, dye: true, desc: '멋쟁이 나비넥타이.' },
+  bell: { slot: 'neck', name: '방울 목걸이', price: 500, c: 11, dye: true, desc: '걸을 때마다 딸랑일 것 같은 금방울 목걸이.' },
+  cape: { slot: 'back', name: '망토', price: 700, c: 0, dye: true, desc: '등에 두르는 폭신한 망토.' },
+  saddle: { slot: 'back', name: '안장', price: 900, c: 11, dye: true, desc: '가죽 안장과 금빛 등자.' },
+  wings: { slot: 'back', name: '작은 날개', price: 1500, c: 9, dye: true, desc: '등에 다는 깃털 날개.' },
+  boots: { slot: 'feet', name: '장화', price: 450, c: 2, dye: true, desc: '네 발(두 발)에 신는 장화.' },
+  socks: { slot: 'feet', name: '줄무늬 양말', price: 200, c: 9, dye: true, desc: '폭신한 줄무늬 양말.' },
+  // ── 꾸미기 대회 1등 상품 (돈으로 살 수 없어요) ──
+  melon_hat: { slot: 'head', name: '수박 모자', unique: true, c: 4, desc: '여름 바닷가 꾸미기 대회 우승 상품. 시원한 수박 껍질 모자.' },
+  star_crown: { slot: 'head', name: '별빛 왕관', unique: true, c: 7, desc: '왕실 무도회 꾸미기 대회 우승 상품. 밤하늘 별이 박힌 왕관.' },
+  halo: { slot: 'head', name: '천사의 후광', unique: true, c: 2, desc: '천사의 정원 꾸미기 대회 우승 상품. 머리 위에 둥실 떠 있어요.' },
+  balloons: { slot: 'back', name: '풍선 다발', unique: true, c: 8, desc: '생일 잔치 꾸미기 대회 우승 상품. 등에 매단 알록달록 풍선.' },
+  butterfly_wings: { slot: 'back', name: '나비 날개', unique: true, c: 7, desc: '봄 소풍 꾸미기 대회 우승 상품. 보랏빛 나비 날개.' },
+  snow_cape: { slot: 'back', name: '눈꽃 망토', unique: true, c: 5, desc: '겨울 눈꽃 꾸미기 대회 우승 상품. 눈송이가 반짝이는 망토.' },
+  gold_boots: { slot: 'feet', name: '황금 장화', unique: true, c: 2, desc: '목장 일꾼 꾸미기 대회 우승 상품. 번쩍이는 황금 장화.' },
 };
-export const WEAR_SLOTS = { head: '머리', neck: '목' };
+export const WEAR_SLOTS = { head: '머리', neck: '목', back: '등', feet: '발' };
 export const isWear = (id) => !!WEAR[id];
+
+// 물감
+export const PALETTE = [
+  { n: '빨강', hex: 0xd83a3a }, { n: '주황', hex: 0xf08a30 }, { n: '노랑', hex: 0xf2c230 }, { n: '연두', hex: 0x8ac840 },
+  { n: '초록', hex: 0x3a9a48 }, { n: '하늘', hex: 0x6ab8ff }, { n: '파랑', hex: 0x3a6ae0 }, { n: '보라', hex: 0x9a5ae0 },
+  { n: '분홍', hex: 0xf47eaa }, { n: '흰색', hex: 0xf2f2f2 }, { n: '검정', hex: 0x34343c }, { n: '갈색', hex: 0x8a5a34 },
+];
+// 입은 것의 색 번호 (물들였으면 그 색, 아니면 본디 색)
+export const wearColor = (id, dye) => (WEAR[id] && WEAR[id].dye && Number.isInteger(dye) && PALETTE[dye] ? dye : WEAR[id] ? WEAR[id].c : -1);
+
+const shade = (hex, k) => {
+  const r = Math.min(255, Math.round(((hex >> 16) & 255) * k)), g = Math.min(255, Math.round(((hex >> 8) & 255) * k)), b = Math.min(255, Math.round((hex & 255) * k));
+  return (r << 16) | (g << 8) | b;
+};
 
 // 종마다 붙일 자리
 // head: 머리(머리 모델 안쪽 좌표) 윗면 높이 t, 폭 w, 앞뒤 z
 // neck: 몸 좌표에서 목 앞쪽 y, z, 폭 w (sheared: 털 깎은 양)
+// back: 몸 좌표에서 등 윗면 높이 t, 몸 폭 w, 몸 길이 d, 가운데 z
 const FIT = {
-  chicken: { head: { t: 0.27, w: 0.24, z: -0.02 }, neck: { y: 0.6, z: 0.27, w: 0.24 } },
-  sheep: { head: { t: 0.25, w: 0.36, z: -0.04 }, neck: { y: 0.74, z: 0.54, w: 0.4 }, sheared: { y: 0.72, z: 0.46, w: 0.36 } },
-  pig: { head: { t: 0.22, w: 0.44, z: -0.04 }, neck: { y: 0.5, z: 0.52, w: 0.46 } },
-  rabbit: { head: { t: 0.12, w: 0.24, z: 0.04 }, neck: { y: 0.27, z: 0.24, w: 0.22 } },
-  duck: { head: { t: 0.14, w: 0.2, z: -0.02 }, neck: { y: 0.5, z: 0.18, w: 0.16 } },
-  cow: { head: { t: 0.23, w: 0.42, z: -0.04 }, neck: { y: 0.98, z: 0.68, w: 0.5 } },
+  chicken: { head: { t: 0.27, w: 0.24, z: -0.02 }, neck: { y: 0.6, z: 0.27, w: 0.24 }, back: { t: 0.65, w: 0.38, d: 0.5, z: 0 } },
+  sheep: { head: { t: 0.25, w: 0.36, z: -0.04 }, neck: { y: 0.74, z: 0.54, w: 0.4 }, sheared: { y: 0.72, z: 0.46, w: 0.36 },
+    back: { t: 1.08, w: 0.72, d: 0.98, z: 0 }, backSheared: { t: 0.97, w: 0.56, d: 0.86, z: 0 } },
+  pig: { head: { t: 0.22, w: 0.44, z: -0.04 }, neck: { y: 0.5, z: 0.52, w: 0.46 }, back: { t: 0.9, w: 0.7, d: 1.0, z: 0 } },
+  rabbit: { head: { t: 0.12, w: 0.24, z: 0.04 }, neck: { y: 0.27, z: 0.24, w: 0.22 }, back: { t: 0.42, w: 0.32, d: 0.46, z: -0.02 } },
+  duck: { head: { t: 0.14, w: 0.2, z: -0.02 }, neck: { y: 0.5, z: 0.18, w: 0.16 }, back: { t: 0.47, w: 0.34, d: 0.5, z: 0 } },
+  cow: { head: { t: 0.23, w: 0.42, z: -0.04 }, neck: { y: 0.98, z: 0.68, w: 0.5 }, back: { t: 1.34, w: 0.82, d: 1.3, z: 0 } },
 };
 
-const STRAW = 0xe8c86a, STRAW_D = 0xc8a048, RED = 0xd83a3a, GOLD = 0xf2c230, GOLD_D = 0xc89a18;
+const STRAW = 0xe8c86a, STRAW_D = 0xc8a048, RED = 0xd83a3a, GOLD = 0xf2c230, GOLD_D = 0xc89a18, WHITE = 0xf6f6f2;
+// 물들인 색 (없으면 null)
+const dyed = (id, dye) => (WEAR[id] && WEAR[id].dye && Number.isInteger(dye) && PALETTE[dye] ? PALETTE[dye].hex : null);
 
-// 머리에 쓰는 것 (머리 좌표). 돌려준 상자 목록을 머리 모양에 붙인다
-export function wearHead(id, species, box) {
+// 머리에 쓰는 것 (머리 좌표)
+export function wearHead(id, species, box, dye) {
   const f = FIT[species] && FIT[species].head;
   if (!f || !WEAR[id] || WEAR[id].slot !== 'head') return;
   const { t, w, z } = f;
+  const m = dyed(id, dye);
   if (id === 'hat_straw') {
-    box(w * 1.6, 0.03, w * 1.6, 0, t + 0.015, z, STRAW);
-    box(w * 0.86, 0.12, w * 0.86, 0, t + 0.09, z, STRAW);
-    box(w * 0.9, 0.035, w * 0.9, 0, t + 0.05, z, RED);
-    box(w * 0.7, 0.02, w * 0.7, 0, t + 0.16, z, STRAW_D);
+    const body = m ?? STRAW, top = m ? shade(m, 0.85) : STRAW_D, band = m ? (m === 0xf2f2f2 ? RED : shade(m, 0.55)) : RED;
+    box(w * 1.6, 0.03, w * 1.6, 0, t + 0.015, z, body);
+    box(w * 0.86, 0.12, w * 0.86, 0, t + 0.09, z, body);
+    box(w * 0.9, 0.035, w * 0.9, 0, t + 0.05, z, band);
+    box(w * 0.7, 0.02, w * 0.7, 0, t + 0.16, z, top);
   } else if (id === 'ribbon') {
-    const s = Math.max(0.16, w * 0.6), x = w * 0.18;
-    box(s * 0.28, s * 0.3, s * 0.22, x, t + s * 0.16, z, 0xe85a8a);
-    box(s * 0.5, s * 0.46, s * 0.14, x - s * 0.38, t + s * 0.2, z, 0xf47eaa);
-    box(s * 0.5, s * 0.46, s * 0.14, x + s * 0.38, t + s * 0.2, z, 0xf47eaa);
+    const c = m ?? 0xf47eaa, s = Math.max(0.16, w * 0.6), x = w * 0.18;
+    box(s * 0.28, s * 0.3, s * 0.22, x, t + s * 0.16, z, shade(c, 0.85));
+    box(s * 0.5, s * 0.46, s * 0.14, x - s * 0.38, t + s * 0.2, z, c);
+    box(s * 0.5, s * 0.46, s * 0.14, x + s * 0.38, t + s * 0.2, z, c);
   } else if (id === 'flower_crown') {
     box(w * 1.0, 0.04, w * 1.0, 0, t + 0.02, z, 0x5a9a48);
-    const cols = [0xf47eaa, 0xffe066, 0xffffff, 0xa07ae8, 0xff9a5a, 0x7ac0ff];
+    const cols = m ? [m, 0xffffff, shade(m, 0.8), 0xffe066] : [0xf47eaa, 0xffe066, 0xffffff, 0xa07ae8, 0xff9a5a, 0x7ac0ff];
     const r = w * 0.5, d = 0.05;
     let i = 0;
-    for (const [px, pz] of [[-r, -r], [0, -r], [r, -r], [r, 0], [r, r], [0, r], [-r, r], [-r, 0]]) {
-      box(d, d, d, px, t + 0.05, z + pz, cols[i++ % cols.length]);
-    }
+    for (const [px, pz] of [[-r, -r], [0, -r], [r, -r], [r, 0], [r, r], [0, r], [-r, r], [-r, 0]]) box(d, d, d, px, t + 0.05, z + pz, cols[i++ % cols.length]);
   } else if (id === 'party_hat') {
-    const cols = [0xf47eaa, 0xffe066, 0x6ab8ff, 0xf47eaa];
+    const cols = m ? [m, WHITE, m, WHITE] : [0xf47eaa, 0xffe066, 0x6ab8ff, 0xf47eaa];
     const s = Math.min(w, 0.3);
     [[0.62, 0.07], [0.46, 0.07], [0.3, 0.07], [0.16, 0.06]].forEach(([k, h], i) => box(s * k, h, s * k, 0, t + 0.035 + i * 0.07, z, cols[i]));
-    box(0.06, 0.06, 0.06, 0, t + 0.31, z, 0xffffff);
-  } else if (id === 'crown') {
-    const s = Math.min(w, 0.36) * 0.8;
-    box(s, 0.07, s, 0, t + 0.035, z, GOLD);
-    for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.05, 0.07, 0.05, px * (s / 2 - 0.025), t + 0.1, z + pz * (s / 2 - 0.025), GOLD_D);
-    for (const [px, pz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) box(0.04, 0.05, 0.04, px * (s / 2 - 0.02), t + 0.09, z + pz * (s / 2 - 0.02), GOLD);
-    box(0.05, 0.04, 0.012, 0, t + 0.035, z + s / 2 + 0.006, 0xe03050);
+    box(0.06, 0.06, 0.06, 0, t + 0.31, z, m && m === 0xf2f2f2 ? 0xffe066 : 0xffffff);
+  } else if (id === 'crown' || id === 'star_crown') {
+    const star = id === 'star_crown';
+    const c = star ? 0x232a6a : (m ?? GOLD), c2 = star ? 0x3a3f8a : shade(c, 0.82);
+    const s = Math.min(w, 0.36) * 0.8, tall = star ? 0.11 : 0.07;
+    box(s, 0.07, s, 0, t + 0.035, z, c);
+    for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.05, tall, 0.05, px * (s / 2 - 0.025), t + 0.07 + tall / 2, z + pz * (s / 2 - 0.025), c2);
+    for (const [px, pz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) box(0.04, 0.05, 0.04, px * (s / 2 - 0.02), t + 0.09, z + pz * (s / 2 - 0.02), c);
+    box(0.05, 0.04, 0.012, 0, t + 0.035, z + s / 2 + 0.006, star ? 0xfff0a0 : 0xe03050);
+    if (star) {
+      for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.035, 0.035, 0.035, px * (s / 2 - 0.025), t + 0.07 + tall + 0.02, z + pz * (s / 2 - 0.025), 0xffe680);
+      for (const [px, pz] of [[-0.25, 1], [0.25, 1], [1, 0.3], [-1, -0.3]]) box(0.018, 0.018, 0.014, px * s / 2, t + 0.05, z + pz * (s / 2 + 0.004), 0xffffff);
+    }
+  } else if (id === 'melon_hat') {
+    box(w * 0.98, 0.05, w * 0.98, 0, t + 0.025, z, 0x2c7a34);
+    box(w * 0.9, 0.08, w * 0.9, 0, t + 0.09, z, 0x4caa44);
+    for (const k of [-0.3, 0, 0.3]) box(0.03, 0.082, w * 0.91, k * w, t + 0.09, z, 0x2c7a34);
+    box(w * 0.76, 0.03, w * 0.76, 0, t + 0.145, z, 0xe84a5a);
+    for (const [px, pz] of [[-0.2, -0.15], [0.15, -0.2], [0.05, 0.15], [-0.15, 0.2], [0.22, 0.1]]) box(0.025, 0.012, 0.035, px * w, t + 0.165, z + pz * w, 0x222222);
+  } else if (id === 'halo') {
+    const r = Math.max(0.1, w * 0.42), y = t + 0.16, th = 0.035;
+    box(r * 2, th, th, 0, y, z - r, 0xffe680); box(r * 2, th, th, 0, y, z + r, 0xffe680);
+    box(th, th, r * 2, -r, y, z, 0xffe680); box(th, th, r * 2, r, y, z, 0xffe680);
+    for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(th * 1.2, th * 1.2, th * 1.2, px * r, y, z + pz * r, 0xfff6c8);
   }
 }
 
 // 목에 하는 것 (몸 좌표)
-export function wearNeck(id, species, sheared, box) {
+export function wearNeck(id, species, sheared, box, dye) {
   const F = FIT[species];
   if (!F || !WEAR[id] || WEAR[id].slot !== 'neck') return;
   const { y, z, w } = (sheared && F.sheared) || F.neck;
+  const m = dyed(id, dye);
   const band = (c) => { box(w + 0.04, 0.06, 0.1, 0, y, z, c); };
   if (id === 'scarf') {
-    band(RED);
-    box(w * 0.3, 0.16, 0.05, -w * 0.22, y - 0.1, z + 0.05, RED);
-    box(w * 0.3, 0.03, 0.052, -w * 0.22, y - 0.14, z + 0.05, 0xf2f2f2);
+    const c = m ?? RED;
+    band(c);
+    box(w * 0.3, 0.16, 0.05, -w * 0.22, y - 0.1, z + 0.05, c);
+    box(w * 0.3, 0.03, 0.052, -w * 0.22, y - 0.14, z + 0.05, m === 0xf2f2f2 ? RED : 0xf2f2f2);
   } else if (id === 'bowtie') {
-    const s = Math.max(0.12, w * 0.42);
-    box(s * 0.26, s * 0.26, 0.05, 0, y, z + 0.06, 0x2a4aa8);
-    box(s * 0.42, s * 0.42, 0.04, -s * 0.32, y, z + 0.055, 0x3a6ae0);
-    box(s * 0.42, s * 0.42, 0.04, s * 0.32, y, z + 0.055, 0x3a6ae0);
+    const c = m ?? 0x3a6ae0, s = Math.max(0.12, w * 0.42);
+    box(s * 0.26, s * 0.26, 0.05, 0, y, z + 0.06, shade(c, 0.75));
+    box(s * 0.42, s * 0.42, 0.04, -s * 0.32, y, z + 0.055, c);
+    box(s * 0.42, s * 0.42, 0.04, s * 0.32, y, z + 0.055, c);
   } else if (id === 'bell') {
-    band(0x8a5a34);
+    band(m ?? 0x8a5a34);
     const s = Math.max(0.07, w * 0.26);
     box(s, s, s, 0, y - s * 0.6, z + 0.05 + s * 0.3, GOLD);
     box(s * 0.4, s * 0.2, s * 0.4, 0, y - s * 1.15, z + 0.05 + s * 0.3, GOLD_D);
+  }
+}
+
+// 등에 하는 것 (몸 좌표)
+export function wearBack(id, species, sheared, box, dye) {
+  const F = FIT[species];
+  if (!F || !WEAR[id] || WEAR[id].slot !== 'back') return;
+  const { t, w, d, z } = (sheared && F.backSheared) || F.back;
+  const m = dyed(id, dye);
+  if (id === 'cape' || id === 'snow_cape') {
+    const snow = id === 'snow_cape';
+    const c = snow ? 0x9ad0ff : (m ?? RED), c2 = snow ? 0xffffff : shade(c, 0.78);
+    const L = d * 0.72, zc = z - d * 0.1, drop = Math.min(0.32, d * 0.3);
+    box(w * 0.92, 0.03, L, 0, t + 0.015, zc, c);
+    for (const s of [-1, 1]) box(0.03, drop, L, s * (w / 2 + 0.015), t - drop / 2 + 0.02, zc, c);
+    box(w * 0.92 + 0.06, drop * 0.8, 0.03, 0, t - drop * 0.4 + 0.02, zc - L / 2, c);
+    box(w * 0.94, 0.06, 0.06, 0, t + 0.03, zc + L / 2, c2);
+    if (snow) {
+      const pts = [[-0.3, 0.2], [0.25, -0.1], [0, 0.35], [-0.1, -0.3], [0.3, 0.3], [-0.35, -0.05]];
+      for (const [px, pz] of pts) box(0.04, 0.012, 0.04, px * w, t + 0.034, zc + pz * L, 0xffffff);
+    }
+  } else if (id === 'saddle') {
+    const c = m ?? 0x8a5a34, c2 = shade(c, 0.7);
+    const L = Math.max(0.16, d * 0.36);
+    box(w * 0.62 + 0.02, 0.05, L, 0, t + 0.025, z, c);
+    box(w * 0.66 + 0.02, 0.02, L * 1.1, 0, t + 0.005, z, c2);
+    box(w * 0.3, 0.07, 0.05, 0, t + 0.08, z + L / 2 - 0.02, c2);
+    box(w * 0.3, 0.05, 0.05, 0, t + 0.07, z - L / 2 + 0.02, c2);
+    const strap = Math.min(0.3, t * 0.35);
+    for (const s of [-1, 1]) {
+      box(0.02, strap, 0.04, s * (w / 2 + 0.012), t - strap / 2, z, c2);
+      box(0.03, 0.04, 0.06, s * (w / 2 + 0.018), t - strap, z, GOLD);
+    }
+  } else if (id === 'wings') {
+    const c = m ?? WHITE, c2 = shade(c, 0.86);
+    for (const s of [-1, 1]) {
+      box(w * 0.36, 0.04, d * 0.36, s * (w * 0.3), t + 0.06, z + d * 0.05, c);
+      box(w * 0.3, 0.04, d * 0.28, s * (w * 0.55), t + 0.11, z + d * 0.02, c2);
+      box(w * 0.22, 0.04, d * 0.2, s * (w * 0.76), t + 0.16, z, c);
+    }
+  } else if (id === 'butterfly_wings') {
+    for (const s of [-1, 1]) {
+      box(w * 0.5, 0.03, d * 0.42, s * (w * 0.45), t + 0.12, z + d * 0.08, 0x8a5ae8);
+      box(w * 0.34, 0.03, d * 0.3, s * (w * 0.36), t + 0.08, z - d * 0.2, 0xf47eaa);
+      box(w * 0.12, 0.035, w * 0.12, s * (w * 0.5), t + 0.125, z + d * 0.1, 0xffe680);
+      box(w * 0.08, 0.035, w * 0.08, s * (w * 0.38), t + 0.085, z - d * 0.22, 0xffffff);
+    }
+    box(0.05, 0.05, d * 0.4, 0, t + 0.03, z, 0x3a2a4a);
+  } else if (id === 'balloons') {
+    const cols = [0xf05a6a, 0x6ab8ff, 0xffd84a];
+    const base = t + 0.02, h = Math.max(0.5, d * 0.7);
+    box(0.08, 0.04, 0.08, 0, base, z - d * 0.15, 0xf2f2f2);
+    [[-0.14, 0, 1], [0.12, 0.06, 0.85], [0, -0.1, 1.15]].forEach(([px, pz, k], i) => {
+      const top = base + h * k;
+      box(0.012, top - base, 0.012, px * 0.5, (base + top) / 2, z - d * 0.15 + pz * 0.5, 0xeeeeee);
+      box(0.17, 0.2, 0.17, px, top + 0.1, z - d * 0.15 + pz, cols[i]);
+      box(0.05, 0.05, 0.02, px - 0.04, top + 0.15, z - d * 0.15 + pz + 0.086, 0xffffff);
+    });
+  }
+}
+
+// 발에 신는 것: 다리 하나의 모양 상자(bb: {min, max})에 맞춰 (다리 좌표)
+export function wearFoot(id, bb, box, dye) {
+  if (!WEAR[id] || WEAR[id].slot !== 'feet') return;
+  const m = dyed(id, dye);
+  const sx = bb.max[0] - bb.min[0], sz = bb.max[2] - bb.min[2], h = bb.max[1] - bb.min[1];
+  const cx = (bb.max[0] + bb.min[0]) / 2, cz = (bb.max[2] + bb.min[2]) / 2, y0 = bb.min[1];
+  if (id === 'boots' || id === 'gold_boots') {
+    const gold = id === 'gold_boots';
+    const c = gold ? GOLD : (m ?? GOLD), hh = Math.max(0.06, h * 0.42);
+    box(sx + 0.03, hh, sz + 0.03, cx, y0 + hh / 2, cz, c);
+    box(sx + 0.045, 0.03, sz + 0.05, cx, y0 + 0.015, cz + 0.005, gold ? GOLD_D : shade(c, 0.6));
+    box(sx + 0.04, 0.025, sz + 0.04, cx, y0 + hh - 0.012, cz, gold ? 0xfff2a0 : shade(c, 1.15));
+  } else if (id === 'socks') {
+    const c = m ?? WHITE, s = m === 0xf2f2f2 || !m ? RED : WHITE, hh = Math.max(0.06, h * 0.5);
+    box(sx + 0.016, hh, sz + 0.016, cx, y0 + hh / 2, cz, c);
+    box(sx + 0.022, Math.min(0.03, hh * 0.18), sz + 0.022, cx, y0 + hh * 0.7, cz, s);
+    box(sx + 0.022, Math.min(0.03, hh * 0.18), sz + 0.022, cx, y0 + hh * 0.35, cz, s);
   }
 }
 
@@ -93,5 +224,12 @@ export function cleanWear(w) {
   if (!w || typeof w !== 'object') return undefined;
   const out = {};
   for (const slot in WEAR_SLOTS) if (WEAR[w[slot]] && WEAR[w[slot]].slot === slot) out[slot] = w[slot];
+  return Object.keys(out).length ? out : undefined;
+}
+// a.dye 다듬기: 입은 자리, 물들일 수 있는 것, 물감 번호만
+export function cleanDye(d, wear) {
+  if (!d || typeof d !== 'object' || !wear) return undefined;
+  const out = {};
+  for (const slot in wear) if (WEAR[wear[slot]].dye && Number.isInteger(d[slot]) && PALETTE[d[slot]]) out[slot] = d[slot];
   return Object.keys(out).length ? out : undefined;
 }

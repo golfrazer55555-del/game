@@ -5,6 +5,8 @@ import { itemIcon } from './atlas.js';
 import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed, CLOVER4, mutOdds, cloverChance, babyMutChance } from './genetics.js';
 import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
+import { WEAR, WEAR_SLOTS, PALETTE } from './wear.js';
+import { THEMES as FASHION_THEMES, THEME_IDS, FASHION, fashionRound, daysToFashion, fashionScore, themeHint } from './fashion.js';
 import { minBid, step as bidStep, requestQuote, lotValue } from './auction.js';
 import { ISLANDS } from './terrain.js';
 import { j } from './util.js';
@@ -500,7 +502,7 @@ export class UI {
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
       name: { title: '이름표', tabs: [['name', '이름 짓기']] },
-      board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '품평회'], ['village', '마을']] },
+      board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '품평회'], ['fashion', '꾸미기 대회'], ['village', '마을']] },
       chest: { title: '상자', tabs: [['chest', '상자']] },
       auction: { title: '경매장', tabs: [['lots', '경매'], ['request', '의뢰'], ['listing', '출품']] },
       mill: { title: '방앗간', tabs: [['mill', '만들기']] },
@@ -609,7 +611,7 @@ export class UI {
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, gift: this.renderGift, clover: this.renderClover, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderBuy, dex: this.renderDex, mine: this.renderMine,
-      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
+      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContest, fashion: this.renderFashion, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
       village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
@@ -892,10 +894,12 @@ export class UI {
     list.className = 'list two';
     if (!ids.length) list.innerHTML = '<div class="dim wide">팔 물건이 없어요. 달걀·우유·양털·작물을 팔 수 있어요. 희귀한 색일수록 비싸요!</div>';
     else {
-      const total = ids.reduce((s, k) => s + inv.count(k) * PRICES[k], 0);
+      const allIds = ids.filter((k) => ITEMS[k].kind !== 'wear'); // 옷은 '전부 팔기'에서 빼고 하나씩 판다
+      const total = allIds.reduce((s, k) => s + inv.count(k) * PRICES[k], 0);
       const all = document.createElement('button');
-      all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})`;
-      all.addEventListener('click', async () => { all.disabled = true; for (const k of ids) await this.g.sell(k, inv.count(k)); this.refresh(); });
+      all.className = 'px-btn primary wide'; all.innerHTML = `전부 팔기 (<span class="coin"></span>${total})${allIds.length < ids.length ? ' · 옷 빼고' : ''}`;
+      all.disabled = !allIds.length;
+      all.addEventListener('click', async () => { all.disabled = true; for (const k of allIds) await this.g.sell(k, inv.count(k)); this.refresh(); });
       list.appendChild(all);
     }
     for (const k of ids) {
@@ -1041,7 +1045,7 @@ export class UI {
     return p;
   }
   renderMachine(body) { this.renderBuy(body, SHOP_MACHINE, '들고 탭하면 올라타요. 운전하며 지나가는 넓은 땅을 거두고·갈고·물 주고·씨 뿌려요.'); }
-  renderWear(body) { this.renderBuy(body, SHOP_WEAR, '동물에게 입히는 옷과 장식이에요. 들고 길들인 동물을 탭하면 입혀요 (머리·목에 하나씩). 벗기기는 도감 → 내 동물에서 해요. 동물을 팔면 입던 것은 가방으로 돌아와요.'); }
+  renderWear(body) { this.renderBuy(body, SHOP_WEAR, '동물에게 입히는 옷과 장식이에요. 들고 길들인 동물을 탭하면 입혀요 (머리·목·등·발에 하나씩). 색 고르기와 벗기기는 도감 → 내 동물 → 꾸미기에서 해요. 동물을 팔면 입던 것은 가방으로 돌아와요. 꾸미기 대회 우승 상품은 여기서 살 수 없어요.'); }
   renderDecor(body) { this.renderBuy(body, SHOP_DECOR, '목장을 꾸미는 장식물이에요. 길게 눌러 캐면 다시 가방으로 돌아와요.'); }
   renderPet(body) { this.renderBuy(body, SHOP_PET, `목장개는 따라다니고, 길들인 동물을 내 쪽으로 몰아오고, 가끔 물건을 물어 와요. 한 사람이 ${DOG.MAX}마리까지 데리고 있을 수 있어요.`); }
   // 개 창: 쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기 · 이름 · 가방에 넣기
@@ -1138,14 +1142,14 @@ export class UI {
     for (const a of shown) {
       const row = document.createElement('div');
       row.className = 'row';
-      const worn = a.wear ? Object.values(a.wear).map((id) => ITEMS[id].name).join(' · ') : '';
+      const worn = a.wear ? Object.keys(WEAR_SLOTS).filter((k) => a.wear[k]).map((k) => (a.dye && a.dye[k] !== undefined ? `${PALETTE[a.dye[k]].n} ` : '') + ITEMS[a.wear[k]].name).join(' · ') : '';
       row.innerHTML = `<span class="grow">${animalLine(a)}${worn ? `<br><span class="dim">입은 것: ${esc(worn)}</span>` : ''}</span>`;
       const col = document.createElement('div');
       col.className = 'btn-col';
       if (worn) {
         const u = document.createElement('button');
-        u.className = 'px-btn small'; u.textContent = '벗기기'; u.dataset.undress = a.id;
-        u.addEventListener('click', async () => { u.disabled = true; await g.undress(a, ''); s.keepScroll = true; this.refresh(); });
+        u.className = 'px-btn small' + (s.dressId === a.id ? ' primary' : ''); u.textContent = '꾸미기'; u.dataset.dress = a.id;
+        u.addEventListener('click', () => { s.dressId = s.dressId === a.id ? null : a.id; s.keepScroll = true; this.render(); });
         col.appendChild(u);
       }
       const f = document.createElement('button');
@@ -1157,10 +1161,34 @@ export class UI {
       col.append(f, b);
       row.appendChild(col);
       list.appendChild(row);
+      if (worn && s.dressId === a.id) list.appendChild(this.dressPanel(a));
     }
     body.appendChild(list);
     top.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { s.mf = b.dataset.f; this.render(); }));
     top.querySelector('#m-sort').addEventListener('change', (e) => { s.ms = e.target.value; this.render(); });
+  }
+
+  // 내 동물 → 꾸미기: 입은 것마다 색 고르기 · 벗기기
+  dressPanel(a) {
+    const g = this.g, s = this.sheet;
+    const box = document.createElement('div');
+    box.className = 'row wide dress-panel';
+    const again = () => { s.keepScroll = true; this.refresh(); };
+    let html = '<div class="grow">';
+    for (const slot of Object.keys(WEAR_SLOTS)) {
+      const id = a.wear && a.wear[slot];
+      if (!id) continue;
+      const w = WEAR[id], cur = a.dye ? a.dye[slot] : undefined;
+      html += `<div class="dress-row"><b>${WEAR_SLOTS[slot]}</b> ${esc(ITEMS[id].name)}${w.unique ? ' <span class="rare r4">대회 상품</span>' : ''}
+        <span class="sw-row">${w.dye ? `<button class="sw base${cur === undefined ? ' on' : ''}" data-slot="${slot}" data-c="-1" title="본디 색">본디</button>` + PALETTE.map((p, i) => `<button class="sw${cur === i ? ' on' : ''}" data-slot="${slot}" data-c="${i}" title="${p.n}" style="background:${css(p.hex)}"></button>`).join('') : '<span class="dim">색을 바꿀 수 없어요</span>'}</span>
+        <button class="px-btn small" data-off="${slot}">벗기기</button></div>`;
+    }
+    html += `<div class="dim">색은 공짜로 바꿀 수 있어요. 벗기면 색은 처음으로 돌아가요.</div></div><button class="px-btn small" data-undress="${a.id}">모두 벗기기</button>`;
+    box.innerHTML = html;
+    box.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', async () => { await g.dyeWear(a, b.dataset.slot, +b.dataset.c); again(); }));
+    box.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; await g.undress(a, b.dataset.off); again(); }));
+    box.querySelector('[data-undress]').addEventListener('click', async (e) => { e.target.disabled = true; await g.undress(a, ''); s.dressId = null; again(); });
+    return box;
   }
 
   // ───── 게시판: 주문 ─────
@@ -1304,10 +1332,69 @@ export class UI {
     body.appendChild(list);
   }
 
+  // ───── 게시판: 꾸미기 대회 (가끔 열리는 이벤트) ─────
+  renderFashion(body) {
+    const g = this.g, bd = g.board, day = g.boardDay(), f = bd.fashion;
+    const open = f && fashionRound(day) === f.round;
+    const prizes = THEME_IDS.map((t) => { const id = FASHION_THEMES[t].prize, n = (bd.fashionWins || {})[t] || 0; return `<span class="fz${n ? ' got' : ''}" title="${esc(FASHION_THEMES[t].name)}">${esc(ITEMS[id].name)}${n ? ' ✓' : ''}</span>`; }).join('');
+    const coll = `<div class="dim" style="margin-top:8px">우승 상품 모음 (돈으로 살 수 없어요): ${prizes}</div>`;
+    if (!open) {
+      const d = daysToFashion(day);
+      body.insertAdjacentHTML('beforeend', `<div class="contest-head"><b>👗 꾸미기 대회</b><br><span class="dim">지금은 열리지 않았어요. 다음 대회는 <b>${d === 1 ? '내일 아침' : `${d}일 뒤`}</b> 열려요 (${FASHION.EVERY}일마다 ${FASHION.DAYS}일 동안). 주제에 어울리는 옷을 미리 모아 두세요!</span></div>`);
+      if (f && f.entered) body.insertAdjacentHTML('beforeend', `<div class="dim">지난 대회 「${esc(FASHION_THEMES[f.theme].name)}」: ${esc(f.entered.name)} ${f.entered.place}등 (${f.entered.score}점)</div>`);
+      body.insertAdjacentHTML('beforeend', coll);
+      return;
+    }
+    const T = FASHION_THEMES[f.theme], hint = themeHint(f.theme), left = f.until - day;
+    const pr = FASHION.PRIZE;
+    body.insertAdjacentHTML('beforeend', `<div class="contest-head"><b>👗 꾸미기 대회 · 주제 「${esc(T.name)}」</b> <span class="dim">${esc(T.desc)}</span><br>
+      <span class="dim">잘 어울리는 옷: <b>${hint.items.map(esc).join(' · ')}</b> (★ 아주 잘 어울림) · 어울리는 색: <b>${hint.colors.join(' · ')}</b></span><br>
+      <span class="dim">주제에 맞는 옷을 여러 자리(머리·목·등·발)에 입히고, 어울리는 색으로 물들일수록 점수가 높아요. 안 어울리는 옷은 점수가 깎여요. 참가비 없음 · 한 번만 · ${left > 1 ? `${left}일 뒤` : '내일 아침'} 끝나요</span><br>
+      <span class="dim">상품: 🥇 <b class="gm-uniq">${esc(ITEMS[T.prize].name)}</b>(돈으로 살 수 없음) + ${pr[0][0]}코인 · 🥈 ${pr[1][0]}코인 + 네잎클로버 · 🥉 ${pr[2][0]}코인</span></div>`);
+    const rv = document.createElement('div');
+    rv.className = 'list';
+    rv.innerHTML = '<div class="dim">다른 목장의 출전 동물</div>' + f.rivals.map((r, i) => `<div class="row"><span class="grow">${i + 1}. ${esc(r.name)}</span><b>${r.score}점</b></div>`).join('');
+    body.appendChild(rv);
+    if (f.entered) {
+      const e = f.entered;
+      body.insertAdjacentHTML('beforeend', `<div class="result p${e.place}">${e.place <= 3 ? ['🥇 1등', '🥈 2등', '🥉 3등'][e.place - 1] : `${e.place}등`} · ${esc(e.name)} (${esc(e.label)}) ${e.score}점<br><span class="dim">다음 꾸미기 대회를 기다려 주세요.</span></div>`);
+      body.insertAdjacentHTML('beforeend', coll);
+      return;
+    }
+    const cand = g.animals.list.filter((a) => a.tamed && a.age >= 1).map((a) => ({ a, sc: fashionScore(f.theme, a) })).sort((x, y) => y.sc.score - x.sc.score);
+    const list = document.createElement('div');
+    list.className = 'list two';
+    list.style.marginTop = '8px';
+    list.innerHTML = cand.length ? '<div class="dim wide">내보낼 동물을 고르세요 (옷은 그대로 입고 있어요). 옷 입히기·색 바꾸기는 도감 → 내 동물 → 꾸미기.</div>' : '<div class="dim wide">다 자란 길들인 동물이 없어요.</div>';
+    for (const { a, sc } of cand.slice(0, 30)) {
+      const place = 1 + f.rivals.filter((r) => r.score > sc.score).length;
+      const worn = a.wear ? Object.keys(WEAR_SLOTS).filter((k) => a.wear[k]).map((k) => ITEMS[a.wear[k]].name).join(' · ') : '아무것도 안 입음';
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<span class="grow">${animalLine(a)}<br><span class="dim">${esc(worn)}<br>옷 ${Math.round(sc.item)} · 색 ${sc.color} · 차림 ${sc.full} · 동물 ${sc.look}${sc.off ? ` · 안 어울림 −${sc.off}` : ''}</span></span><span class="money">${sc.score}점<br><span class="dim">예상 ${place}등</span></span>`;
+      const b = document.createElement('button');
+      b.className = 'px-btn small primary'; b.textContent = '출전'; b.dataset.fashion = a.id;
+      b.addEventListener('click', async () => {
+        if (!confirm(`${j(a.name, '을/를')} 꾸미기 대회 「${T.name}」에 내보낼까요? (${sc.score}점, 예상 ${place}등)\n이번 대회에는 한 번만 나갈 수 있어요.`)) return;
+        b.disabled = true;
+        const res = await g.enterFashion(a);
+        if (res) {
+          const items = Object.entries(res.reward.items).map(([k, n]) => ` + ${ITEMS[k].name}${n > 1 ? ' ' + n : ''}`).join('');
+          this.toast(`꾸미기 대회 결과: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · ${res.reward.coins}코인${items}`, res.place === 1 ? 'gold' : 'good', 6);
+        }
+        if (this.sheet) this.refresh();
+      });
+      row.appendChild(b);
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+    body.insertAdjacentHTML('beforeend', coll);
+  }
+
   // ───── 게시판: 구름마을 발전 ─────
   renderVillage(body) {
     const g = this.g, v = g.village;
-    body.insertAdjacentHTML('beforeend', `<div class="dim">코인을 기부해 마을 건물을 지어요. 조금씩 나눠 기부해도 돼요. 다 지으면 출하 상자 옆에 생겨요. 가진 돈: <span class="coin"></span>${g.coins}</div>`);
+    body.insertAdjacentHTML('beforeend', `<div class="dim">코인을 기부해 마을 건물을 지어요. 조금씩 나눠 기부해도 돼요. 다 지으면 출하 상자 옆에 생기고, 캐서 원하는 곳으로 옮길 수 있어요. 가진 돈: <span class="coin"></span>${g.coins}</div>`);
     const list = document.createElement('div');
     list.className = 'list';
     list.style.marginTop = '6px';
@@ -1687,6 +1774,7 @@ export class UI {
         <button class="px-btn small primary" id="dv-make">길들인 어른 만들기</button>`)}
       ${row('물건', `<select id="dv-item" class="px-select">${items}</select><button class="px-btn small" id="dv-give1">1개</button><button class="px-btn small" id="dv-give">한 묶음</button>`)}
       ${row('세계', btn('village', 0, '마을 건물 모두') + btn('dex', 0, '도감 채우기'))}
+      ${row('꾸미기', btn('fashion', 0, '꾸미기 대회 열기') + btn('wear', 0, '옷 모두 받기'))}
       ${row('몸', btn('fly', 0, g.player.fly ? '<b>날기 끄기</b>' : '날기 켜기'))}
       ${row('초기화', '<button class="px-btn small" id="dv-reset" style="background:#a8433a">맵 처음으로 되돌리기</button><span class="dim">섬·동물·가방·코인이 모두 새 개발 세계로 바뀌어요 (혼자 하기·같이하기 세계는 그대로)</span>')}`;
     body.querySelector('#dv-reset').addEventListener('click', () => { if (confirm('개발자 세계를 처음 상태로 되돌릴까요? 지금 개발 세계의 섬·동물·물건이 모두 지워져요.')) g.resetDev(); });
@@ -1860,7 +1948,13 @@ export class UI {
       출하 상자의 <b>개</b> 탭에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
       <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 놓을 곳을 탭하면 <b>반투명한 모습</b>이 보이고, <b>돌리기</b>(PC: Q)로 방향을 골라 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>로 놓아요. 놓은 장식은 블록이 아닌 것(맨손·괭이 등)을 들고 탭하면 90°씩 돌아가요. 캐면 돌려받아요.
       <h3>동물 꾸미기</h3>
-      출하 상자의 <b>꾸미기</b> 탭에서 밀짚모자 · 리본 · 꽃 화관 · 고깔모자 · 왕관(머리)과 스카프 · 나비넥타이 · 방울 목걸이(목)를 사요. 들고 <b>길들인 동물을 탭</b>하면 입혀요. 머리와 목에 하나씩 할 수 있고, 다른 것을 입히면 입던 것은 가방으로 돌아와요. 벗기기는 <b>도감 → 내 동물</b>의 <b>벗기기</b> 단추로. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.<br>
+      출하 상자의 <b>꾸미기</b> 탭에서 옷과 장식을 사요. <b>머리</b>(밀짚모자 · 리본 · 꽃 화관 · 고깔모자 · 왕관), <b>목</b>(스카프 · 나비넥타이 · 방울 목걸이), <b>등</b>(망토 · 안장 · 작은 날개), <b>발</b>(장화 · 줄무늬 양말). 들고 <b>길들인 동물을 탭</b>하면 입혀요. 자리마다 하나씩, 다른 것을 입히면 입던 것은 가방으로 돌아와요.<br>
+      <b>도감 → 내 동물 → 꾸미기</b>: 입은 것마다 <b>색 12가지</b>를 공짜로 골라요(벗기면 색은 처음으로). 자리별 벗기기 · 모두 벗기기도 여기서. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.
+      <h3>꾸미기 대회 (게시판 → 꾸미기 대회)</h3>
+      ${FASHION.EVERY}일마다 ${FASHION.DAYS}일 동안 열리는 이벤트예요. 열리면 알림이 떠요. 매번 <b>주제</b>(여름 바닷가 · 왕실 무도회 · 생일 잔치 · 겨울 눈꽃 · 봄 소풍 · 천사의 정원 · 목장 일꾼)가 정해지고, 주제에 <b>어울리는 옷</b>을 여러 자리에 입히고 <b>어울리는 색</b>으로 물들일수록 점수가 높아요. 동물의 색이 주제와 어울리면 조금 더. 안 어울리는 옷은 점수가 깎여요. 참가비 없이 한 번 나갈 수 있어요.<br>
+      <b>1등 상품</b>은 주제마다 다른, 돈으로 살 수 없는 장식이에요: 수박 모자 · 별빛 왕관 · 풍선 다발 · 눈꽃 망토 · 나비 날개 · 천사의 후광 · 황금 장화. 이길수록 다른 목장도 더 잘 꾸며 와요.
+      <h3>마을 건물 옮기기</h3>
+      <b>출하 상자 · 게시판 · 경매장 · 방앗간</b>도 길게 눌러 캐면 가방에 들어오고, 원하는 곳에 놓아 옮길 수 있어요. 건물 옆에 블록을 붙이려면 웅크리고 탭하세요. 잃어버려도(어디에도 없으면) 다음 날 아침 마을 사람들이 다시 놓아 줘요.<br>
       <h3>낚시 · 요리</h3>
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.

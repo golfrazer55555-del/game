@@ -53,7 +53,7 @@ def(B.PLANKS, { tiles: [T.PLANKS, T.PLANKS, T.PLANKS], hard: 0.9, drop: 'planks'
 def(B.FARM, { tiles: [T.FARM, T.DIRT, T.DIRT], hard: 0.5, drop: 'dirt', name: '밭' });
 def(B.FARM_WET, { tiles: [T.FARM_WET, T.DIRT, T.DIRT], hard: 0.5, drop: 'dirt', name: '젖은 밭' });
 def(B.FENCE, { shape: 'fence', opaque: false, tiles: [T.FENCE, T.FENCE, T.FENCE], hard: 0.8, drop: 'fence', name: '울타리' });
-def(B.SHIPBOX, { tiles: [T.BOX_TOP, T.BOX_SIDE, T.BOX_SIDE], hard: 9999, drop: null, name: '출하 상자' });
+def(B.SHIPBOX, { tiles: [T.BOX_TOP, T.BOX_SIDE, T.BOX_SIDE], hard: 1.2, drop: 'shipbox', name: '출하 상자' });
 def(B.CROP, { shape: 'cross', solid: false, opaque: false, hard: 0, name: '작물' });
 def(B.FLOWER, { shape: 'cross', solid: false, opaque: false, tiles: [T.FLOWER], hard: 0, name: '클로버 꽃' });
 def(B.TALLGRASS, { shape: 'cross', solid: false, opaque: false, tiles: [T.TALLGRASS], hard: 0, name: '풀숲' });
@@ -68,7 +68,7 @@ def(B.WATER, { shape: 'water', solid: false, opaque: false, tiles: [T.WATER, T.W
 // 상자: 물건을 넣어 두는 곳
 def(B.CHEST, { tiles: [T.CHEST_TOP, T.CHEST_SIDE, T.CHEST_TOP], hard: 0.9, drop: 'chest', name: '상자' });
 // 게시판: 주문과 품평회
-def(B.BOARD, { tiles: [T.PLANKS, T.BOARD, T.PLANKS], hard: 9999, name: '게시판' });
+def(B.BOARD, { tiles: [T.PLANKS, T.BOARD, T.PLANKS], hard: 1.2, drop: 'board', name: '게시판' });
 // 사과나무 잎: 과수원섬에 있다. 가끔 사과가 떨어지고, 캐면 사과가 잘 나온다
 def(B.APPLE_LEAVES, { tiles: [T.LEAVES_APPLE, T.LEAVES_APPLE, T.LEAVES_APPLE], opaque: false, hard: 0.2, drop: null, name: '사과나무 잎' });
 
@@ -123,9 +123,9 @@ def(B.CRYSTAL, { shape: 'model', solid: true, opaque: false, height: 6 / 16, har
 def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, drop: 'kitchen', name: '조리대' });
 
 // ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
-def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 9999, name: '경매장' });
+def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 1.5, drop: 'auction_hall', name: '경매장' });
 def(B.STATION, { tiles: [T.STATION_TOP, T.STATION_SIDE, T.STONE], hard: 9999, name: '구름 정류장' });
-def(B.MILL, { tiles: [T.MILL_TOP, T.MILL_SIDE, T.PLANKS], hard: 9999, name: '방앗간' });
+def(B.MILL, { tiles: [T.MILL_TOP, T.MILL_SIDE, T.PLANKS], hard: 1.5, drop: 'mill_house', name: '방앗간' });
 def(B.CHEST, Object.assign(BLOCKS[B.CHEST], { store: true }));
 
 export const isSolid = (id) => BLOCKS[id].solid;

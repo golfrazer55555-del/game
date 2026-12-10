@@ -303,5 +303,5 @@ test('마을 건물은 출하 상자 둘레에 하나씩, 서 있는 자리는 �
   assert.ok(p2 && (p2[0] !== p1[0] || p2[2] !== p1[2]));
   const p3 = placeNear(w, B.MILL);
   assert.ok(p3);
-  assert.equal(BLOCKS[B.MILL].hard >= 999, true, '캘 수 없다');
+  assert.equal(BLOCKS[B.MILL].drop, 'mill_house', '0.14: 캐서 옮길 수 있다');
 });

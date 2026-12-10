@@ -7,7 +7,7 @@ import { migrateSave, migrateItemId } from '../src/migrate.js';
 import { ITEMS } from '../src/items.js';
 import { B, BLOCKS } from '../src/blocks.js';
 import { PRICES, SHOP_WEAR } from '../src/config.js';
-import { WEAR, wearHead, wearNeck, cleanWear } from '../src/wear.js';
+import { WEAR, wearHead, wearNeck, wearBack, wearFoot, cleanWear } from '../src/wear.js';
 import { RPC, ALL_SHOP, PROTO } from '../src/net/rpc.js';
 import { rng } from '../src/util.js';
 
@@ -101,14 +101,21 @@ test('동물 옷: 아이템·상점·값·그림', () => {
   assert.ok(Object.keys(WEAR).length >= 8);
   for (const id in WEAR) {
     assert.equal(ITEMS[id].kind, 'wear', id);
-    assert.ok(SHOP_WEAR.some((e) => e.id === id && e.price === WEAR[id].price), id);
-    assert.ok(ALL_SHOP.some((e) => e.id === id), id);
-    assert.ok(PRICES[id] > 0 && PRICES[id] < WEAR[id].price, id);
+    if (WEAR[id].unique) {
+      assert.ok(!SHOP_WEAR.some((e) => e.id === id) && !PRICES[id], `${id} 상점·팔기 없음`);
+    } else {
+      assert.ok(SHOP_WEAR.some((e) => e.id === id && e.price === WEAR[id].price), id);
+      assert.ok(ALL_SHOP.some((e) => e.id === id), id);
+      assert.ok(PRICES[id] > 0 && PRICES[id] < WEAR[id].price, id);
+    }
     for (const sp in SPECIES) {
       const boxes = [];
       const box = (...a) => { assert.equal(a.length, 7); for (const v of a) assert.ok(Number.isFinite(v)); boxes.push(a); };
-      if (WEAR[id].slot === 'head') wearHead(id, sp, box);
-      else { wearNeck(id, sp, false, box); wearNeck(id, sp, true, box); }
+      const sl = WEAR[id].slot;
+      if (sl === 'head') wearHead(id, sp, box, 3);
+      else if (sl === 'neck') { wearNeck(id, sp, false, box); wearNeck(id, sp, true, box, 5); }
+      else if (sl === 'back') { wearBack(id, sp, false, box); wearBack(id, sp, true, box, 5); }
+      else wearFoot(id, { min: [-0.05, -0.3, -0.05], max: [0.05, 0, 0.05] }, box, 2);
       assert.ok(boxes.length > 0, `${id} ${sp}`);
     }
   }

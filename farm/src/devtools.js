@@ -4,6 +4,8 @@ import { ITEMS } from './items.js';
 import { TIME, VILLAGE } from './config.js';
 import { SPECIES, allPhenotypes, randomName } from './genetics.js';
 import { B } from './blocks.js';
+import { fashionRound, daysToFashion } from './fashion.js';
+import { WEAR } from './wear.js';
 
 export const DEV_PASSWORD = '3690';
 export const DEV_COINS = 10000000;
@@ -35,6 +37,14 @@ export function devAction(g, act, arg) {
       g.time = day * TIME.DAY + (arg / 24) * TIME.DAY;
       return `${arg}시로 바꿨어요`;
     }
+    case 'fashion': {
+      // 다음 꾸미기 대회가 열리는 아침으로 (이미 열려 있으면 그대로)
+      const day = g.boardDay();
+      if (fashionRound(day) < 0) { const d = daysToFashion(day); g.time = (Math.floor(g.time / TIME.DAY - 0.25) + d + 0.26) * TIME.DAY; }
+      g.updateBoard();
+      return '꾸미기 대회가 열렸어요';
+    }
+    case 'wear': { for (const id in WEAR) g.give(id, 2); return '옷·장식 모두 2개씩'; }
     case 'skip': devSkip(g, arg); return `${Math.round(arg / TIME.DAY * 24)}시간 지났어요`;
     case 'speed': g.timeScale = arg; return `세계 빠르기 ×${arg}`;
     case 'rain': g.weather.rain = !!arg; g.weather.t = 600; if (arg) w.rain(g.time); return arg ? '비가 와요' : '맑아요';

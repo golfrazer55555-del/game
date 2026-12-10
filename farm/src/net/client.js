@@ -5,6 +5,7 @@ import { RPC, PROTO, encodeArgs, cleanChat } from './rpc.js';
 import { Inventory } from '../items.js';
 import { Quests } from '../quests.js';
 import { Board } from '../board.js';
+import { THEMES as FASHION_THEMES } from '../fashion.js';
 import { Auction } from '../auction.js';
 import { setExtraIslands } from '../terrain.js';
 import { setExtraWild } from '../animals.js';
@@ -161,7 +162,13 @@ export class NetClient {
     if (s.inv) g.me.inv.slots = Inventory.from({ slots: s.inv.slots }, s.inv.size).slots;
     if (s.quests) { g.quests = Quests.from(s.quests); g.ui.quest(g.quests.cur, g.quests.prog); }
     if (s.dex) g.dex = s.dex;
-    if (s.board) g.board = Board.from(s.board);
+    if (s.board) {
+      g.board = Board.from(s.board);
+      // 방장 세계에 꾸미기 대회가 새로 열렸으면 알려 준다
+      const f = g.board.fashion, r = f ? f.round : null;
+      if (f && this.fSeen !== undefined && r !== this.fSeen) g.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${FASHION_THEMES[f.theme].name}」 · 게시판 → 꾸미기 대회`, 'gold', 6);
+      this.fSeen = r;
+    }
     if (s.auction) g.auction = Auction.from(s.auction);
     if (s.village) g.village = s.village;
     if (s.weather) g.weather.rain = !!s.weather.rain;

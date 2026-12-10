@@ -55,6 +55,11 @@ export const ITEMS = {
   tractor:    { name: '트랙터', kind: 'tool', stack: 1, area: 2, desc: '올라타서 운전해요. 지나가는 자리 5×5칸을 갈고·물 주고·씨 뿌리고·거둬요.' },
   combine:    { name: '콤바인', kind: 'tool', stack: 1, area: 3, desc: '올라타서 운전해요. 지나가는 자리 7×7칸을 갈고·물 주고·씨 뿌리고·거둬요. 앞의 얼레가 빙빙 돌아요.' },
   skyfarmer:  { name: '구름 농사선', kind: 'tool', stack: 1, area: 4, desc: '하늘을 나는 꿈의 농기계. 섬과 섬 사이를 날아 건너고, 지나가는 자리 9×9칸을 갈고, 물 주고, 심고, 거둬요.' },
+  // 마을 건물 (0.14): 캐서 옮길 수 있다. 하나뿐이라 팔 수 없다
+  shipbox:    { name: '출하 상자', kind: 'block', block: B.SHIPBOX, stack: 1, desc: '물건을 팔고 사는 출하 상자. 원하는 곳에 놓아 옮겨요.' },
+  board:      { name: '게시판', kind: 'block', block: B.BOARD, stack: 1, desc: '주문·품평회·꾸미기 대회·마을이 있는 게시판. 원하는 곳에 놓아 옮겨요.' },
+  auction_hall: { name: '경매장', kind: 'block', block: B.AUCTION, stack: 1, desc: '동물을 사고파는 경매장. 원하는 곳에 놓아 옮겨요.' },
+  mill_house: { name: '방앗간', kind: 'block', block: B.MILL, stack: 1, desc: '사료와 케이크를 만드는 방앗간. 원하는 곳에 놓아 옮겨요.' },
   // 방앗간에서 만드는 먹이
   feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
   cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
@@ -111,7 +116,7 @@ ITEMS.cake.treat = true;
 const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
 for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
 // 동물 옷·장식: 들고 길들인 동물을 탭하면 입혀요
-for (const [k, w] of Object.entries(WEAR)) ITEMS[k] = { name: w.name, kind: 'wear', slot: w.slot, stack: 16, sell: true, desc: `${w.desc} 들고 길들인 동물을 탭하면 ${WEAR_SLOTS[w.slot]}에 입혀요. 벗기기는 도감 → 내 동물에서.` };
+for (const [k, w] of Object.entries(WEAR)) ITEMS[k] = { name: w.name, kind: 'wear', slot: w.slot, stack: 16, sell: !w.unique, unique: !!w.unique, desc: `${w.desc} 들고 길들인 동물을 탭하면 ${WEAR_SLOTS[w.slot]}에 입혀요.${w.dye ? ' 색은 도감 → 내 동물 → 꾸미기에서 골라요.' : ''}${w.unique ? ' 돈으로 살 수 없는 귀한 장식이에요.' : ''}` };
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;

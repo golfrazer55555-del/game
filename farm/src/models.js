@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { phenotype } from './genetics.js';
 import { MUTANT, RAINBOW } from './mutants.js';
 import { rng } from './util.js';
-import { wearHead, wearNeck } from './wear.js';
+import { wearHead, wearNeck, wearBack, wearFoot } from './wear.js';
 
 export const animalMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -230,10 +230,18 @@ export function buildAnimal(a) {
       mesh.geometry.dispose(); for (const x of list) x.dispose();
       mesh.geometry = g;
     };
-    const hl = [], nl = [];
-    if (a.wear.head) wearHead(a.wear.head, a.species, (w, h, d, x, y, z, c) => hl.push(boxGeo(w, h, d, x, y, z, c)));
-    if (a.wear.neck) wearNeck(a.wear.neck, a.species, a.species === 'sheep' && !a.wool, (w, h, d, x, y, z, c) => nl.push(boxGeo(w, h, d, x, y, z, c)));
+    const hl = [], nl = [], dye = a.dye || {}, sheared = a.species === 'sheep' && !a.wool;
+    const into = (list) => (w, h, d, x, y, z, c) => list.push(boxGeo(w, h, d, x, y, z, c));
+    if (a.wear.head) wearHead(a.wear.head, a.species, into(hl), dye.head);
+    if (a.wear.neck) wearNeck(a.wear.neck, a.species, sheared, into(nl), dye.neck);
+    if (a.wear.back) wearBack(a.wear.back, a.species, sheared, into(nl), dye.back);
     add(head, hl); add(body, nl);
+    if (a.wear.feet) for (const leg of legs) {
+      leg.geometry.computeBoundingBox();
+      const b = leg.geometry.boundingBox, fl = [];
+      wearFoot(a.wear.feet, { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] }, into(fl), dye.feet);
+      add(leg, fl);
+    }
   }
   inner.add(body, head, ...legs);
   // 멀리 있을 때 쓰는 한 덩어리 모델 (그리기 1번, 다리·머리 움직임 없음)

@@ -3,6 +3,7 @@ import { SPECIES, TRAITS, PRODUCE, productOf, allPhenotypes, stars, VARIANT } fr
 import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
+import { fashionRound, makeFashion, fashionScore, fashionReward, THEMES as FASHION_THEMES } from './fashion.js';
 
 const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple', 'potato', 'tomato', 'strawberry', 'pumpkin'];
 const RIVALS = ['이웃 목장 철수', '언덕 너머 영희', '바닷가 할아버지', '도시에서 온 지훈', '꽃집 수아', '방앗간 아저씨', '구름마을 이장님'];
@@ -149,6 +150,9 @@ export class Board {
     this.levels = new Array(n).fill(0);           // 등급별 상대의 실력 (나갈수록, 이길수록 오른다)
     this.cups = CONTEST_TIERS.map(() => [0, 0, 0]); // 등급별 금·은·동 트로피
     this.done = 0;
+    this.fashion = null;       // 꾸미기 대회 (가끔 열린다)
+    this.fashionLevel = 0;
+    this.fashionWins = {};     // 주제별 우승 횟수
   }
   // 예전 코드와 맞추기: 동네 품평회
   get contest() { return this.contests[0]; }
@@ -162,6 +166,12 @@ export class Board {
       this.day = day;
       this.orders = this.orders.filter((o) => !o.done);
       while (this.orders.length < BOARD.ORDERS) this.orders.push(makeOrder(info, r, this.nextId++));
+      changed = true;
+    }
+    const fr = fashionRound(day);
+    if (fr >= 0 && (!this.fashion || this.fashion.round !== fr)) {
+      this.fashion = makeFashion(fr, r, this.fashionLevel, this.fashion && this.fashion.theme);
+      this.fashionNew = true; // 열렸다는 알림 (부르는 쪽에서 지운다)
       changed = true;
     }
     const period = Math.floor(day / BOARD.CONTEST_DAYS);
@@ -184,7 +194,20 @@ export class Board {
     if (place <= 3) this.cups[tier][place - 1]++;
     return { score, place, reward, tier };
   }
-  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done }; }
+  // 꾸미기 대회 나가기: 열려 있고 아직 안 나갔을 때만
+  fashionOpen(day) { const f = this.fashion; return !!f && fashionRound(day) === f.round && !f.entered; }
+  enterFashion(a, day) {
+    const f = this.fashion;
+    if (!this.fashionOpen(day) || !a || !a.tamed || a.age < 1) return null;
+    const sc = fashionScore(f.theme, a);
+    const place = 1 + f.rivals.filter((v) => v.score > sc.score).length;
+    const reward = fashionReward(f.theme, place);
+    f.entered = { id: a.id, name: a.name, label: a.ph.label, score: sc.score, place, wear: { ...(a.wear || {}) } };
+    this.fashionLevel += place === 1 ? 2 : 1;
+    if (place === 1) this.fashionWins[f.theme] = (this.fashionWins[f.theme] || 0) + 1;
+    return { score: sc.score, place, reward, theme: f.theme };
+  }
+  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done, fashion: this.fashion, fashionLevel: this.fashionLevel, fashionWins: this.fashionWins }; }
   static from(o) {
     const b = new Board();
     if (!o) return b;
@@ -192,6 +215,8 @@ export class Board {
     const okC = (c) => (c && SPECIES[c.species] && Array.isArray(c.rivals) ? c : null);
     b.orders = (o.orders || []).filter((x) => (x.type === 'item' ? okItem(x.item) : SPECIES[x.species]));
     b.nextId = o.nextId || 1; b.day = o.day ?? -1; b.done = o.done || 0;
+    b.fashion = o.fashion && FASHION_THEMES[o.fashion.theme] && Array.isArray(o.fashion.rivals) ? o.fashion : null;
+    b.fashionLevel = o.fashionLevel || 0; b.fashionWins = o.fashionWins && typeof o.fashionWins === 'object' ? o.fashionWins : {};
     if (Array.isArray(o.contests)) {
       b.contests = b.contests.map((_, t) => okC(o.contests[t]));
       b.levels = b.levels.map((_, t) => (o.levels && o.levels[t]) || 0);

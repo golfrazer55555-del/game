@@ -20,7 +20,10 @@ import { Sky } from './sky.js';
 import { Audio } from './audio.js';
 import { MUTANT } from './mutants.js';
 import { migrateSave } from './migrate.js';
-import { WEAR } from './wear.js';
+import { WEAR, PALETTE } from './wear.js';
+import { THEMES as FASHION_THEMES, FASHION } from './fashion.js';
+// 옮길 수 있는 마을 건물 (블록 ↔ 아이템). need: 지어야 생기는 건물
+const VILLAGE_ITEMS = [{ b: B.SHIPBOX, item: 'shipbox' }, { b: B.BOARD, item: 'board' }, { b: B.AUCTION, item: 'auction_hall', need: 'auction' }, { b: B.MILL, item: 'mill_house', need: 'mill' }];
 import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS, CLOVER4, mutOdds, cloverChance } from './genetics.js';
@@ -351,6 +354,7 @@ export class Game {
       this.migrated = added.filter((id) => ISLAND_SUB[id]);
     }
     for (const d of s.drops || []) if (ITEMS[d.id]) this.spawnDrop(d.id, d.pos);
+    this.ensureVillage();
     // 저장된 자리가 블록 속이면 (새 블록이 생겼거나 끼인 채 저장됐으면) 꺼낸다
     escape(this.player.body, w);
     for (const a of this.animals.list) escape(a.body, w);
@@ -1218,6 +1222,14 @@ export class Game {
     if (day === this.board.day && this.board.contests.every((c) => c && c.period === period)) return;
     const hadOrders = this.board.day >= 0;
     if (this.board.update(day, this.boardInfo(), this.r) && hadOrders && this.tips.board) this.toast('게시판에 새 주문이 걸렸어요.', 'good');
+    const back = this.ensureVillage();
+    if (back.length) this.toast(`잃어버린 ${back.map((id) => ITEMS[id].name).join('·')}을(를) 마을 사람들이 출하 상자 옆에 다시 놓아 줬어요.`, 'good', 5);
+    if (this.board.fashionNew) {
+      this.board.fashionNew = false;
+      const T = FASHION_THEMES[this.board.fashion.theme];
+      this.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${T.name}」 · 게시판 → 꾸미기 대회 (${FASHION.DAYS}일 동안)`, 'gold', 6);
+      this.sound('quest');
+    }
   }
   deliverItem(o) {
     if (o.done || o.type !== 'item' || !this.inv.remove(o.item, o.n)) return false;
@@ -1270,6 +1282,43 @@ export class Game {
     return res;
   }
 
+  // 꾸미기 대회 나가기 (참가비 없음, 한 번만)
+  enterFashion(a) {
+    if (!a || !this.animals.list.includes(a)) return null;
+    const res = this.board.enterFashion(a, this.boardDay());
+    if (!res) return null;
+    this.coins += res.reward.coins;
+    for (const [k, n] of Object.entries(res.reward.items)) this.give(k, n);
+    if (res.place <= 3) this.fx.sparkle(a.pos[0], a.pos[1] + a.body.h, a.pos[2], 14);
+    this.sound(res.place === 1 ? 'birth' : 'quest');
+    this.questEvent('contest');
+    return res;
+  }
+
+  // 마을 건물을 잃어버리지 않게: 세계·가방·상자·떨어진 물건 어디에도 없으면 출하 상자 옆(없으면 처음 자리)에 다시 놓는다
+  ensureVillage() {
+    if (this.mode === 'client') return [];
+    const w = this.world, have = new Set();
+    for (let i = 0; i < w.blocks.length; i++) { const b = w.blocks[i]; if (b === B.SHIPBOX || b === B.BOARD || b === B.AUCTION || b === B.MILL) have.add(b); }
+    const invs = [this.inv, ...[...this.players.values()].map((P) => P.inv), ...w.chests.values()].filter(Boolean);
+    const held = (item) => invs.some((inv) => inv.count(item) > 0) || this.drops.some((d) => d.id === item);
+    const back = [];
+    for (const v of VILLAGE_ITEMS) {
+      if (v.need && !this.village.built[v.need]) continue;
+      if (have.has(v.b) || held(v.item)) continue;
+      let pos = null;
+      if (v.b === B.SHIPBOX) {
+        const s = this.spawn.map(Math.floor);
+        for (let d = 2; d < 8 && !pos; d++) for (const [dx, dz] of [[d, 0], [0, -d], [-d, 0], [0, d]]) {
+          const x = s[0] + dx, z = s[2] + dz, y = w.topY(x, z) + 1;
+          if (y > 1 && w.inside(x, y, z) && w.get(x, y, z) === B.AIR) { w.set(x, y, z, B.SHIPBOX); pos = [x, y, z]; break; }
+        }
+      } else pos = placeNear(w, v.b, [this.spawn]);
+      if (pos) { back.push(v.item); if (v.need) this.village.pos[v.need] = pos; }
+    }
+    return back;
+  }
+
   // ───── 구름마을 발전 (기부) ─────
   donate(id, amount) {
     const v = VILLAGE.find((x) => x.id === id);
@@ -1290,7 +1339,8 @@ export class Game {
     const pb = this.actorBody().pos;
     const pos = placeNear(this.world, block, [pb, this.spawn]);
     if (pos) { this.village.pos[id] = pos; this.fx.sparkle(pos[0] + 0.5, pos[1] + 1, pos[2] + 0.5, 20); }
-    this.toast(`${j(v.name, '이/가')} 다 지어졌어요! ${pos ? '출하 상자 옆에 생겼어요.' : '게시판 → 마을에서 열 수 있어요.'}`, 'gold', 5);
+    else this.give(VILLAGE_ITEMS.find((x) => x.b === block).item, 1); // 출하 상자를 옮기는 중이면 가방으로
+    this.toast(`${j(v.name, '이/가')} 다 지어졌어요! ${pos ? '출하 상자 옆에 생겼어요. 캐서 옮길 수도 있어요.' : '가방에 넣어 드렸어요. 원하는 곳에 놓으세요.'}`, 'gold', 5);
     this.sound('quest');
     this.questEvent('build', id);
     const tips = {
@@ -1769,7 +1819,7 @@ export class Game {
     const kind = it && it.kind === 'block' ? BLOCKS[it.block].decor || null : null;
     if (!it || it.kind !== 'block' || !(RANGE[it.block] || kind) || t.animal || !h || !h.prev) { this.cancelPlace(); return false; }
     // 출하 상자·게시판·상자·문 같은 것을 누르면 그대로 연다
-    const opens = [B.SHIPBOX, B.BOARD, B.AUCTION, B.MILL].includes(h.id) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
+    const opens = ([B.SHIPBOX, B.BOARD, B.AUCTION, B.MILL].includes(h.id) && !t.sneak) || (h.id === B.KITCHEN && !t.sneak) || ((isStore(h.id) || isDoor(h.id) || h.id === B.BED) && !t.sneak);
     if (opens) return false;
     const [x, y, z] = h.prev;
     const p = this.placing;
@@ -1904,10 +1954,10 @@ export class Game {
     const w = this.world;
 
     const placing = it && it.kind === 'block' && t.sneak; // 블록을 들고 웅크리면 그 위에 놓는다
-    if (h.id === B.SHIPBOX) { this.openFor('shop'); return; }
-    if (h.id === B.BOARD) { this.updateBoard(); this.openFor('board'); this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요. <b>마을</b> 탭에서 코인을 기부해 마을 건물을 지을 수 있어요.'); return; }
-    if (h.id === B.AUCTION) { this.village.built.auction = true; this.openBuilding('auction'); return; }
-    if (h.id === B.MILL) { this.village.built.mill = true; this.openBuilding('mill'); return; }
+    if (h.id === B.SHIPBOX && !placing) { this.openFor('shop'); return; }
+    if (h.id === B.BOARD && !placing) { this.updateBoard(); this.openFor('board'); this.tip('board', '게시판', '마을 사람들의 <b>주문</b>을 들어주면 코인을 받아요. 사흘마다 주제가 바뀌는 <b>품평회</b>에서 1등을 하면 큰 상을 받아요. <b>마을</b> 탭에서 코인을 기부해 마을 건물을 지을 수 있어요.'); return; }
+    if (h.id === B.AUCTION && !placing) { this.village.built.auction = true; this.openBuilding('auction'); return; }
+    if (h.id === B.MILL && !placing) { this.village.built.mill = true; this.openBuilding('mill'); return; }
     if (h.id === B.KITCHEN && !placing) { this.openFor('kitchen'); this.tip('kitchen', '조리대', '물고기·달걀·우유·당근 같은 재료로 요리를 해요. <b>요리를 들고 탭하면 먹어요</b>: 낚시 기운·빠른 걸음 같은 기운이 잠깐 생겨요. 먹지 않고 팔면 재료보다 훨씬 비싸게 팔려요.'); return; }
     if (isStore(h.id) && !placing) { this.openFor('chest', null, { x: h.x, y: h.y, z: h.z, title: BLOCKS[h.id].name }); return; }
     if (isDoor(h.id) && !placing) { this.toggleDoor(h.x, h.y, h.z); this.swing(); return; }
@@ -1981,6 +2031,9 @@ export class Game {
       this.inv.useHeld();
       this.sound('place'); this.swing();
       if (it.block === B.FENCE) this.questEvent('fence');
+      if (it.block === B.AUCTION) this.village.pos.auction = [x, y, z];
+      if (it.block === B.MILL) this.village.pos.mill = [x, y, z];
+      if (VILLAGE_ITEMS.some((v) => v.b === it.block)) this.tip('move_village', '마을 건물 옮기기', '출하 상자 · 게시판 · 경매장 · 방앗간은 길게 눌러 캐면 가방에 들어오고, 원하는 곳에 놓아 옮길 수 있어요. 옆에 블록을 붙이려면 웅크리고 탭하세요.');
       this.questEvent('place', hid);
       if (it.block === B.CHEST) this.tip('chest', '상자', '상자를 탭하면 열려요. 칸을 누르면 그 묶음이 가방과 상자 사이를 옮겨 가요.');
       if ([B.SPRINKLER, B.FEEDER, B.NURSERY, B.COLLECTOR, B.HARVESTER].includes(it.block)) {
@@ -2071,6 +2124,7 @@ export class Game {
     inv.useHeld();
     if (old && inv.add(old, 1) > 0) this.spawnDrop(old, [a.pos[0], a.pos[1] + 0.5, a.pos[2]]);
     a.wear = { ...(a.wear || {}), [w.slot]: id };
+    if (a.dye) { delete a.dye[w.slot]; if (!Object.keys(a.dye).length) a.dye = undefined; }
     this.animals.rebuild(a);
     this.toast(`${a.name || '동물'}에게 ${j(ITEMS[id].name, '을/를')} 입혔어요!`, 'love');
     this.sound('heart');
@@ -2084,9 +2138,24 @@ export class Game {
     for (const s of slots) {
       const id = a.wear[s];
       delete a.wear[s];
+      if (a.dye) delete a.dye[s];
       if (id && this.inv.add(id, 1) > 0) this.spawnDrop(id, [a.pos[0], a.pos[1] + 0.5, a.pos[2]]);
     }
     if (!Object.keys(a.wear).length) a.wear = undefined;
+    if (a.dye && !Object.keys(a.dye).length) a.dye = undefined;
+    this.animals.rebuild(a);
+    this.sound('click');
+    return true;
+  }
+  // 입은 것 물들이기 (공짜). c: 물감 번호, -1이면 본디 색으로
+  dyeWear(a, slot, c) {
+    if (!a || !this.animals.list.includes(a) || !a.wear || !a.wear[slot]) return false;
+    const w = WEAR[a.wear[slot]];
+    if (!w.dye) return false;
+    c = c | 0;
+    const dye = { ...(a.dye || {}) };
+    if (c >= 0 && c < PALETTE.length) dye[slot] = c; else delete dye[slot];
+    a.dye = Object.keys(dye).length ? dye : undefined;
     this.animals.rebuild(a);
     this.sound('click');
     return true;
