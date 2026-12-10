@@ -37,7 +37,14 @@ import { Avatars } from './avatars.js';
 import { machineWork, machineSeed, TASK, TASK_ALL, MACHINE_SEEDS, cleanTasks, cleanSeed } from './machines.js';
 import { RangeView, RANGE } from './range.js';
 import { devSetup, devAction, DEV_PASSWORD } from './devtools.js';
-import { VEHICLE, FLY, vehicleIndex } from './vehicles.js';
+import { VEHICLE, VEHICLES, FLY, vehicleIndex } from './vehicles.js';
+// 농기계 갈래가 열리는 코인
+const UNLOCK_MACHINE_COINS = 3000;
+const UNLOCK_MSG = {
+  wear: '👗 출하 상자 → 사기에 「꾸미기」가 생겼어요! 동물에게 옷을 입혀 보세요.',
+  pet: '🐕 출하 상자 → 사기에 「개」가 생겼어요! 목장개가 동물을 몰아 줘요.',
+  machine: '🚜 출하 상자 → 사기에 「농기계」가 생겼어요! 넓은 밭을 한 번에 돌봐요.',
+};
 import { EMOTE, EMOTES, EMOTE_KEYS } from './emotes.js';
 import { Dogs, BREEDS, BREED_OF, DOG, DOG_NAMES, MODE_NAME, fetchRoll } from './dogs.js';
 import { DecorView, decorModel, facingToward } from './decor.js';
@@ -310,6 +317,7 @@ export class Game {
     this.auction = new Auction();
     this.bagLevel = 0;
     this.news03 = false;
+    this.unlockReady = false; this.unlockNew = {};
     this.setupCommon();
     this.animals.populate();
     for (const a of this.animals.list) if (a.tamed) this.addDex(a, true);
@@ -340,6 +348,7 @@ export class Game {
     this.weather = s.weather && typeof s.weather.t === 'number' ? s.weather : { rain: false, t: 200 };
     this.worldVer = s.worldVer || 1;
     this.migrated = null;
+    this.unlockReady = false; this.unlockNew = {};
     this.news03 = !s.village; // 0.2까지의 저장 파일: 새로 생긴 것을 한 번 알려 준다
     const v = s.village || {};
     this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {} };
@@ -1236,7 +1245,7 @@ export class Game {
     if (this.board.fashionNew) {
       this.board.fashionNew = false;
       const T = FASHION_THEMES[this.board.fashion.theme];
-      this.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${T.name}」 · 게시판 → 꾸미기 대회 (${FASHION.DAYS}일 동안)`, 'gold', 6);
+      this.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${T.name}」 · 게시판 → 대회 (${FASHION.DAYS}일 동안)`, 'gold', 6);
       this.sound('quest');
     }
   }
@@ -1289,6 +1298,37 @@ export class Game {
       if (next && this.board.cups[tier][0] === 1) this.toast(`${next.name} 품평회가 열렸어요! (참가비 ${next.fee}코인)`, 'gold', 5);
     }
     return res;
+  }
+
+  // ───── 차츰 열리는 것 (0.16) ─────
+  // 처음부터 다 보이면 복잡하니, 때가 되면 출하 상자 → 사기의 갈래와 게시판 → 대회의 꾸미기 대회가 나타난다.
+  // 한 번 열리면 닫히지 않는다 (혼자·방장: 저장 파일, 참가자: 이 폰에 따로)
+  unlockStore() {
+    if (this.mode === 'client') { if (!this.unlockC) { try { this.unlockC = JSON.parse(localStorage.getItem('cloud-isle-unlock-c') || '{}'); } catch { this.unlockC = {}; } } return this.unlockC; }
+    return this.stats.unlock || (this.stats.unlock = {});
+  }
+  unlocked(k) { return !!this.dev || !!this.unlockStore()[k]; }
+  checkUnlocks() {
+    if (!this.playing || !this.inv) return;
+    const u = this.unlockStore();
+    if (!this.unlockNew) this.unlockNew = {};
+    const tamed = this.animals.list.filter((a) => a.tamed);
+    const has = (ids) => ids.some((id) => this.inv.count(id) > 0);
+    const cond = {
+      wear: tamed.length >= 3 || tamed.some((a) => a.wear) || has(Object.keys(WEAR)),
+      pet: tamed.length >= 5 || this.dogs.list.length > 0,
+      machine: this.coins >= UNLOCK_MACHINE_COINS || has(VEHICLES),
+      fashion: !!this.board.fashion || this.board.fashionLevel > 0,
+    };
+    let changed = false;
+    for (const [k, ok] of Object.entries(cond)) {
+      if (u[k] || !ok) continue;
+      u[k] = 1; changed = true;
+      // 불러올 때 이미 조건이 되는 것은 조용히 연다
+      if (this.unlockReady && UNLOCK_MSG[k]) { this.unlockNew[k] = 1; this.toast(UNLOCK_MSG[k], 'gold', 5); this.sound('quest'); }
+    }
+    if (changed && this.mode === 'client') localStorage.setItem('cloud-isle-unlock-c', JSON.stringify(u));
+    this.unlockReady = true;
   }
 
   // 꾸미기 대회 나가기 (참가비 없음, 한 번만)

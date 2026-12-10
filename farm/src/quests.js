@@ -20,11 +20,11 @@ export const QUESTS = [
   { ev: 'tame', need: 1, match: (d) => d.species === 'pig', text: '과수원섬에서 사과로 돼지 길들이기', hint: '북동쪽 과수원섬. 사과나무 잎을 캐거나 떨어진 사과를 주워요', reward: { coins: 30 } },
   { ev: 'tame', need: 1, match: (d) => d.species === 'duck', text: '연못섬에서 빵으로 오리 길들이기', hint: '남쪽 연못섬. 빵은 밀 3개로 만들어요', reward: { coins: 30 } },
   { ev: 'tame', need: 1, match: (d) => d.species === 'rabbit', text: '언덕섬에서 당근으로 토끼 길들이기', hint: '서쪽 언덕섬. 징검돌을 지나 다리를 놓아요', reward: { coins: 30 } },
-  { ev: 'contest', need: 1, text: '품평회에 동물 내보내기', hint: '게시판의 품평회 탭. 주제에 맞는 동물을 골라요', reward: { coins: 25 } },
+  { ev: 'contest', need: 1, text: '품평회에 동물 내보내기', hint: '게시판의 대회 탭. 주제에 맞는 동물을 골라요', reward: { coins: 25 } },
   { ev: 'order', need: 5, text: '주문 5개 더 들어주기', hint: '도전 주문은 보상이 커요', reward: { coins: 80, items: { clover4: 2 } } },
   { ev: 'contest_win', need: 1, text: '품평회에서 1등 하기', hint: '좋은 부모끼리 짝지어 수치를 높여요', reward: { coins: 120 } },
   // ── 0.3: 시설 · 마을 · 경매장 (예전 저장 파일은 여기부터 이어서 한다) ──
-  { ev: 'facility', need: 1, text: '시설 하나 사서 놓기', hint: '출하 상자 → 시설. 스프링클러는 밭에 물을 알아서 줘요', reward: { coins: 60 } },
+  { ev: 'facility', need: 1, text: '시설 하나 사서 놓기', hint: '출하 상자 → 사기 → 시설. 스프링클러는 밭에 물을 알아서 줘요', reward: { coins: 60 } },
   { ev: 'build', need: 1, match: (d) => d === 'auction', text: '마을에 기부해서 경매장 짓기', hint: '게시판 → 마을 탭에서 코인을 조금씩 기부해요', reward: { coins: 150 } },
   { ev: 'auction_won', need: 1, text: '경매장에서 동물 낙찰받기', hint: '마감 때 가장 높은 값을 부른 사람이 가져가요', reward: { coins: 100, items: { clover4: 2 } } },
   { ev: 'contest_win', need: 1, match: (d) => d >= 1, text: '지역 품평회에서 1등 하기', hint: '동네 품평회에서 1등을 하면 지역 품평회가 열려요', reward: { coins: 300 } },

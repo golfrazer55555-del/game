@@ -166,7 +166,7 @@ export class NetClient {
       g.board = Board.from(s.board);
       // 방장 세계에 꾸미기 대회가 새로 열렸으면 알려 준다
       const f = g.board.fashion, r = f ? f.round : null;
-      if (f && this.fSeen !== undefined && r !== this.fSeen) g.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${FASHION_THEMES[f.theme].name}」 · 게시판 → 꾸미기 대회`, 'gold', 6);
+      if (f && this.fSeen !== undefined && r !== this.fSeen) g.toast(`👗 꾸미기 대회가 열렸어요! 주제: 「${FASHION_THEMES[f.theme].name}」 · 게시판 → 대회`, 'gold', 6);
       this.fSeen = r;
     }
     if (s.auction) g.auction = Auction.from(s.auction);
