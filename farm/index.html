@@ -190,6 +190,10 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .grid { display: grid; grid-template-columns: repeat(9, 44px); gap: 3px; }
 .cols { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
 .list { display: grid; gap: 6px; min-width: 240px; flex: 1; }
+.bag-cols { flex-wrap: nowrap; }
+.bag-info { position: sticky; top: 0; margin-top: 6px; min-width: 130px; flex: 1 1 0; align-self: flex-start; max-height: 58vh; overflow-y: auto; }
+.bag-info .row { flex-direction: column; align-items: flex-start; }
+.bag-info .row canvas { width: 40px; height: 40px; }
 .row { display: flex; align-items: center; gap: 8px; background: #0003; padding: 5px 8px; border: 2px solid #0000; }
 .row canvas { width: 28px; height: 28px; image-rendering: pixelated; }
 .row .grow { flex: 1; }

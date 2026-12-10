@@ -641,7 +641,7 @@ export class UI {
     }
     body.appendChild(top);
     const wrap = document.createElement('div');
-    wrap.className = 'cols';
+    wrap.className = 'cols bag-cols';
     const left = document.createElement('div');
     left.innerHTML = '<div class="dim">줄 물건을 고르세요.</div>';
     const grid = document.createElement('div');
@@ -660,7 +660,7 @@ export class UI {
     }
     left.appendChild(grid);
     const right = document.createElement('div');
-    right.className = 'list';
+    right.className = 'list bag-info';
     const done = (r) => { if (r && r.msg) this.toast(r.msg, r.ok ? 'good' : null); this.refresh(); };
     const it = s.gpick >= 0 ? inv.slots[s.gpick] : null;
     if (it) {
@@ -693,9 +693,12 @@ export class UI {
   renderItems(body) {
     const inv = this.g.inv, s = this.sheet;
     const wrap = document.createElement('div');
-    wrap.className = 'cols';
+    wrap.className = 'cols bag-cols';
+    const hint = document.createElement('div');
+    hint.className = 'dim';
+    hint.textContent = '칸을 누르면 고르고, 다른 칸을 누르면 서로 바뀝니다. 같은 물건이면 하나로 합쳐져요. 맨 윗줄이 단축바예요.';
+    body.appendChild(hint);
     const left = document.createElement('div');
-    left.innerHTML = '<div class="dim">칸을 누르면 고르고, 다른 칸을 누르면 서로 바뀝니다. 같은 물건이면 하나로 합쳐져요. 맨 윗줄이 단축바예요.</div>';
     const grid = document.createElement('div');
     grid.className = 'grid';
     grid.style.marginTop = '6px';
@@ -716,7 +719,7 @@ export class UI {
     }
     left.appendChild(grid);
     const right = document.createElement('div');
-    right.className = 'list';
+    right.className = 'list bag-info';
     const p = s.pick >= 0 ? inv.slots[s.pick] : inv.held;
     if (p) {
       const it = ITEMS[p.id];
