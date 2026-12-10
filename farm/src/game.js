@@ -2776,6 +2776,7 @@ export class Game {
       this.stats.cook = (this.stats.cook | 0) + 1;
       this.toast(`${j(ITEMS[r.out].name, '을/를')} 만들었어요!`, 'good');
     } else this.sound('place');
+    return true;
   }
   // 둘레 R칸 안에 그 블록이 있는가
   nearBlock(id, pos, R) {

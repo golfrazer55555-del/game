@@ -101,6 +101,29 @@ function speciesBar(list, cur) {
   const sps = ['all', ...Object.keys(SPECIES).filter((sp) => cnt(sp) > 0)];
   return sps.map((sp) => `<button class="px-btn small${cur === sp ? ' primary' : ''}" data-f="${sp}">${sp === 'all' ? '전체' : SPECIES[sp].name} ${cnt(sp)}</button>`).join('');
 }
+// 꾹 누르면 되풀이: 누르자마자 한 번, 조금 뒤부터 점점 빠르게. step()이 false를 주거나 손을 떼면 멈추고 done(횟수)
+function holdRepeat(btn, step, done) {
+  let on = false, t = 0, n = 0;
+  const stop = () => { if (!on) return; on = false; clearTimeout(t); if (done) done(n); };
+  const run = async (delay) => {
+    if (!on) return;
+    const ok = await step();
+    if (ok) n++;
+    if (!ok || !on) { stop(); return; }
+    t = setTimeout(() => run(Math.max(50, delay * 0.8)), delay);
+  };
+  btn.classList.add('hold');
+  btn.addEventListener('pointerdown', (e) => {
+    if (btn.disabled || on || (e.button && e.button !== 0)) return;
+    e.preventDefault(); // 창의 pointerdown(누르는 중 표시)까지는 올라가게 둔다
+    on = true; n = 0;
+    try { btn.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
+    run(380);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, stop);
+  btn.addEventListener('click', (e) => e.stopPropagation());
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 // 물건 팔기의 종류 거르기
 const SELL_KINDS = [['product', '생산물'], ['crop', '작물·먹이'], ['fish', '물고기'], ['dish', '요리'], ['wear', '옷']];
 const SELL_KIND = { product: 'product', food: 'crop', seed: 'crop', fish: 'fish', dish: 'dish', wear: 'wear' };
@@ -744,16 +767,27 @@ export class UI {
     const recipes = RECIPES.filter((r) => (only ? r.req === only : !r.req));
     if (!only && !mill) list.innerHTML = '<div class="dim wide">사료와 케이크는 마을에 <b>방앗간</b>을 지으면 만들 수 있어요 (게시판 → 마을).</div>';
     if (!only && mill) list.innerHTML = '<div class="dim wide">사료와 케이크는 <b>방앗간</b>을 탭해서 만들어요.</div>';
+    let made = 0;
     for (const r of recipes) {
       const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n) && (!r.req || r.req === 'kitchen' || r.req === 'clover' || this.g.village.built[r.req]);
       const row = document.createElement('div');
       row.className = 'row';
       row.appendChild(iconCanvas(r.out));
-      const need = Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : k === 'fish' ? '물고기(아무거나)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
-      row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim">${need}</span>${only ? `<br><span class="dim">${esc(ITEMS[r.out].desc || '')}</span>` : ''}</span>`);
+      const need = () => Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : k === 'fish' ? '물고기(아무거나)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
+      row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim need">${need()}</span>${only ? `<br><span class="dim">${esc(ITEMS[r.out].desc || '')}</span>` : ''}</span>`);
       const b = document.createElement('button');
       b.className = 'px-btn small green'; b.textContent = '만들기'; b.disabled = !ok;
-      b.addEventListener('click', async () => { await this.g.craft(r); this.refresh(); });
+      b.title = '꾹 누르고 있으면 계속 만들어요';
+      // 꾹 누르면 재료가 떨어질 때까지 계속 만든다 (손을 떼면 멈춤). 누르는 동안에는 창을 다시 그리지 않고 글자만 고친다
+      holdRepeat(b, async () => {
+        if (!Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n)) return false;
+        const res = await this.g.craft(r);
+        if (!res) return false;
+        made++;
+        b.textContent = `만들기 ×${made}`;
+        row.querySelector('.need').textContent = need();
+        return true;
+      }, () => { made = 0; this.refresh(); });
       row.appendChild(b);
       list.appendChild(row);
     }
@@ -896,16 +930,18 @@ export class UI {
     this.renderCraft(body, 'mill');
   }
 
-  // 물건 팔기: 동물 팔기처럼 골라서 한 번에 판다 (바로 모두 팔기는 없음)
+  // 물건 팔기: 동물 팔기처럼 골라서 한 번에 판다. 고른 물건마다 팔 개수를 − + 로 정한다 (꾹 누르면 빠르게)
   renderSell(body) {
     const g = this.g, inv = g.inv, s = this.sheet;
-    if (!s.isel) { s.isel = new Set(); s.ik = 'all'; }
+    if (!s.isel) { s.isel = new Set(); s.ik = 'all'; s.iq = {}; }
     const ids = Object.keys(PRICES).filter((k) => PRICES[k] > 0 && inv.count(k) > 0);
     for (const k of [...s.isel]) if (!ids.includes(k)) s.isel.delete(k);
     const cnt = (c) => ids.filter((k) => c === 'all' || SELL_KIND[ITEMS[k].kind] === c).length;
     if (s.ik !== 'all' && !cnt(s.ik)) s.ik = 'all';
     const shown = ids.filter((k) => s.ik === 'all' || SELL_KIND[ITEMS[k].kind] === s.ik);
     if (!ids.length) { body.innerHTML = '<div class="dim">팔 물건이 없어요. 달걀·우유·양털·작물을 팔 수 있어요. 희귀한 색일수록 비싸요!</div>'; return; }
+    // 팔 개수: 정하지 않았으면 가진 것 모두
+    const qty = (k) => { const n = inv.count(k), q = s.iq[k]; return q > 0 && q <= n ? q : n; };
 
     const top = document.createElement('div');
     top.className = 'sticky';
@@ -917,11 +953,11 @@ export class UI {
     body.appendChild(top);
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = '<div class="dim wide">줄을 누르면 그 물건을 모두 고르고, 다시 누르면 빼요. \'모두 선택\'은 지금 보이는 물건을 전부 골라요. 하나만 팔려면 \'1개\'를 누르세요.</div>';
+    list.innerHTML = '<div class="dim wide">줄을 누르면 고르고, 다시 누르면 빼요. 고른 물건은 <b>− +</b>로 팔 개수를 정해요 (처음에는 모두, 꾹 누르면 빠르게).</div>';
     const sumEl = top.querySelector('#i-sum'), sellBtn = top.querySelector('#i-sell');
     const summary = () => {
       const sel = ids.filter((k) => s.isel.has(k));
-      const total = sel.reduce((t, k) => t + inv.count(k) * PRICES[k], 0);
+      const total = sel.reduce((t, k) => t + qty(k) * PRICES[k], 0);
       sumEl.innerHTML = `선택 ${sel.length}가지 · <span class="coin"></span>${total.toLocaleString()}`;
       sellBtn.disabled = !sel.length;
     };
@@ -931,11 +967,25 @@ export class UI {
       row.className = 'row pick-row' + (s.isel.has(k) ? ' on' : '');
       row.innerHTML = `<span class="ck"></span>`;
       row.appendChild(iconCanvas(k));
-      row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${esc(ITEMS[k].name)}</b> × ${n}<br><span class="dim">하나에 ${PRICES[k]}코인</span></span><span class="money"><span class="coin"></span>${(n * PRICES[k]).toLocaleString()}</span>`);
-      const one = document.createElement('button');
-      one.className = 'px-btn small'; one.textContent = '1개';
-      one.addEventListener('click', async (e) => { e.stopPropagation(); one.disabled = true; await g.sell(k, 1); s.keepScroll = true; this.refresh(); });
-      row.appendChild(one);
+      row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${esc(ITEMS[k].name)}</b> × ${n}<br><span class="dim">하나에 ${PRICES[k]}코인 · <span class="coin"></span><span class="iv">${(qty(k) * PRICES[k]).toLocaleString()}</span></span></span>
+        <span class="qty"><button class="px-btn small" data-d="-1">−</button><b class="qn"></b><button class="px-btn small" data-d="1">+</button></span>`);
+      const qn = row.querySelector('.qn'), iv = row.querySelector('.iv');
+      const show = () => { const q = qty(k); qn.textContent = q === n ? `모두 ${q}` : `${q}`; iv.textContent = (q * PRICES[k]).toLocaleString(); };
+      show();
+      for (const btn of row.querySelectorAll('[data-d]')) {
+        const d = +btn.dataset.d;
+        // 꾹 누르면 1개씩 → 오래 누를수록 크게 (10개 넘게 누르면 5개씩)
+        let held = 0;
+        holdRepeat(btn, () => {
+          const q = qty(k), step = held++ >= 10 ? 5 : 1;
+          const nq = Math.max(1, Math.min(n, q + d * step));
+          if (nq === q) return false;
+          s.iq[k] = nq;
+          if (!s.isel.has(k)) { s.isel.add(k); row.classList.add('on'); }
+          show(); summary();
+          return true;
+        }, () => { held = 0; });
+      }
       row.addEventListener('click', () => {
         if (s.isel.has(k)) s.isel.delete(k); else s.isel.add(k);
         row.classList.toggle('on', s.isel.has(k));
@@ -947,16 +997,17 @@ export class UI {
     summary();
     top.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { s.ik = b.dataset.k; this.render(); }));
     top.querySelector('#i-all').addEventListener('click', () => { for (const k of shown) s.isel.add(k); s.keepScroll = true; this.render(); });
-    top.querySelector('#i-none').addEventListener('click', () => { s.isel.clear(); s.keepScroll = true; this.render(); });
+    top.querySelector('#i-none').addEventListener('click', () => { s.isel.clear(); s.iq = {}; s.keepScroll = true; this.render(); });
     sellBtn.addEventListener('click', async () => {
-      const sel = ids.filter((k) => s.isel.has(k));
+      const sel = ids.filter((k) => s.isel.has(k)).map((k) => [k, qty(k)]);
       if (!sel.length) return;
-      const total = sel.reduce((t, k) => t + inv.count(k) * PRICES[k], 0);
-      const keep = sel.filter((k) => !SELL_SAFE.includes(SELL_KIND[ITEMS[k].kind]) || k.startsWith('clover4')).map((k) => ITEMS[k].name);
-      if (!confirm(`${sel.length}가지를 ${total.toLocaleString()}코인에 팔까요?${keep.length ? `\n먹이·씨앗·네잎클로버·옷이 들어 있어요: ${keep.slice(0, 6).join(', ')}${keep.length > 6 ? ' 등' : ''}` : ''}`)) return;
+      const total = sel.reduce((t, [k, q]) => t + q * PRICES[k], 0);
+      const keep = sel.filter(([k]) => !SELL_SAFE.includes(SELL_KIND[ITEMS[k].kind]) || k.startsWith('clover4')).map(([k]) => ITEMS[k].name);
+      const lines = sel.slice(0, 5).map(([k, q]) => `${ITEMS[k].name} ${q}개`).join(', ') + (sel.length > 5 ? ` 외 ${sel.length - 5}가지` : '');
+      if (!confirm(`${lines}\n모두 ${total.toLocaleString()}코인에 팔까요?${keep.length ? `\n먹이·씨앗·네잎클로버·옷이 들어 있어요: ${keep.slice(0, 6).join(', ')}${keep.length > 6 ? ' 등' : ''}` : ''}`)) return;
       sellBtn.disabled = true;
-      s.isel.clear();
-      for (const k of sel) { const n = inv.count(k); if (n > 0) await g.sell(k, n); }
+      s.isel.clear(); s.iq = {};
+      for (const [k, q] of sel) { const n = Math.min(q, inv.count(k)); if (n > 0) await g.sell(k, n); }
       this.refresh();
     });
   }
@@ -1982,7 +2033,8 @@ export class UI {
       <b>침대</b>(판자 3 + 아무 색 양털 3): 밤(저녁 7시 이후)에 탭하면 아침까지 자요. 자는 동안에도 작물은 자라고 동물은 여물통에서 먹어요. 마지막으로 쓴 침대가 다시 시작하는 곳이 돼요.<br>
       <b>이름표</b>(상점): 길들인 동물에게 쓰면 원하는 이름을 지어 줄 수 있어요.<br>
       <b>상자</b>(판자 8개): 탭하면 열려요. 칸을 누르면 묶음이 가방과 상자 사이를 옮겨 가요. 블록을 든 채 웅크리고 탭하면 상자 위에 블록을 놓아요.<br>
-      <b>물건 팔기</b>: 출하 상자의 '팔기'에서 줄을 눌러 팔 물건을 고르고 '팔기'를 눌러요. '모두 선택'은 지금 보이는 물건을 전부(먹이·옷 포함) 고르고, '해제'로 모두 뺄 수 있어요. 생산물·작물·먹이·물고기·요리·옷으로 걸러 볼 수 있고, '1개'는 하나만 바로 팔아요.<br>
+      <b>물건 팔기</b>: 출하 상자의 '팔기'에서 줄을 눌러 팔 물건을 고르고 '팔기'를 눌러요. '모두 선택'은 지금 보이는 물건을 전부(먹이·옷 포함) 고르고, '해제'로 모두 뺄 수 있어요. 생산물·작물·먹이·물고기·요리·옷으로 걸러 볼 수 있어요. 고른 물건은 <b>− +</b>로 팔 개수를 정해요(처음에는 모두, 꾹 누르면 빠르게).<br>
+      <b>꾹 누르기</b>: 만들기·클로버 교환·요리의 '만들기'를 꾹 누르고 있으면 재료가 떨어질 때까지 계속 만들어요. 손을 떼면 멈춰요.<br>
       <b>동물 팔기</b>: 출하 상자의 '동물 팔기'에서 여러 마리를 골라 한 번에 팔 수 있어요. <b>등급</b> 버튼(보통 · 귀함 · 희귀 · 아주 희귀 · 전설 · 신화)으로 그 등급을 한꺼번에 고르거나 뺄 수 있어요(이름표 단 동물은 빼고). 숨은 유전자도 보여요. 값은 크기·생산량·온순함과 색의 희귀도에 따라 달라요. 목장에는 길들인 동물을 ${ANIMAL.MAX}마리까지 키울 수 있어요.<br>
       <b>동물 찾기</b>: 도감 → 내 동물에서 '찾기'를 누르면 나침반에 ♥로 표시돼요.
       <h3>게시판 (주문 · 품평회)</h3>
