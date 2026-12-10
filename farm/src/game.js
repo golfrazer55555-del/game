@@ -141,9 +141,18 @@ export class Game {
     addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.save(); });
     addEventListener('pagehide', () => { if (this.playing) this.save(); });
     // 안드로이드 뒤로 가기 (MainActivity가 부른다). false면 앱을 닫는다.
+    // 안드로이드 뒤로 가기: 위에 떠 있는 것부터 하나씩 닫는다 (Esc와 같게). 첫 화면에서 열린 창이 없으면 앱을 끈다
     window.__onBack = () => {
-      if (this.ui.isOpen) { this.ui.close(); return true; }
-      if (this.playing) { this.ui.open('menu'); return true; }
+      const ui = this.ui;
+      if (this.playing) {
+        if (ui.chatOpen) { ui.closeChat(); return true; }
+        if (this.photoMode) { if (this.photoMode.shot) this.photoEnd(); return true; } // 찍는 중에는 기다린다
+        if (ui.emoteOpen && !ui.isOpen) { ui.emotePick(false); return true; }
+        if (this.placing && !ui.isOpen) { this.cancelPlace(); return true; }
+      }
+      if (ui.isOpen) { ui.close(); return true; }
+      if (ui.tipOn) { ui.tipQ = []; ui.nextTip(); return true; }
+      if (this.playing) { ui.open('menu'); return true; }
       return false;
     };
   }
