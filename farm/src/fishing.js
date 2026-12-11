@@ -20,6 +20,8 @@ export const FISH = [
   { id: 'fish_maple', name: '단풍 잉어', price: 110, w: 3, season: 'autumn', rare: true, desc: '단풍처럼 붉은 잉어. 가을에 아주 가끔 낚여요.' },
   { id: 'fish_smelt', name: '빙어', price: 14, w: 22, season: 'winter', desc: '겨울 찬물에 떼 지어 다니는 작은 물고기.' },
   { id: 'fish_ice', name: '얼음 송어', price: 120, w: 3, season: 'winter', rare: true, desc: '얼음처럼 투명한 송어. 겨울에 아주 가끔 낚여요.' },
+  // 0.22 얼음낚시: ice — 겨울에 얼음 구멍으로만 낚인다
+  { id: 'fish_masu', name: '산천어', price: 55, w: 10, season: 'winter', ice: true, desc: '겨울 얼음 구멍으로만 낚이는 산천어. 꽁꽁 언 물 아래에서 올라와요.' },
   { id: 'boot', name: '낡은 장화', price: 1, w: 7, junk: true, desc: '누가 연못에 버렸을까요…' },
 ];
 export const FISH_BY = Object.fromEntries(FISH.map((f) => [f.id, f]));
@@ -34,16 +36,20 @@ export const FISHING = {
   BUFF_WAIT: 0.55,    // 낚시 기운: 기다리는 시간 배수
   BUFF_RARE: 3,       // 낚시 기운: 귀한 물고기 무게 배수
   BUFF_JUNK: 0.3,     // 낚시 기운: 장화 무게 배수
+  ICE_MUL: 1.6,       // 0.22 얼음 구멍: 겨울 물고기 무게 배수
+  HOLE_DAYS: 1,       // 얼음 구멍이 다시 얼기까지 (하루)
 };
 
 // 지금 낚일 수 있는 것과 그 무게
-export function fishTable({ night = false, rain = false, buff = false, season = null } = {}) {
+export function fishTable({ night = false, rain = false, buff = false, season = null, ice = false } = {}) {
   const out = [];
   for (const f of FISH) {
     if (f.night && !night) continue;
     if (f.rain && !rain) continue;
     if (f.season && f.season !== season) continue;
+    if (f.ice && !ice) continue;
     let w = f.w;
+    if (ice && f.season === 'winter') w *= FISHING.ICE_MUL; // 얼음 구멍: 겨울 물고기가 더 잘 문다
     if (buff && f.rare) w *= FISHING.BUFF_RARE;
     if (buff && f.junk) w *= FISHING.BUFF_JUNK;
     out.push([f, w]);

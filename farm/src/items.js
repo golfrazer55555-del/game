@@ -49,6 +49,7 @@ export const ITEMS = {
   windmill:   { name: '풍차', kind: 'block', block: B.WINDMILL, stack: 1, desc: '날개가 빙글빙글 도는 커다란 풍차.' },
   statue_gold:    { name: '황금 동상', kind: 'block', block: B.STATUE_GOLD, stack: 1, desc: '번쩍이는 황금 양 동상. 부자 목장의 자랑!' },
   statue_rainbow: { name: '무지개 동상', kind: 'block', block: B.STATUE_RAINBOW, stack: 1, desc: '빛깔이 흐르는 무지개 소 동상.' },
+  event_trophy:  { name: '기념 트로피', kind: 'block', block: B.EVENT_TROPHY, stack: 1, unique: true, desc: '기념일 대회에서 1등을 하면 받는 트로피. 받침에 행사 리본이 달려 있어요. 돈으로 살 수 없어요.' },
   dex_trophy:    { name: '도감 황금 트로피', kind: 'block', block: B.DEX_TROPHY, stack: 1, unique: true, desc: '품종 도감을 모두 채운 목장만 받는 황금 트로피. 돈으로 살 수 없어요.' },
   fish_fountain: { name: '황금 잉어 분수', kind: 'block', block: B.FISH_FOUNTAIN, stack: 1, unique: true, desc: '물고기 도감을 모두 채우면 받는 분수. 황금 잉어가 물을 뿜어요. 돈으로 살 수 없어요.' },
   star_stage:    { name: '별빛 무대', kind: 'block', block: B.STAR_STAGE, stack: 1, unique: true, desc: '꾸미기 대회의 모든 주제에서 1등을 하면 받는 무대. 별이 돌고 조명이 반짝여요. 돈으로 살 수 없어요.' },

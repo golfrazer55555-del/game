@@ -18,6 +18,8 @@ export const B = {
   DEX_TROPHY: 60, FISH_FOUNTAIN: 61, STAR_STAGE: 62,
   // 0.20: 경매장 섬(경매대·구름 문), 계절 장식
   AUCTION_DESK: 63, CLOUD_GATE: 64, CHERRY_TREE: 65, PARASOL: 66, PUMPKIN_LANTERN: 67, MAPLE_TREE: 68, SNOWMAN: 69, XMAS_TREE: 70,
+  // 0.22: 기념 대회 우승 트로피
+  EVENT_TROPHY: 71,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -129,6 +131,8 @@ def(B.STATUE_RAINBOW, { shape: 'model', solid: true, opaque: false, hard: 1.2, d
 def(B.CRYSTAL, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'crystal', name: '은하수 수정탑', decor: 'crystal',
   boxes: [[2, 0, 2, 14, 4, 14, T.STONE], [4, 4, 4, 12, 6, 12, T.METAL]] });
 // 0.18 보상 장식
+def(B.EVENT_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'event_trophy', name: '기념 트로피', decor: 'evtrophy',
+  boxes: [[3, 0, 3, 13, 5, 13, T.PLANKS]] });
 def(B.DEX_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'dex_trophy', name: '도감 황금 트로피', decor: 'trophy',
   boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
 def(B.FISH_FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'fish_fountain', name: '황금 잉어 분수', decor: 'carp',
@@ -151,7 +155,8 @@ def(B.XMAS_TREE, { shape: 'model', solid: true, opaque: false, hard: 1, drop: 'x
 def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, drop: 'kitchen', name: '조리대' });
 
 // ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
-def(B.AUCTION, { tiles: [T.AUCTION_TOP, T.AUCTION_SIDE, T.PLANKS], hard: 1.5, drop: 'auction_hall', name: '경매장' });
+// 0.22: 경매장은 걸어서 지나가는 문 (지나가면 경매장 섬으로)
+def(B.AUCTION, { shape: 'model', solid: false, opaque: false, hard: 1.5, drop: 'auction_hall', name: '경매장 문', decor: 'aucgate', boxes: [] });
 def(B.STATION, { tiles: [T.STATION_TOP, T.STATION_SIDE, T.STONE], hard: 9999, name: '구름 정류장' });
 def(B.MILL, { tiles: [T.MILL_TOP, T.MILL_SIDE, T.PLANKS], hard: 1.5, drop: 'mill_house', name: '방앗간' });
 def(B.CHEST, Object.assign(BLOCKS[B.CHEST], { store: true }));
@@ -162,4 +167,11 @@ export const isStore = (id) => !!BLOCKS[id].store;
 export const isDoor = (id) => id === B.DOOR || id === B.DOOR_OPEN;
 export const isOpaque = (id) => BLOCKS[id].opaque;
 // 위에 놓을 수 있는 땅 (작물·풀은 비켜 감)
+// 0.22: 겨울에는 물이 얼어 위를 걸어 다닌다 (계절이 바뀔 때 부른다). 바뀌었으면 true
+export function setIce(on) {
+  const b = BLOCKS[B.WATER];
+  if (b.solid === !!on) return false;
+  b.solid = !!on; b.name = on ? '얼음' : '물';
+  return true;
+}
 export const isReplaceable = (id) => id === B.AIR || id === B.TALLGRASS || id === B.FLOWER || id === B.WATER;

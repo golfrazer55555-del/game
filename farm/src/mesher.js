@@ -125,7 +125,7 @@ function smallPlant(buf, tile, x, y, z, h) {
 
 // 물: 물끼리나 가려진 면은 그리지 않고, 맨 위는 조금 낮게
 function water(buf, get, wx, wy, wz, x, y, z) {
-  const top = get(wx, wy + 1, wz) === B.WATER ? 1 : 0.86;
+  const top = get(wx, wy + 1, wz) === B.WATER || BLOCKS[B.WATER].solid ? 1 : 0.86; // 겨울 얼음은 꽉 찬다
   for (const f of FACES) {
     const nb = get(wx + f.n[0], wy + f.n[1], wz + f.n[2]);
     if (nb === B.WATER || (BLOCKS[nb].opaque && f.k !== 'py')) continue;

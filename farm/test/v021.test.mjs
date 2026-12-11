@@ -56,7 +56,7 @@ test('0.21 계절 물고기', () => {
     assert.ok(ids(s).includes(id), s);
     assert.ok(!ids(s === 'winter' ? 'spring' : 'winter').includes(id));
   }
-  assert.equal(FISH.filter((f) => f.season).length, 8);
+  assert.equal(FISH.filter((f) => f.season && !f.ice).length, 8);
   assert.ok(fishTable({ season: 'summer', night: true }).some(([f]) => f.id === 'fish_eel'));
 });
 

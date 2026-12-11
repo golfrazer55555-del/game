@@ -280,6 +280,7 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 #flash.on { animation: flash 0.7s ease-out; }
 @keyframes flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
 .npc { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.row.ev-win { background: linear-gradient(90deg, rgba(240,196,64,.28), transparent); }
 .npc-face { flex: none; width: 48px; height: 48px; border: 2px solid #3a2a1a; background: #9ad0f0; image-rendering: pixelated; }
 .npc-say { position: relative; background: #fffaf0; color: #3a2a1a; border: 2px solid #3a2a1a; padding: 5px 9px; line-height: 1.5; }
 .npc-say b { display: block; font-size: 11px; color: #a0601a; }
@@ -390,7 +391,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
     <div id="emote-pick" class="panel" hidden><div class="eg"></div><div class="ep"><button id="ep-photo" class="px-btn small">기념사진</button><button id="ep-plain" class="px-btn small" hidden>표현 없이 찍기</button></div><div class="dim ek"></div></div>
     <div id="photo-count" hidden></div>
     <div id="drive-bar" class="panel" hidden>
-      <div class="dr"><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-off" class="px-btn small">내리기</button></div>
+      <div class="dr"><div class="pw"><span class="dn"></span><span class="ds"></span></div><button id="drive-work" class="px-btn small"></button><button id="drive-zin" class="px-btn small" title="가까이">🔍+</button><button id="drive-zout" class="px-btn small" title="멀리">🔍−</button><button id="drive-off" class="px-btn small">내리기</button></div>
       <div class="dr" id="drive-tasks"><button class="px-btn small dt" data-t="1">거두기</button><button class="px-btn small dt" data-t="2">갈기</button><button class="px-btn small dt" data-t="4">물주기</button><button class="px-btn small dt" data-t="8">심기</button><button id="drive-seed" class="px-btn small"></button></div>
     </div>
     <div id="hotbar-name"></div>

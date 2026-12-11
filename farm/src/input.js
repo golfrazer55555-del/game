@@ -10,6 +10,7 @@ export class Input {
     this.useQueued = false;
     this.useHeld = false;
     this.wheel = 0;
+    this.pinch = 0; // 두 손가락 벌린 거리(px, 벌리면 +)
     this.keys = new Set();
     this.locked = false;
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -89,8 +90,11 @@ export class Input {
         }
       }
     }, { passive: false });
+    // 0.22: 두 손가락 벌리기·오므리기 (농기계 시야 확대·축소)
+    const spread = () => { const v = [...looks.values()]; return v.length >= 2 ? Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) : 0; };
     c.addEventListener('touchmove', (e) => {
       e.preventDefault();
+      const two = looks.size >= 2, d0 = two ? spread() : 0;
       for (const t of e.changedTouches) {
         if (t.identifier === stickId) {
           let dx = t.clientX - sx, dy = t.clientY - sy;
@@ -103,10 +107,12 @@ export class Input {
           const dx = t.clientX - o.x, dy = t.clientY - o.y;
           o.moved += Math.abs(dx) + Math.abs(dy);
           o.x = t.clientX; o.y = t.clientY;
+          if (two) continue; // 두 손가락은 둘러보기 대신 확대·축소
           this.look.dx += dx * 0.0062 * this.sens;
           this.look.dy += dy * 0.0062 * this.sens;
         }
       }
+      if (two) this.pinch += spread() - d0;
     }, { passive: false });
     const end = (e) => {
       for (const t of e.changedTouches) {
@@ -170,4 +176,5 @@ export class Input {
   takeLook() { const l = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = 0; this.look.dy = 0; return l; }
   takeUse() { const u = this.useQueued; this.useQueued = false; return u; }
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
+  takePinch() { const v = this.pinch; this.pinch = 0; return v; }
 }
