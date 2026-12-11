@@ -328,6 +328,7 @@ export class Game {
     this.animals.populate();
     for (const a of this.animals.list) if (a.tamed) this.addDex(a, true);
     this.world.markAllDirty();
+    if (this.chunks) for (const id of this.chunks.keys()) this.world.dirty.add(id);
   }
 
   load(s) {
@@ -338,6 +339,7 @@ export class Game {
     const w = new World();
     w.load(s.world);
     this.world = w;
+    if (this.chunks) for (const id of this.chunks.keys()) w.dirty.add(id); // 전 세계의 그림도 지운다
     this.spawn = s.spawn;
     this.makeMe(s.coins, s.bed);
     this.loadPlayers(s.players);
@@ -742,6 +744,7 @@ export class Game {
   // ───── 청크 ─────
   buildAllChunks() {
     this.world.markAllDirty();
+    for (const id of this.chunks.keys()) this.world.dirty.add(id); // 비게 된 청크도 지운다
     this.flushChunks(Infinity);
   }
   flushChunks(limit) {

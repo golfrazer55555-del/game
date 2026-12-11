@@ -9,6 +9,7 @@ export const SKY = {
   R: 3.2,          // 고리 가운데에서 이만큼 안에 들어오면 건넨다
   Y: [42, 50],     // 고리 높이 (섬보다 훨씬 위: 나는 농기계로만 닿는다)
   MIN_D: 32,       // 고향섬에서 적어도 이만큼 떨어진 곳
+  MAX_D: 90,       // 가장 먼 곳
 };
 const PLACES = ['구름 등대', '바람 우체국', '무지개 다리 쉼터', '별빛 정거장', '하늘 과수원 오두막', '솜사탕 구름집', '새털 마을', '해돋이 전망대'];
 const WHO = ['등대지기 할머니', '우체부 비둘기 아저씨', '쉼터 주인 하늘이', '정거장 역무원', '오두막 꼬마', '구름집 요리사', '새털 마을 촌장님', '전망대 사진사'];
@@ -23,10 +24,10 @@ export function makeSky(r, id, home = [64, 64]) {
   const [item, a, b] = GOODS[(r() * GOODS.length) | 0];
   const n = a + ((r() * (b - a + 1)) | 0);
   let x = 64, z = 64;
-  for (let t = 0; t < 30; t++) {
-    x = 12 + Math.floor(r() * (WORLD.SX - 24)); z = 12 + Math.floor(r() * (WORLD.SZ - 24));
-    if (Math.hypot(x - home[0], z - home[1]) >= SKY.MIN_D) break;
-  }
+  // 고향섬 둘레 SKY.MIN_D~SKY.MAX_D 칸 (0.19: 세계가 넓어져 거리로 정한다)
+  const ang = r() * Math.PI * 2, dd = SKY.MIN_D + r() * (SKY.MAX_D - SKY.MIN_D);
+  x = Math.round(home[0] + Math.cos(ang) * dd); z = Math.round(home[1] + Math.sin(ang) * dd);
+  x = Math.max(-WORLD.OX + 8, Math.min(WORLD.SX - WORLD.OX - 9, x)); z = Math.max(-WORLD.OZ + 8, Math.min(WORLD.SZ - WORLD.OZ - 9, z));
   const y = SKY.Y[0] + Math.floor(r() * (SKY.Y[1] - SKY.Y[0] + 1));
   const dist = Math.hypot(x - home[0], z - home[1]);
   const reward = Math.round((PRICES[item] * n * 2.5 + 150 + dist * 4) / 10) * 10;

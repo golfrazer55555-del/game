@@ -2,7 +2,11 @@
 import { MUTANTS } from './mutants.js';
 import { WEAR } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
-export const WORLD = { SX: 128, SY: 64, SZ: 128, CHUNK: 16 };
+// 세계 크기 (0.19: 128×128 → 512×512). OX·OZ: 원래 세계(0~127)가 가운데에 오도록 밀어 둔 칸 수.
+// 바깥에서 쓰는 좌표는 그대로이고 -OX ~ SX-OX-1 까지 쓸 수 있다 (고향섬 64,64에서 사방으로 250칸쯤)
+export const WORLD = { SX: 512, SY: 64, SZ: 512, CHUNK: 16, OX: 192, OZ: 192 };
+// 0.18까지의 세계 크기 (예전 저장 파일 읽기)
+export const OLD_WORLD = { SX: 128, SY: 64, SZ: 128, OX: 0, OZ: 0 };
 
 export const TIME = {
   DAY: 600,            // 하루 길이(초)

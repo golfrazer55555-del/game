@@ -1,5 +1,5 @@
 // 복셀 세계: 블록 배열 + 작물 + 젖은 밭
-import { WORLD, CROP, FACILITY, TROUGH } from './config.js';
+import { WORLD, OLD_WORLD, CROP, FACILITY, TROUGH } from './config.js';
 import { B, BLOCKS, isStore } from './blocks.js';
 import { bytesToB64, b64ToBytes } from './util.js';
 import { Inventory, ITEMS } from './items.js';
@@ -22,9 +22,14 @@ export function cropYield(kind, r = Math.random) {
   return [];
 }
 
-const { SX, SY, SZ, CHUNK } = WORLD;
-const GRASS_RATE = 2000; // 초당 살피는 칸 수 (흙 한 칸이 풀이 되기까지 평균 5분쯤)
+const { SX, SY, SZ, CHUNK, OX, OZ } = WORLD;
+const GRASS_RATE = 2000 / (128 * 128); // 넓이 한 칸당 초당 살피는 칸 수 (흙 한 칸이 풀이 되기까지 평균 5분쯤)
 export const CX = SX / CHUNK, CY = SY / CHUNK, CZ = SZ / CHUNK;
+const OCX = OX / CHUNK, OCZ = OZ / CHUNK;
+// 바깥 좌표 범위 (x: X0 이상 X1 미만)
+export const X0 = -OX, X1 = SX - OX, Z0 = -OZ, Z1 = SZ - OZ;
+const fl = Math.floor;
+const md = (v) => ((v % CHUNK) + CHUNK) % CHUNK;
 
 export class World {
   constructor() {
@@ -40,11 +45,11 @@ export class World {
     this.dirty = new Set();   // 다시 그려야 할 청크 번호
     this.net = null;          // 같이하기 방장: 참가자에게 보내야 할 청크 번호 (Set)
   }
-  idx(x, y, z) { return (y * SZ + z) * SX + x; }
-  inside(x, y, z) { return x >= 0 && y >= 0 && z >= 0 && x < SX && y < SY && z < SZ; }
+  idx(x, y, z) { return (y * SZ + z + OZ) * SX + x + OX; }
+  inside(x, y, z) { return x >= X0 && y >= 0 && z >= Z0 && x < X1 && y < SY && z < Z1; }
   get(x, y, z) {
-    if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return B.AIR;
-    return this.blocks[(y * SZ + z) * SX + x];
+    if (x < X0 || y < 0 || z < Z0 || x >= X1 || y >= SY || z >= Z1) return B.AIR;
+    return this.blocks[(y * SZ + z + OZ) * SX + x + OX];
   }
   solidAt(x, y, z) { return BLOCKS[this.get(x, y, z)].solid; }
   set(x, y, z, v) {
@@ -64,8 +69,14 @@ export class World {
     else if (!this.chests.has(i)) this.chests.set(i, new Inventory());
     if (v === B.FARM || v === B.FARM_WET) this.farms.add(i); else this.farms.delete(i);
     if (v === B.APPLE_LEAVES) this.fruit.add(i); else this.fruit.delete(i);
+    if (v !== B.AIR) this.grow(x, z);
     this.markDirty(x, y, z);
     return true;
+  }
+  // 무언가 놓인 넓이 (풀 퍼지기를 이 안에서만 살핀다)
+  grow(x, z) {
+    const b = this.bounds || (this.bounds = [x, x, z, z]);
+    if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (z < b[2]) b[2] = z; if (z > b[3]) b[3] = z;
   }
   // 장식이 바라보는 쪽 (r: 0~3, 90도씩). 장식 블록에만
   setFacing(x, y, z, r) {
@@ -76,21 +87,22 @@ export class World {
   }
   facingAt(x, y, z) { const f = this.inside(x, y, z) ? this.facing.get(this.idx(x, y, z)) : undefined; return f === undefined ? null : f; }
   markDirty(x, y, z) {
-    const cx = (x / CHUNK) | 0, cy = (y / CHUNK) | 0, cz = (z / CHUNK) | 0;
+    const cx = fl(x / CHUNK), cy = fl(y / CHUNK), cz = fl(z / CHUNK);
     this.dirty.add(chunkId(cx, cy, cz));
     if (this.net) this.net.add(chunkId(cx, cy, cz));
     // 경계 블록이면 옆 청크도 (면 가림·그늘이 바뀐다)
-    const lx = x % CHUNK, ly = y % CHUNK, lz = z % CHUNK;
-    if (lx === 0 && cx > 0) this.dirty.add(chunkId(cx - 1, cy, cz));
-    if (lx === CHUNK - 1 && cx < CX - 1) this.dirty.add(chunkId(cx + 1, cy, cz));
-    if (ly === 0 && cy > 0) this.dirty.add(chunkId(cx, cy - 1, cz));
-    if (ly === CHUNK - 1 && cy < CY - 1) this.dirty.add(chunkId(cx, cy + 1, cz));
-    if (lz === 0 && cz > 0) this.dirty.add(chunkId(cx, cy, cz - 1));
-    if (lz === CHUNK - 1 && cz < CZ - 1) this.dirty.add(chunkId(cx, cy, cz + 1));
+    const lx = md(x), ly = md(y), lz = md(z);
+    const near = (a, b, c) => { if (chunkOk(a, b, c)) this.dirty.add(chunkId(a, b, c)); };
+    if (lx === 0) near(cx - 1, cy, cz);
+    if (lx === CHUNK - 1) near(cx + 1, cy, cz);
+    if (ly === 0) near(cx, cy - 1, cz);
+    if (ly === CHUNK - 1) near(cx, cy + 1, cz);
+    if (lz === 0) near(cx, cy, cz - 1);
+    if (lz === CHUNK - 1) near(cx, cy, cz + 1);
   }
   // 모양은 그대로인데 속(상자에 든 물건 등)이 바뀐 칸: 같이하기 참가자에게만 알린다
   touch(x, y, z) {
-    if (this.net && this.inside(x, y, z)) this.net.add(chunkId((x / CHUNK) | 0, (y / CHUNK) | 0, (z / CHUNK) | 0));
+    if (this.net && this.inside(x, y, z)) this.net.add(chunkId(fl(x / CHUNK), fl(y / CHUNK), fl(z / CHUNK)));
   }
 
   // ───── 같이하기: 청크를 보낼 꼴로 묶고 풀기 ─────
@@ -98,7 +110,7 @@ export class World {
   packChunks(ids) {
     const want = new Map();
     for (const id of ids) want.set(id, [id, '', [], [], [], []]);
-    const cidOf = (i) => { const [x, y, z] = this.xyz(i); return chunkId((x / CHUNK) | 0, (y / CHUNK) | 0, (z / CHUNK) | 0); };
+    const cidOf = (i) => { const [x, y, z] = this.xyz(i); return chunkId(fl(x / CHUNK), fl(y / CHUNK), fl(z / CHUNK)); };
     for (const [i, c] of this.crops) { const e = want.get(cidOf(i)); if (e) e[2].push([i, c.kind, c.stage]); }
     for (const [i, t] of this.troughs) { const e = want.get(cidOf(i)); if (e) e[3].push([i, t]); }
     for (const [i, c] of this.chests) { const e = want.get(cidOf(i)); if (e && c.slots.some(Boolean)) e[4].push([i, c.slots]); }
@@ -121,7 +133,7 @@ export class World {
     const [cx, cy, cz] = chunkXYZ(id);
     const bytes = b64ToBytes(b64);
     let p = 0, v = 0, left = 0;
-    const inChunk = (i) => { const [x, y, z] = this.xyz(i); return ((x / CHUNK) | 0) === cx && ((y / CHUNK) | 0) === cy && ((z / CHUNK) | 0) === cz; };
+    const inChunk = (i) => { const [x, y, z] = this.xyz(i); return fl(x / CHUNK) === cx && fl(y / CHUNK) === cy && fl(z / CHUNK) === cz; };
     for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
       if (left <= 0) {
         v = bytes[p++];
@@ -145,7 +157,21 @@ export class World {
     }
     this.dirty.add(id);
   }
-  markAllDirty() { for (let i = 0; i < CX * CY * CZ; i++) this.dirty.add(i); }
+  // 블록이 있는 청크만 (빈 하늘 청크는 그릴 것이 없다). 넓이(bounds)도 다시 잰다
+  markAllDirty() {
+    const b = this.blocks, n = SX * SZ;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < b.length; i++) {
+      if (!b[i]) continue;
+      const ix = i % SX, iz = ((i / SX) | 0) % SZ, iy = (i / n) | 0;
+      this.dirty.add((((iy / CHUNK) | 0) * CZ + ((iz / CHUNK) | 0)) * CX + ((ix / CHUNK) | 0));
+      if (ix < x0) x0 = ix; if (iz < z0) z0 = iz; if (iz > z1) z1 = iz;
+      const end = ix - (ix % CHUNK) + CHUNK - 1; // 같은 청크 줄의 나머지는 건너뛴다
+      if (end > x1) x1 = end;
+      i += end - ix;
+    }
+    this.bounds = x0 <= x1 ? [x0 - OX, x1 - OX, z0 - OZ, z1 - OZ] : null;
+  }
 
   crop(x, y, z) { return this.get(x, y, z) === B.CROP ? this.crops.get(this.idx(x, y, z)) : null; }
   plant(x, y, z, kind, stage = 0) {
@@ -287,10 +313,15 @@ export class World {
   // 풀 번짐: 풀 옆의 흙은 천천히 풀이 되고, 덮인 풀은 흙이 된다 (무작위로 몇 칸씩 살핀다)
   spreadGrass(dt, r = Math.random) {
     const Y0 = 16, Y1 = 52;
-    const n = Math.min(20000, Math.round(dt * GRASS_RATE));
+    const bd = this.bounds;
+    if (!bd) return 0;
+    // 무언가 놓인 넓이(둘레 한 칸 더)만 살핀다: 세계가 넓어져도 풀이 자라는 빠르기는 같다
+    const bx = bd[0] - 1, bz = bd[2] - 1, w = bd[1] - bd[0] + 3, d = bd[3] - bd[2] + 3;
+    const n = Math.min(20000, Math.round(dt * GRASS_RATE * w * d));
     let changed = 0;
     for (let k = 0; k < n; k++) {
-      const x = (r() * SX) | 0, y = Y0 + ((r() * (Y1 - Y0)) | 0), z = (r() * SZ) | 0;
+      const x = bx + ((r() * w) | 0), y = Y0 + ((r() * (Y1 - Y0)) | 0), z = bz + ((r() * d) | 0);
+      if (!this.inside(x, y, z)) continue;
       const id = this.blocks[this.idx(x, y, z)];
       if (id !== B.DIRT && id !== B.GRASS) continue;
       const above = BLOCKS[this.get(x, y + 1, z)];
@@ -305,7 +336,7 @@ export class World {
     return changed;
   }
 
-  xyz(i) { const x = i % SX, z = ((i / SX) | 0) % SZ, y = (i / (SX * SZ)) | 0; return [x, y, z]; }
+  xyz(i) { const x = i % SX, z = ((i / SX) | 0) % SZ, y = (i / (SX * SZ)) | 0; return [x - OX, y, z - OZ]; }
 
   // 작물 자라기, 밭 마르기. 바뀐 것이 있으면 true
   tick(dt, now) {
@@ -353,6 +384,7 @@ export class World {
       i += n;
     }
     return {
+      dims: [SX, SY, SZ, OX, OZ], // 0.19: 세계 크기 (없으면 0.18까지의 128×64×128)
       blocks: bytesToB64(Uint8Array.from(out)),
       crops: [...this.crops].map(([k, c]) => [k, c.kind, c.stage, Math.round(c.t)]),
       wet: [...this.wet].map(([k, t]) => [k, Math.round(t)]),
@@ -363,16 +395,32 @@ export class World {
   }
   load(o) {
     const bytes = b64ToBytes(o.blocks);
+    // 저장된 세계 크기: 지금과 다르면 (예전 128×128 세계) 같은 바깥 좌표에 옮겨 담는다
+    const dm = Array.isArray(o.dims) && o.dims.length === 5 ? o.dims : [OLD_WORLD.SX, OLD_WORLD.SY, OLD_WORLD.SZ, OLD_WORLD.OX, OLD_WORLD.OZ];
+    const [sx, sy, sz, ox, oz] = dm;
+    const same = sx === SX && sy === SY && sz === SZ && ox === OX && oz === OZ;
+    if (!same && (sy > SY || -ox < X0 || -oz < Z0 || sx - ox > X1 || sz - oz > Z1)) throw new Error('저장된 세계가 지금 세계보다 커요');
+    const src = same ? this.blocks : new Uint8Array(sx * sy * sz);
     let p = 0, i = 0;
-    const b = this.blocks;
-    while (p < bytes.length && i < b.length) {
+    while (p < bytes.length && i < src.length) {
       const v = bytes[p++];
       let n = 0, s = 0, c;
       do { c = bytes[p++]; n |= (c & 0x7f) << s; s += 7; } while (c & 0x80);
-      b.fill(v, i, Math.min(b.length, i + n));
+      src.fill(v, i, Math.min(src.length, i + n));
       i += n;
     }
-    if (i !== b.length) throw new Error('세계 데이터 길이가 맞지 않습니다');
+    if (i !== src.length) throw new Error('세계 데이터 길이가 맞지 않습니다');
+    const b = this.blocks;
+    let conv = (k) => k;
+    if (!same) {
+      b.fill(0);
+      for (let y = 0; y < sy; y++) for (let z = 0; z < sz; z++) {
+        const from = (y * sz + z) * sx, to = this.idx(-ox, y, z - oz);
+        b.set(src.subarray(from, from + sx), to);
+      }
+      conv = (k) => { const x = k % sx, z = ((k / sx) | 0) % sz, y = (k / (sx * sz)) | 0; return this.idx(x - ox, y, z - oz); };
+      for (const key of ['crops', 'wet', 'troughs', 'chests', 'facing']) if (Array.isArray(o[key])) o = { ...o, [key]: o[key].map((e) => [conv(e[0]), ...e.slice(1)]) };
+    }
     this.crops.clear(); this.wet.clear(); this.troughs.clear(); this.chests.clear(); this.farms.clear(); this.fruit.clear(); this.facing.clear();
     for (const k of Object.values(FAC)) this[k].clear();
     for (const [k, kind, stage, t] of o.crops || []) if (b[k] === B.CROP && CROP[kind]) this.crops.set(k, { kind, stage, t });
@@ -380,19 +428,25 @@ export class World {
     for (const [k, t] of o.troughs || []) if (b[k] === B.TROUGH && t && typeof t === 'object') this.troughs.set(k, t);
     for (const [k, slots] of o.chests || []) if (isStore(b[k])) this.chests.set(k, Inventory.from({ slots }));
     for (const [k, r] of o.facing || []) if (BLOCKS[b[k]] && BLOCKS[b[k]].decor) this.facing.set(k, r & 3);
-    for (let k = 0; k < b.length; k++) {
-      const v = b[k];
-      if (FAC[v]) this[FAC[v]].add(k);
-      if (v === B.TROUGH && !this.troughs.has(k)) this.troughs.set(k, {});
-      else if (isStore(v) && !this.chests.has(k)) this.chests.set(k, new Inventory());
-      else if (v === B.FARM || v === B.FARM_WET) this.farms.add(k);
-      else if (v === B.APPLE_LEAVES) this.fruit.add(k);
+    this.markAllDirty(); // 블록이 있는 넓이(bounds)를 잰다: 아래는 그 안만 살핀다 (세계가 넓어도 빠르게)
+    const bd = this.bounds;
+    if (bd) for (let y = 0; y < SY; y++) for (let z = bd[2]; z <= bd[3]; z++) {
+      const row = this.idx(0, y, z);
+      for (let x = bd[0]; x <= bd[1]; x++) {
+        const k = row + x, v = b[k];
+        if (!v) continue;
+        if (FAC[v]) this[FAC[v]].add(k);
+        if (v === B.TROUGH && !this.troughs.has(k)) this.troughs.set(k, {});
+        else if (isStore(v) && !this.chests.has(k)) this.chests.set(k, new Inventory());
+        else if (v === B.FARM || v === B.FARM_WET) this.farms.add(k);
+        else if (v === B.APPLE_LEAVES) this.fruit.add(k);
+        else if (v === B.CROP && !this.crops.has(k)) b[k] = B.AIR; // 작물 정보가 없는 작물 블록은 지운다
+      }
     }
-    // 작물 정보가 없는 작물 블록은 지운다
-    for (let k = 0; k < b.length; k++) if (b[k] === B.CROP && !this.crops.has(k)) b[k] = B.AIR;
-    this.markAllDirty();
   }
 }
 
-export function chunkId(cx, cy, cz) { return (cy * CZ + cz) * CX + cx; }
-export function chunkXYZ(id) { return [id % CX, (id / (CX * CZ)) | 0, ((id / CX) | 0) % CZ]; }
+// 청크 좌표는 바깥 좌표 기준 (음수일 수 있다). 번호는 0부터
+export function chunkId(cx, cy, cz) { return (cy * CZ + cz + OCZ) * CX + cx + OCX; }
+export function chunkXYZ(id) { return [(id % CX) - OCX, (id / (CX * CZ)) | 0, (((id / CX) | 0) % CZ) - OCZ]; }
+export const chunkOk = (cx, cy, cz) => cx >= -OCX && cx < CX - OCX && cy >= 0 && cy < CY && cz >= -OCZ && cz < CZ - OCZ;

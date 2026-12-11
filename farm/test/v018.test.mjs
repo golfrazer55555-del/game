@@ -56,7 +56,8 @@ test('0.18 하늘 배달: 하늘 높이, 고향섬에서 멀리, 저장해도 �
     const o = makeSky(r, i);
     assert.ok(skyOk(o) && o.reward > 0 && o.n > 0);
     assert.ok(o.pos[1] >= SKY.Y[0] && o.pos[1] <= SKY.Y[1] + 1, 'y');
-    assert.ok(o.pos[0] > 0 && o.pos[0] < 128 && o.pos[2] > 0 && o.pos[2] < 128, 'in world');
+    const dd = Math.hypot(o.pos[0] - 64.5, o.pos[2] - 64.5);
+    assert.ok(dd >= SKY.MIN_D - 1 && dd <= SKY.MAX_D + 1, 'distance ' + dd);
     assert.ok(nearSky(o, [o.pos[0], o.pos[1] - 0.8, o.pos[2]]) && !nearSky(o, [o.pos[0], o.pos[1] - 10, o.pos[2]]));
   }
   const b = new Board();

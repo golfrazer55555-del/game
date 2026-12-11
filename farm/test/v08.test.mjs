@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { World } from '../src/world.js';
+import { World, chunkId } from '../src/world.js';
 import { B, BLOCKS } from '../src/blocks.js';
 import { Inventory } from '../src/items.js';
 import { meshChunk, decorFacing } from '../src/mesher.js';
@@ -87,12 +87,12 @@ test('장식 방향: 블록이 바뀌면 지워지고, 청크로 보내고 저�
   assert.ok(w.setFacing(3, 11, 3, -1));
   assert.equal(w.facingAt(3, 11, 3), 3);
   // 같이하기 청크
-  const [pk] = w.packChunks([0]);
+  const [pk] = w.packChunks([chunkId(0, 0, 0)]);
   assert.deepEqual(pk[5], [[w.idx(3, 11, 3), 3]]);
   const w2 = new World();
   w2.unpackChunk(pk);
   assert.equal(w2.facingAt(3, 11, 3), 3);
-  w2.unpackChunk(w.packChunks([0])[0].slice(0, 5)); // 방향 목록이 없는 옛 꼴도 받는다
+  w2.unpackChunk(w.packChunks([chunkId(0, 0, 0)])[0].slice(0, 5)); // 방향 목록이 없는 옛 꼴도 받는다
   assert.equal(w2.facingAt(3, 11, 3), null);
   // 저장
   const w3 = new World();

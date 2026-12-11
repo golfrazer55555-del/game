@@ -9,7 +9,7 @@ import { THEMES as FASHION_THEMES } from '../fashion.js';
 import { Auction } from '../auction.js';
 import { setExtraIslands } from '../terrain.js';
 import { setExtraWild } from '../animals.js';
-import { chunkXYZ, chunkId, CX, CY, CZ } from '../world.js';
+import { chunkXYZ, chunkId, chunkOk } from '../world.js';
 import { vehicleIndex } from '../vehicles.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -148,7 +148,7 @@ export class NetClient {
       const [cx, cy, cz] = chunkXYZ(e[0]);
       for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
         const x = cx + dx, y = cy + dy, z = cz + dz;
-        if (x >= 0 && y >= 0 && z >= 0 && x < CX && y < CY && z < CZ) w.dirty.add(chunkId(x, y, z));
+        if (chunkOk(x, y, z)) w.dirty.add(chunkId(x, y, z));
       }
     }
     const s = this.g.ui.sheet;
