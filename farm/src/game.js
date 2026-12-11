@@ -126,7 +126,7 @@ export class Game {
     this.scene.add(sel);
     sel.renderOrder = 10;
     this.selBox = sel;
-    this.range = new RangeView(this.scene);
+    this.range = new RangeView(this.scene, () => this.world);
     this.chunks = new Map();
     this.drops = [];
     this.dropMats = new Map();

@@ -1,6 +1,6 @@
 // 범위 보여 주기: 시설을 놓기 전 (또는 놓은 시설을 볼 때) 닿는 넓이를 땅 위에 가상의 선으로 그린다
 import * as THREE from 'three';
-import { B } from './blocks.js';
+import { B, BLOCKS } from './blocks.js';
 import { FACILITY } from './config.js';
 
 // 범위가 있는 시설. square: 가운데에서 r칸씩 네모 · circle: 반지름 r
@@ -13,8 +13,9 @@ export const RANGE = {
 };
 
 export class RangeView {
-  constructor(scene) {
+  constructor(scene, getWorld = null) {
     this.scene = scene;
+    this.getWorld = getWorld;
     this.group = new THREE.Group();
     this.group.visible = false;
     this.group.renderOrder = 11;
@@ -46,55 +47,66 @@ export class RangeView {
     if (key === this.key) return;
     this.key = key;
     this.clear();
-    const gy = y - info.down + 0.04; // 땅 위에 살짝
+    // 칸마다 실제 땅 높이를 찾아 그 위에 그린다 (예전엔 밭 한 칸 아래에 그려져 땅속에 묻힌 듯 보였다)
+    const skip = ghost ? null : [x, y, z];
+    const H = (cx2, cz2) => this.surface(cx2, cz2, y - 1, skip) + 0.05;
     const cx = x + 0.5, cz = z + 0.5;
+    const gy = H(x, z);
+    const grid = [], fills = [];
+    const cell = (ix, iz) => {
+      const h = H(ix, iz);
+      grid.push(ix, h, iz, ix + 1, h, iz, ix + 1, h, iz, ix + 1, h, iz + 1, ix + 1, h, iz + 1, ix, h, iz + 1, ix, h, iz + 1, ix, h, iz);
+      fills.push(ix, h, iz, ix, h, iz + 1, ix + 1, h, iz + 1, ix, h, iz, ix + 1, h, iz + 1, ix + 1, h, iz);
+      return h;
+    };
     if (info.shape === 'square') {
-      const h = info.r + 0.5;
-      const pts = [];
-      const n = info.r * 2 + 1;
-      // 칸을 셀 수 있게 격자
-      for (let i = 0; i <= n; i++) {
-        const v = -h + i;
-        pts.push(cx - h, gy, cz + v, cx + h, gy, cz + v, cx + v, gy, cz - h, cx + v, gy, cz + h);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      this.group.add(new THREE.LineSegments(g, this.gridMat));
-      this.band([[cx - h, cz - h], [cx + h, cz - h], [cx + h, cz + h], [cx - h, cz + h]], gy);
+      const r = info.r, h = r + 0.5;
+      const hs = new Map();
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) hs.set(`${i},${j}`, cell(x + i, z + j));
+      const ht = (i, j) => hs.get(`${i},${j}`);
+      // 테두리: 칸마다 그 칸 높이로 (계단이 져도 땅에 붙는다)
+      const loop = [];
+      for (let i = -r; i <= r; i++) loop.push([x + i, ht(i, -r), z - r], [x + i + 1, ht(i, -r), z - r]);
+      for (let j = -r; j <= r; j++) loop.push([x + r + 1, ht(r, j), z + j], [x + r + 1, ht(r, j), z + j + 1]);
+      for (let i = r; i >= -r; i--) loop.push([x + i + 1, ht(i, r), z + r + 1], [x + i, ht(i, r), z + r + 1]);
+      for (let j = r; j >= -r; j--) loop.push([x - r, ht(-r, j), z + j + 1], [x - r, ht(-r, j), z + j]);
+      this.band(loop);
       // 네 귀퉁이 기둥: 멀리서도 넓이가 보이게
-      if (!depth) for (const [px, pz] of [[cx - h, cz - h], [cx + h, cz - h], [cx + h, cz + h], [cx - h, cz + h]]) {
+      if (!depth) for (const [i, j, px, pz] of [[-r, -r, cx - h, cz - h], [r, -r, cx + h, cz - h], [r, r, cx + h, cz + h], [-r, r, cx - h, cz + h]]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), this.bandMat);
-        post.position.set(px, gy + 0.6, pz);
+        post.position.set(px, ht(i, j) + 0.6, pz);
         this.group.add(post);
       }
-      const fill = new THREE.Mesh(new THREE.PlaneGeometry(h * 2, h * 2), this.fillMat);
-      fill.rotation.x = -Math.PI / 2; fill.position.set(cx, gy, cz);
-      this.group.add(fill);
     } else {
-      const pts = [], N = 72;
-      for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pts.push(cx + Math.cos(a) * info.r, gy, cz + Math.sin(a) * info.r); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const ring = [];
-      for (let i = 0; i < N; i++) ring.push([pts[i * 3], pts[i * 3 + 2]]);
-      this.band(ring, gy);
+      const r = info.r, R = Math.ceil(r);
+      for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (Math.hypot(i, j) <= r) cell(x + i, z + j);
+      const N = 72, ring = [];
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2, px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r;
+        ring.push([px, H(Math.floor(px), Math.floor(pz)), pz]);
+      }
+      this.band(ring);
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+        const [px, py, pz] = ring[i * 9];
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), this.bandMat);
-        post.position.set(cx + Math.cos(a) * info.r, gy + 0.6, cz + Math.sin(a) * info.r);
+        post.position.set(px, py + 0.6, pz);
         this.group.add(post);
       }
       // 높이도 조금 보여 준다 (위아래 몇 칸까지 닿는지): 같은 원을 흐리게 위·아래에
       for (const dy of [-2, 2]) {
-        const g2 = g.clone();
-        const p = g2.attributes.position;
-        for (let i = 0; i < p.count; i++) p.setY(i, gy + dy);
+        const pts = [];
+        for (const [px, , pz] of ring) pts.push(px, gy + dy, pz);
+        const g2 = new THREE.BufferGeometry();
+        g2.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
         this.group.add(new THREE.LineLoop(g2, this.gridMat));
       }
-      const fill = new THREE.Mesh(new THREE.CircleGeometry(info.r, 48), this.fillMat);
-      fill.rotation.x = -Math.PI / 2; fill.position.set(cx, gy, cz);
-      this.group.add(fill);
     }
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
+    this.group.add(new THREE.LineSegments(gg, this.gridMat));
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(fills, 3));
+    this.group.add(new THREE.Mesh(fg, this.fillMat));
     if (ghost) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.ghostMat);
       m.position.set(cx, y + 0.5, cz);
@@ -107,19 +119,21 @@ export class RangeView {
     for (const o of this.group.children) if (!o.renderOrder) o.renderOrder = 11;
   }
 
-  // 닫힌 선을 따라 땅 위에 굵은 띠 (어두운 테 + 밝은 띠)
-  band(pts, y) {
+  // 닫힌 선을 따라 땅 위에 굵은 띠 (어두운 테 + 밝은 띠). pts: [[x, y, z], ...]
+  band(pts) {
     for (const [mat, w, dy] of [[this.shadeMat, 0.26, 0], [this.bandMat, 0.12, 0.01]]) {
       const v = [];
       const n = pts.length;
       for (let i = 0; i < n; i++) {
-        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n];
-        const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
+        const [ax, ay, az] = pts[i], [bx, by, bz] = pts[(i + 1) % n];
+        const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+        if (l < 1e-6) continue; // 계단 자리
         const nx = (-dz / l) * w / 2, nz = (dx / l) * w / 2;
         // 이음매가 비지 않게 양 끝을 띠 너비 절반만큼 늘린다
         const ex = (dx / l) * w / 2, ez = (dz / l) * w / 2;
-        const p0 = [ax - ex + nx, az - ez + nz], p1 = [ax - ex - nx, az - ez - nz], p2 = [bx + ex - nx, bz + ez - nz], p3 = [bx + ex + nx, bz + ez + nz];
-        v.push(p0[0], y + dy, p0[1], p1[0], y + dy, p1[1], p2[0], y + dy, p2[1], p0[0], y + dy, p0[1], p2[0], y + dy, p2[1], p3[0], y + dy, p3[1]);
+        const A = ay + dy, Bv = by + dy;
+        const p0 = [ax - ex + nx, A, az - ez + nz], p1 = [ax - ex - nx, A, az - ez - nz], p2 = [bx + ex - nx, Bv, bz + ez - nz], p3 = [bx + ex + nx, Bv, bz + ez + nz];
+        v.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -127,6 +141,18 @@ export class RangeView {
       m.renderOrder = mat === this.bandMat ? 12 : 11;
       this.group.add(m);
     }
+  }
+
+  // (x, z) 칸의 땅 윗면 높이: y0(땅으로 짐작되는 칸) 둘레에서 가장 높은 단단한 블록. skip: 시설 자신
+  surface(x, z, y0, skip) {
+    const w = this.getWorld && this.getWorld();
+    if (!w) return y0 + 1;
+    for (let y = y0 + 2; y >= y0 - 3; y--) {
+      if (skip && x === skip[0] && y === skip[1] && z === skip[2]) continue;
+      const b = BLOCKS[w.get(x, y, z)];
+      if (b && b.solid) return y + Math.min(1, b.height || 1);
+    }
+    return y0 + 1;
   }
 
   // 농기계: 몸 둘레 네모 (가운데 칸 기준 r칸씩)

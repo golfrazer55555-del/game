@@ -49,6 +49,8 @@ export const VARIANT_MUL = Object.fromEntries(MUTANTS.map((m) => [m.v, m.mul]));
 export const PRICES = {
   egg_gold: 90, milk_gold: 120,
   wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22,
+  // 씨앗 (0.16.2): 산 값의 절반쯤 (되팔아 남지 않게)
+  seed_wheat: 1, seed_clover: 1, seed_tomato: 2, seed_strawberry: 2, seed_pumpkin: 6,
   wheat: 3, carrot: 4, clover: 3, potato: 5, tomato: 6, strawberry: 8, pumpkin: 18, apple: 4, bread: 12, feed: 1, cake: 30,
 };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;

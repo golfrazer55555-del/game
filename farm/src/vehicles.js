@@ -20,6 +20,7 @@ function mat(hex, mats) {
   mats.push([m, hex]);
   return m;
 }
+function white2(mats) { return mat(0xeef3fa, mats); }
 function box(parent, w, h, d, m, x, y, z) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   b.position.set(x, y, z);
@@ -98,27 +99,95 @@ export function vehicleModel(id) {
     box(reel, 2.7, 0.08, 0.08, steel, 0, 0, 0);
     root.add(reel);
     spin.push({ o: reel, axis: 'x', k: -3, work: true });
-  } else { // skyfarmer: 떠다니는 원반 + 네 개의 날개
-    const white = mat(0xe8eef6, mats), blue = mat(0x4aa8e8, mats), glow = mat(0x8ff0ff, mats), glass = mat(0xbfe6ff, mats);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.8, 0.32, 16), white);
-    disc.position.set(0, 0.62, 0); root.add(disc);
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.1, 16), glow);
-    ring.position.set(0, 0.42, 0); root.add(ring);
-    box(root, 0.5, 0.14, 0.4, seatM, 0, 0.85, 0.15);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass);
-    dome.position.set(0, 0.8, -0.35); dome.scale.set(0.9, 0.7, 0.6); root.add(dome);
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      box(root, 0.08, 0.08, 1.0, blue, x * 0.6, 0.7, z * 0.6).rotation.y = x * z > 0 ? -Math.PI / 4 : Math.PI / 4;
-      const rot = new THREE.Group();
-      rot.position.set(x * 0.95, 0.88, z * 0.95);
-      box(rot, 0.9, 0.03, 0.12, blue, 0, 0, 0);
-      box(rot, 0.12, 0.03, 0.9, blue, 0, 0, 0);
-      box(rot, 0.1, 0.1, 0.1, steel, 0, -0.05, 0);
-      root.add(rot);
-      spin.push({ o: rot, axis: 'y', k: 18 * x * z });
+  } else { // skyfarmer: 구름을 타고 나는 나무 배. 구름 돛, 날개 풍차, 뒤 프로펠러, 배 밑 물뿌리개
+    const wood = mat(0xa8743f, mats), woodD = mat(0x6b4426, mats), plank = mat(0xd2a46a, mats);
+    const gold = mat(0xf0c75a, mats), sky = mat(0x5bb6ec, mats), skyD = mat(0x2f7fbf, mats);
+    const cloudA = mat(0xffffff, mats), cloudB = mat(0xdbe6f2, mats), glow = mat(0x8ff0ff, mats);
+    const soil = mat(0x6a4a2e, mats), leaf = mat(0x58c04a, mats), red = mat(0xe8564a, mats);
+    const ball = (parent, r, m, x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 7), m);
+      o.position.set(x, y, z); o.scale.set(sx, sy, sz); parent.add(o); return o;
+    };
+    // 배 밑 구름: 천천히 돈다
+    const clouds = new THREE.Group();
+    clouds.position.set(0, 0.32, 0.05);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2, r = 0.78 + (i % 2) * 0.18;
+      ball(clouds, 0.34 + (i % 3) * 0.05, i % 2 ? cloudB : cloudA, Math.cos(a) * r * 0.85, (i % 3) * 0.04, Math.sin(a) * r * 1.25, 1, 0.7, 1);
     }
-    // 물뿌리개 막대
-    box(root, 2.0, 0.06, 0.06, steel, 0, 0.36, 0.5);
+    ball(clouds, 0.55, cloudB, 0, -0.05, 0, 1.2, 0.55, 1.6);
+    root.add(clouds);
+    spin.push({ o: clouds, axis: 'y', k: 0.5 });
+    // 배 몸통: 아래로 갈수록 좁은 나무 배 (뱃머리는 앞 -z로 뾰족)
+    box(root, 0.7, 0.16, 1.9, woodD, 0, 0.5, 0.05); // 용골
+    box(root, 1.0, 0.16, 2.1, wood, 0, 0.62, 0.05);
+    box(root, 1.24, 0.18, 2.2, wood, 0, 0.77, 0.08);
+    for (const [w, y, z, l] of [[0.72, 0.62, -1.05, 0.42], [0.86, 0.77, -1.1, 0.5], [0.5, 0.62, -1.3, 0.3], [0.56, 0.77, -1.38, 0.36]]) box(root, w, y === 0.62 ? 0.16 : 0.18, l, wood, 0, y, z);
+    box(root, 0.08, 0.08, 0.8, woodD, 0, 0.98, -1.75).rotation.x = 0.35; // 뱃머리 막대 (앞으로 비스듬히)
+    box(root, 0.12, 0.12, 0.12, gold, 0, 1.12, -2.12);
+    box(root, 1.16, 0.04, 2.1, plank, 0, 0.87, 0.08); // 갑판
+    for (let i = -4; i <= 4; i++) box(root, 1.17, 0.012, 0.02, woodD, 0, 0.895, 0.08 + i * 0.23);
+    // 금빛 뱃전과 난간
+    for (const s of [-1, 1]) {
+      box(root, 0.07, 0.08, 2.24, gold, s * 0.62, 0.88, 0.08);
+      box(root, 0.05, 0.05, 1.7, woodD, s * 0.6, 1.08, 0.2);
+      for (const z of [-0.6, -0.1, 0.4, 0.9]) box(root, 0.04, 0.2, 0.04, woodD, s * 0.6, 0.98, z);
+    }
+    box(root, 1.28, 0.06, 0.06, gold, 0, 0.88, 1.19); // 고물
+    // 갑판의 작은 밭 (뒤)
+    box(root, 0.9, 0.16, 0.42, woodD, 0, 0.95, 0.88);
+    box(root, 0.82, 0.04, 0.34, soil, 0, 1.03, 0.88);
+    for (const x of [-0.28, 0, 0.28]) { box(root, 0.06, 0.14, 0.06, leaf, x, 1.11, 0.88); box(root, 0.16, 0.04, 0.06, leaf, x, 1.17, 0.88); }
+    box(root, 0.08, 0.08, 0.08, red, 0.28, 1.2, 0.9);
+    // 앉는 자리 (윗면이 엉덩이 높이)
+    box(root, 0.5, 0.08, 0.4, seatM, 0, 0.91, 0.15);
+    box(root, 0.5, 0.36, 0.06, seatM, 0, 1.1, 0.38);
+    // 앞 갑판: 조종대와 등불
+    box(root, 0.06, 0.34, 0.06, woodD, 0, 1.05, -0.4);
+    const helm = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 12), gold);
+    helm.position.set(0, 1.24, -0.38); root.add(helm);
+    box(root, 0.04, 0.3, 0.04, woodD, 0, 1.24, -0.38); box(root, 0.3, 0.04, 0.04, woodD, 0, 1.24, -0.38);
+    box(root, 0.05, 0.5, 0.05, woodD, 0, 1.15, -1.25);
+    box(root, 0.16, 0.18, 0.16, glow, 0, 1.45, -1.25);
+    box(root, 0.2, 0.04, 0.2, gold, 0, 1.56, -1.25);
+    // 돛대와 구름 돛 (사람 뒤가 아니라 앞쪽에 낮게: 뒤에서 보는 눈을 가리지 않게)
+    box(root, 0.07, 1.25, 0.07, woodD, 0, 1.5, -0.85);
+    box(root, 0.9, 0.04, 0.04, woodD, 0, 2.0, -0.85);
+    const sail = new THREE.Group();
+    sail.position.set(0, 1.64, -0.85); sail.scale.set(1.25, 1.2, 1.4);
+    for (const [x, y, r] of [[-0.3, 0.1, 0.22], [0, 0.18, 0.28], [0.3, 0.1, 0.22], [-0.16, -0.12, 0.22], [0.16, -0.12, 0.22]]) ball(sail, r, cloudA, x, y, 0, 1, 1, 0.35);
+    root.add(sail);
+    // 깃발
+    box(root, 0.3, 0.16, 0.02, sky, 0.15, 2.05, -0.85);
+    // 양 날개 + 날개 끝 풍차
+    for (const s of [-1, 1]) {
+      const wing = box(root, 0.7, 0.05, 0.46, sky, s * 0.96, 0.78, 0.15);
+      wing.rotation.z = s * 0.12;
+      box(root, 0.7, 0.03, 0.08, skyD, s * 0.96, 0.79, -0.08).rotation.z = s * 0.12;
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.44, 10), white2(mats));
+      pod.rotation.x = Math.PI / 2; pod.position.set(s * 1.32, 0.86, 0.12); root.add(pod);
+      box(root, 0.08, 0.08, 0.06, glow, s * 1.32, 0.86, 0.36);
+      const fan = new THREE.Group();
+      fan.position.set(s * 1.32, 0.86, -0.13);
+      box(fan, 0.48, 0.07, 0.02, gold, 0, 0, 0);
+      box(fan, 0.07, 0.48, 0.02, gold, 0, 0, 0);
+      box(fan, 0.08, 0.08, 0.05, woodD, 0, 0, 0);
+      root.add(fan);
+      spin.push({ o: fan, axis: 'z', k: 14 * s });
+    }
+    // 고물의 큰 프로펠러와 꼬리 날개
+    box(root, 0.08, 0.08, 0.3, woodD, 0, 0.78, 1.32);
+    const prop = new THREE.Group();
+    prop.position.set(0, 0.78, 1.48);
+    box(prop, 0.95, 0.12, 0.03, wood, 0, 0, 0);
+    box(prop, 0.12, 0.95, 0.03, wood, 0, 0, 0);
+    box(prop, 0.15, 0.15, 0.08, gold, 0, 0, 0);
+    root.add(prop);
+    spin.push({ o: prop, axis: 'z', k: 12 });
+    box(root, 0.04, 0.4, 0.34, sky, 0, 1.1, 1.08);
+    // 배 밑 물뿌리개: 빛나는 꼭지 줄
+    box(root, 1.5, 0.05, 0.05, mat(0x70767e, mats), 0, 0.46, 0.55);
+    for (let i = -3; i <= 3; i++) box(root, 0.07, 0.07, 0.07, glow, i * 0.22, 0.41, 0.55);
   }
   return { root, mats, wheels, spin, id };
 }

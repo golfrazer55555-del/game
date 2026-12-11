@@ -97,7 +97,7 @@ test('부탁(RPC): 동물·주문·경매는 번호로 보내고, 없어진 것�
   assert.equal(decodeArgs(g, RPC.craft, [1])[0], RECIPES[1]);
   assert.equal(decodeArgs(g, RPC.deliverAnimal, [3, 99]), null, '없는 동물');
   assert.equal(decodeArgs(g, RPC.bidLot, [12, 5]), null, '없는 경매');
-  assert.equal(decodeArgs(g, RPC.sell, ['seed_wheat', 3]), null, '팔 수 없는 물건');
+  assert.equal(decodeArgs(g, RPC.sell, ['hoe', 3]), null, '팔 수 없는 물건');
   assert.deepEqual(decodeArgs(g, RPC.sell, ['wheat', 2.6]), ['wheat', 3]);
   assert.equal(decodeArgs(g, RPC.chestMove, [[1, 2], 'bag', 0]), null, '잘못된 자리');
   assert.deepEqual(decodeArgs(g, RPC.sellAnimals, [[7, 99]]), [[animal]]);
