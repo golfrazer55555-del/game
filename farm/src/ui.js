@@ -19,6 +19,8 @@ import { BREEDS, MODE_NAME, DOG } from './dogs.js';
 import { FISH, BUFFS, buffTime } from './fishing.js';
 import { TASKS, TASK } from './machines.js';
 import { FLY, VEHICLE } from './vehicles.js';
+import { AWARDS, AWARD } from './awards.js';
+import { skyText } from './delivery.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -132,12 +134,13 @@ const QUICK_HELP = {
   'shop/sell': '줄을 눌러 팔 물건을 고르고 \'팔기\'를 눌러요. <b>− +</b>로 개수를 정하고(처음에는 모두), 위의 갈래로 걸러 볼 수 있어요.',
   'shop/animals': '팔 동물을 눌러 고르고 \'팔기\'. <b>등급</b> 버튼은 그 등급을 한꺼번에 고르고 다시 누르면 빼요. 이름표 단 동물은 직접 골라야 해요.',
   'shop/buy': '위의 갈래를 골라 사요. 여러 개 쌓이는 물건은 \'여러 개\'로 한꺼번에 살 수 있어요. 목장이 커지면 <b>꾸미기 · 개 · 농기계</b> 갈래가 새로 생겨요.',
-  'dex/dex': '모은 품종이에요. 아직 못 본 색은 ?로 보여요. 돌연변이 색은 번식할 때만 나와요.',
+  'dex/dex': '모은 품종이에요. 아직 못 본 색은 ?로 보여요. 돌연변이 색은 번식할 때만 나와요. 맨 위 <b>🏆 보상</b>에서 다 모으면 받는 것을 봐요.',
   'dex/mine': '내 동물 목록이에요. \'찾기\'는 나침반에 ♥로 표시하고, \'꾸미기\'에서 옷 색을 고르거나 벗겨요.',
   'dex/fishlog': '낚은 물고기 기록이에요. 낚싯대를 들고 물을 탭해 낚아요.',
   'dex/guide': '색은 두 유전자로 정해져요. 겉으로 안 보이는 <b>숨은 유전자</b>도 새끼에게 갈 수 있어요.',
   'dex/album': '찍은 사진이에요. 표현(☺) → 사진에서 찍어요.',
-  'board/orders': '마을 사람들의 주문이에요. 물건이나 조건에 맞는 동물을 보내면 코인을 받아요.',
+  'board/orders': '마을 사람들의 주문이에요. 물건이나 조건에 맞는 동물을 보내면 코인을 받아요. 아래 <b>하늘 배달</b>은 구름 농사선을 타고 하늘의 노란 고리를 지나가면 건네져요.',
+  'menu/backup': '목장 전체를 파일 하나로 만들어 두었다가 다시 불러와요. 폰을 바꾸거나 앱을 지우기 전에 만들어 두세요. 불러오기는 혼자 하기에서만 돼요.',
   'board/contest': '<b>품평회</b>: 주제에 맞는 동물을 내보내 등수를 받아요. 1등을 하면 다음 단계가 열려요. <b>꾸미기 대회</b>는 며칠마다 열리고, 주제에 어울리게 입힐수록 점수가 높아요.',
   'board/village': '코인을 기부해 마을 건물(경매장 · 방앗간)을 지어요. 조금씩 나눠 내도 돼요.',
   'auction/lots': '마을 사람들이 내놓은 동물에 값을 불러요. 마감 때 가장 높게 부른 사람이 가져가요.',
@@ -282,7 +285,7 @@ export class UI {
   }
   tick(dt) {
     this.unlockT = (this.unlockT || 0) - dt;
-    if (this.unlockT <= 0) { this.unlockT = 1; this.g.checkUnlocks(); }
+    if (this.unlockT <= 0) { this.unlockT = 1; this.g.checkUnlocks(); this.g.checkAwards(); }
     if (this.nameT > 0) { this.nameT -= dt; if (this.nameT <= 0) this.el.hotName.style.opacity = 0; }
     // 같이하기에서 바뀐 것을 받으면 다시 그린다 (누르거나 적는 중이면 끝난 뒤에)
     if (this.netDirty) {
@@ -369,7 +372,7 @@ export class UI {
     // 화면 밖이면 나침반 가장자리에 붙인다
     el.style.left = edge ? (off < 0 ? '3px' : '217px') : `${110 + off * 2}px`;
     el.style.transform = edge ? (off < 0 ? 'none' : 'translateX(-100%)') : 'translateX(-50%)';
-    const txt = `${edge ? (off < 0 ? '◀ ' : '') : '♥ '}${m.name} ${m.dist}m${edge && off > 0 ? ' ▶' : ''}`;
+    const txt = `${edge ? (off < 0 ? '◀ ' : '') : (m.icon || '♥') + ' '}${m.name} ${m.dist}m${edge && off > 0 ? ' ▶' : ''}`;
     if (el.textContent !== txt) el.textContent = txt;
   }
 
@@ -556,7 +559,7 @@ export class UI {
       shop: { title: '출하 상자', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기']] },
       dog: { title: '개', tabs: [['dog', '개']] },
       dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['fishlog', '물고기'], ['guide', '유전 안내'], ['album', '사진첩']] },
-      menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
+      menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['backup', '백업'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['backup', '백업'], ['help', '도움말']] : this.g.mode === 'host' ? [['menu', '설정'], ['room', '같이하기'], ['backup', '백업'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
       devlogin: { title: '개발자용', tabs: [['devlogin', '개발자용']] },
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
@@ -675,7 +678,7 @@ export class UI {
     body.innerHTML = '';
     const fn = {
       name: this.renderName, items: this.renderItems, gift: this.renderGift, clover: this.renderClover, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderShop, dex: this.renderDex, mine: this.renderMine,
-      menu: this.renderMenu, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContests, fashion: this.renderFashion, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
+      menu: this.renderMenu, backup: this.renderBackup, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContests, fashion: this.renderFashion, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
       village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, mill: this.renderMill, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
@@ -795,7 +798,7 @@ export class UI {
       const price = PRICES[p.id];
       const w = WEAR[p.id];
       const tags = w ? `<div class="bag-tags"><span>입는 자리: <b>${WEAR_SLOTS[w.slot]}</b></span><span>${w.dye ? '물들이기 <b>가능</b> (12색)' : '물들이기 안 돼요'}</span>${w.unique ? '<span class="gm-uniq">★ 꾸미기 대회 상품 · 돈으로 살 수 없어요</span>' : ''}</div>` : '';
-      right.innerHTML = `<div class="row"><span class="grow"><b>${esc(it.name)}</b> × ${p.n}<br><span class="dim">${esc(it.desc || describe(p.id))}</span>${tags}${price ? `<br><span class="coin"></span>${price}코인에 팔려요` : w && w.unique ? '<br><span class="dim">팔 수 없어요</span>' : ''}</span></div>`;
+      right.innerHTML = `<div class="row"><span class="grow"><b>${esc(it.name)}</b> × ${p.n}<br><span class="dim">${esc(it.desc || describe(p.id))}</span>${tags}${price ? `<br><span class="coin"></span>${price}코인에 팔려요` : (w && w.unique) || it.unique ? `${it.unique && !w ? '<div class="bag-tags"><span class="gm-uniq">★ 보상 장식 · 돈으로 살 수 없어요</span></div>' : ''}<span class="dim">팔 수 없어요</span>` : ''}</span></div>`;
       right.querySelector('.row').prepend(iconCanvas(p.id));
     } else right.innerHTML = '<div class="dim">빈 칸</div>';
     wrap.append(left, right);
@@ -957,7 +960,7 @@ export class UI {
   renderFishLog(body) {
     const log = (this.g.stats && this.g.stats.fishLog) || {};
     const got = FISH.filter((f) => log[f.id]).length;
-    body.insertAdjacentHTML('beforeend', `<div class="dim">낚싯대(출하 상자 → 사기)를 들고 물을 탭해 낚아요. 낚은 물고기: <b>${got}/${FISH.length}</b> · 모두 ${(this.g.stats && this.g.stats.fish) | 0}번 낚았어요.</div>`);
+    body.insertAdjacentHTML('beforeend', `<div class="dim">낚싯대(출하 상자 → 사기)를 들고 물을 탭해 낚아요. 낚은 물고기: <b>${got}/${FISH.length}</b> · 모두 ${(this.g.stats && this.g.stats.fish) | 0}번 낚았어요.<br>🏆 모두 낚으면(낡은 장화까지) <b>황금 잉어 분수</b> 장식과 2,000코인: ${this.g.stats && this.g.stats.awards && this.g.stats.awards.fish_all ? '<b>받았어요 ✓</b>' : `${got}/${FISH.length}`}</div>`);
     const list = document.createElement('div');
     list.className = 'list two';
     for (const f of FISH) {
@@ -1297,7 +1300,19 @@ export class UI {
       body.appendChild(grid);
     }
     body.insertAdjacentHTML('afterbegin', `<div class="dim">길들이거나 태어난 동물의 겉모습이 기록돼요. 모은 수: <b>${have}/${total}</b>.<br>
-      ${rarityHTML()}</div>`);
+      ${rarityHTML()}</div>${this.awardsHTML()}`);
+  }
+
+  // 도감·대회 보상 (0.18): 다 모으면 한 번만 받는다
+  awardsHTML() {
+    const g = this.g, got = (g.stats && g.stats.awards) || {};
+    const st = { dex: g.dex, fishLog: g.stats && g.stats.fishLog, fashionWins: g.board.fashionWins };
+    const rows = AWARDS.map((a) => {
+      const [n, t] = a.prog(st), done = !!got[a.key];
+      const items = Object.entries(a.reward.items || {}).map(([k, c]) => `${ITEMS[k].unique ? '★' : ''}${ITEMS[k].name}${c > 1 ? ' ' + c : ''}`).join(' · ');
+      return `<div class="aw${done ? ' got' : ''}"><b>${esc(a.name)}</b> <span class="dim">${done ? '받았어요 ✓' : `${n}/${t}`}</span><br><span class="dim">${a.reward.coins.toLocaleString()}코인 · ${esc(items)}</span></div>`;
+    }).join('');
+    return `<details class="awards"${Object.keys(got).length ? '' : ' open'}><summary>🏆 도감·대회 보상 <span class="dim">(${Object.keys(got).filter((k) => AWARD[k]).length}/${AWARDS.length})</span></summary><div class="aw-grid">${rows}</div><div class="dim">★ 장식은 돈으로 살 수 없어요. 같이하기에서는 들어와 있는 모두가 받아요.</div></details>`;
   }
 
   // 내 동물: 거르기·정렬·찾기
@@ -1413,6 +1428,29 @@ export class UI {
       list.appendChild(row);
     }
     body.appendChild(list);
+    this.renderSky(body);
+  }
+  // 하늘 배달 (0.18): 구름 농사선으로 하늘의 고리까지 날아가 건넨다
+  renderSky(body) {
+    const g = this.g, bd = g.board, sky = bd.sky || [];
+    if (!sky.length) return;
+    const hasShip = g.inv.count('skyfarmer') > 0;
+    body.insertAdjacentHTML('beforeend', `<h3 class="part-h" style="margin-top:12px">☁ 하늘 배달</h3><div class="dim">하늘에 떠 있는 <b>노란 고리</b>(빛기둥이 보여요)까지 <b>구름 농사선</b>을 타고 날아가 고리를 지나가면, 가방의 물건을 건네고 보상을 받아요. 농사선을 타면 나침반이 가장 가까운 고리를 가리켜요. 끝낸 자리에는 다음 날 아침 새 배달이 와요. 지금까지: <b>${bd.skyDone | 0}</b>번${hasShip ? '' : '<br><b>구름 농사선</b>(출하 상자 → 사기 → 농기계)이 있어야 해요.'}</div>`);
+    const list = document.createElement('div');
+    list.className = 'list';
+    list.style.marginTop = '6px';
+    const p = g.player.body.pos;
+    for (const o of sky) {
+      const row = document.createElement('div');
+      row.className = 'row order sky' + (o.done ? ' done' : '');
+      row.appendChild(iconCanvas(o.item));
+      const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}`).join('');
+      const d = Math.round(Math.hypot(o.pos[0] - p[0], o.pos[2] - p[2])), h = Math.round(o.pos[1] - p[1]);
+      const status = o.done ? '배달했어요! · 내일 아침 새 배달' : `가진 것 ${g.inv.count(o.item)}/${o.n} · ${d}m 떨어짐 · ${h > 0 ? `${h}칸 위` : '거의 같은 높이'}`;
+      row.insertAdjacentHTML('beforeend', `<span class="grow"><span class="dim">${esc(o.who)} · 하늘 배달</span><br><b>${esc(skyText(o))}</b><br><span class="dim">${status}</span></span><span class="money"><span class="coin"></span>${o.reward}${extra}</span>`);
+      list.appendChild(row);
+    }
+    body.appendChild(list);
   }
   renderOrderPick(body, o) {
     const g = this.g, s = this.sheet, an = g.animals;
@@ -1513,7 +1551,8 @@ export class UI {
     const g = this.g, bd = g.board, day = g.boardDay(), f = bd.fashion;
     const open = f && fashionRound(day) === f.round;
     const prizes = THEME_IDS.map((t) => { const id = FASHION_THEMES[t].prize, n = (bd.fashionWins || {})[t] || 0; return `<span class="fz${n ? ' got' : ''}" title="${esc(FASHION_THEMES[t].name)}">${esc(ITEMS[id].name)}${n ? ' ✓' : ''}</span>`; }).join('');
-    const coll = `<div class="dim" style="margin-top:8px">우승 상품 모음 (돈으로 살 수 없어요): ${prizes}</div>`;
+    const [fw, ft] = AWARD.fashion_all.prog({ fashionWins: bd.fashionWins }), fdone = g.stats.awards && g.stats.awards.fashion_all;
+    const coll = `<div class="dim" style="margin-top:8px">우승 상품 모음 (돈으로 살 수 없어요): ${prizes}<br>🏆 모든 주제에서 1등을 하면 <b>별빛 무대</b> 장식: ${fdone ? '<b>받았어요 ✓</b>' : `<b>${fw}/${ft}</b>`}</div>`;
     if (!open) {
       const d = daysToFashion(day);
       body.insertAdjacentHTML('beforeend', `<div class="contest-head"><b>👗 꾸미기 대회</b><br><span class="dim">지금은 열리지 않았어요. 다음 대회는 <b>${d === 1 ? '내일 아침' : `${d}일 뒤`}</b> 열려요 (${FASHION.EVERY}일마다 ${FASHION.DAYS}일 동안). 주제에 어울리는 옷을 미리 모아 두세요!</span></div>`);
@@ -1926,6 +1965,61 @@ export class UI {
     body.querySelector('#m-tips').addEventListener('click', () => { g.tips = {}; this.close(); this.toast('처음 안내를 다시 보여 줄게요.', 'good'); g.tip('welcome', '구름섬 목장 안내', '왼쪽 위 <b>목표</b>를 하나씩 따라가 보세요. 새로운 것을 처음 만나면 이런 안내가 다시 나와요.'); });
     body.querySelector('#m-title').addEventListener('click', () => this.leaveAsk());
   }
+  // ───── 목장 백업 (0.18) ─────
+  renderBackup(body) {
+    const g = this.g, single = g.mode === 'single';
+    body.innerHTML = `<div class="dim">목장 전체(땅·동물·가방·코인·도감)를 <b>파일 하나</b>로 만들어 두었다가, 폰을 바꾸거나 앱을 지웠을 때 다시 불러올 수 있어요.<br>
+      ${g.input.touch ? '파일은 <b>파일 › Documents › 구름섬 목장 › 백업</b> 폴더에 생겨요. 앱을 지워도 남아요. 새 폰으로 옮기려면 이 파일을 카카오톡·드라이브 등으로 보내 두세요.' : '파일은 내려받기 폴더에 생겨요.'}</div>
+      <div class="menu-col" style="margin-top:10px">
+        <button class="px-btn primary" id="bk-make">백업 파일 만들기</button>
+        <button class="px-btn" id="bk-pick" ${single ? '' : 'disabled'}>백업 파일 골라서 불러오기</button>
+        <input type="file" id="bk-file" accept=".json,application/json,text/plain" hidden>
+      </div>
+      <div id="bk-msg" class="dim" style="margin-top:6px">${single ? '' : '불러오기는 혼자 하기에서만 돼요 (방을 닫고 혼자 하기에서).'}</div>
+      <div id="bk-list" style="margin-top:8px"></div>`;
+    const msg = body.querySelector('#bk-msg');
+    const ask = async (obj, label) => {
+      if (!obj) { msg.textContent = '구름섬 목장 백업 파일이 아니에요 (깨졌거나 다른 파일).'; return; }
+      const day = Math.floor((obj.time || 0) / TIME.DAY) + 1, n = Array.isArray(obj.animals) ? obj.animals.filter((a) => a.tamed).length : 0;
+      const when = obj.savedAt ? new Date(obj.savedAt).toLocaleString() : '알 수 없음';
+      if (!confirm(`「${label}」 백업을 불러올까요?\n${day}일차 · 동물 ${n}마리 · ${(obj.coins | 0).toLocaleString()}코인 (${when} 저장)\n\n지금 목장은 이 백업으로 바뀌어요. 지금 목장도 남기고 싶으면 먼저 '백업 파일 만들기'를 눌러 두세요.`)) return;
+      const r = await g.importBackup(obj);
+      msg.textContent = r.msg;
+      this.toast(r.msg, r.ok ? 'good' : undefined, 4);
+    };
+    body.querySelector('#bk-make').addEventListener('click', async (e) => {
+      e.target.disabled = true; msg.textContent = '만드는 중…';
+      const r = await g.exportBackup();
+      msg.textContent = r.msg; e.target.disabled = false;
+      if (r.ok) this.toast('백업 파일을 만들었어요.', 'good');
+      fill();
+    });
+    const file = body.querySelector('#bk-file');
+    body.querySelector('#bk-pick').addEventListener('click', () => file.click());
+    file.addEventListener('change', () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => ask(g.parseBackup(String(rd.result || '')), f.name);
+      rd.onerror = () => { msg.textContent = '파일을 읽지 못했어요.'; };
+      rd.readAsText(f);
+      file.value = '';
+    });
+    // 이 폰에 만든 백업 (앱에서만)
+    const list = body.querySelector('#bk-list');
+    const fill = async () => {
+      const files = (await g.listBackups()).slice(0, 8);
+      if (!files.length) { list.innerHTML = ''; return; }
+      list.innerHTML = `<h3 class="part-h">이 폰의 백업 파일</h3><div class="list">${files.map((f, i) => `<div class="row"><span class="grow">${esc(f.name)}${f.mtime ? `<br><span class="dim">${new Date(f.mtime).toLocaleString()}</span>` : ''}</span><button class="px-btn small" data-bk="${i}" ${single ? '' : 'disabled'}>불러오기</button></div>`).join('')}</div>`;
+      list.querySelectorAll('[data-bk]').forEach((b) => b.addEventListener('click', async () => {
+        const f = files[+b.dataset.bk];
+        let obj = null;
+        try { obj = await g.readBackupFile(f.name); } catch { /* 아래에서 알린다 */ }
+        ask(obj, f.name);
+      }));
+    };
+    fill();
+  }
   // ───── 개발자 월드 ─────
   renderDevLogin(body) {
     body.innerHTML = `<div class="dim">시험용 세계예요. 혼자 하기 세계와 따로 저장되고, 코인이 아주 많고 시간·날씨·동물을 마음대로 바꿀 수 있어요.</div>
@@ -2139,6 +2233,12 @@ export class UI {
       <h3>동물 꾸미기</h3>
       출하 상자 → 사기 → <b>꾸미기</b>(길들인 동물이 3마리가 되면 생겨요)에서 옷과 장식을 사요. <b>머리</b>(밀짚모자 · 리본 · 꽃 화관 · 고깔모자 · 왕관), <b>목</b>(스카프 · 나비넥타이 · 방울 목걸이), <b>등</b>(망토 · 안장 · 작은 날개), <b>발</b>(장화 · 줄무늬 양말). 들고 <b>길들인 동물을 탭</b>하면 입혀요. 가방에서 옷을 고르면 입는 자리 · 물들이기 가능 여부 · 대회 상품인지 보여요. 자리마다 하나씩, 다른 것을 입히면 입던 것은 가방으로 돌아와요.<br>
       <b>도감 → 내 동물 → 꾸미기</b>: 입은 것마다 <b>색 12가지</b>를 공짜로 골라요(벗기면 색은 처음으로). 자리별 벗기기 · 모두 벗기기도 여기서. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.
+      <h3>하늘 배달 (게시판 → 주문 아래)</h3>
+      하늘 높이 떠 있는 <b>노란 고리</b>(멀리서 빛기둥이 보여요)로 물건을 배달해요. 게시판에 늘 2개씩 걸리고, 끝낸 자리에는 다음 날 아침 새 배달이 와요. <b>구름 농사선</b>을 타고 날아가 필요한 물건을 가방에 넣은 채 고리를 지나가면 저절로 건네고 보상을 받아요(가끔 네잎클로버도). 농사선을 타면 나침반에 <b>☁ 표시</b>로 가장 가까운 고리가 나와요(↑ 숫자는 몇 칸 더 올라가야 하는지).<br>
+      <h3>도감·대회 보상</h3>
+      도감 → 품종 도감 맨 위 <b>🏆 도감·대회 보상</b>에서 모은 정도를 봐요. 다 모으면 한 번만 받아요: 품종 하나의 색을 모두 모으면 500코인과 네잎클로버, <b>품종 도감 완성</b> → ★도감 황금 트로피, <b>물고기 도감 완성</b>(낡은 장화까지) → ★황금 잉어 분수, <b>꾸미기 대회의 모든 주제에서 1등</b> → ★별빛 무대. ★ 장식은 돈으로 살 수 없고 팔 수도 없어요. 같이하기에서는 들어와 있는 모두가 받아요.<br>
+      <h3>목장 백업 (메뉴 → 백업)</h3>
+      <b>백업 파일 만들기</b>를 누르면 목장 전체가 파일 하나로 저장돼요(앱: 파일 › Documents › 구름섬 목장 › 백업, 앱을 지워도 남아요). 폰을 바꿀 때는 이 파일을 새 폰으로 보내 두고, 새 폰에서 <b>백업 파일 골라서 불러오기</b>로 열어요. 불러오면 지금 목장이 바뀌니 먼저 백업해 두세요. 같이하기 세계는 방장 폰에서 백업하고, 불러오기는 혼자 하기에서만 돼요.<br>
       <h3>꾸미기 대회 (게시판 → 대회)</h3>
       ${FASHION.EVERY}일마다 ${FASHION.DAYS}일 동안 열리는 이벤트예요. 열리면 알림이 떠요. 매번 <b>주제</b>(여름 바닷가 · 왕실 무도회 · 생일 잔치 · 겨울 눈꽃 · 봄 소풍 · 천사의 정원 · 목장 일꾼)가 정해지고, 주제에 <b>어울리는 옷</b>을 여러 자리에 입히고 <b>어울리는 색</b>으로 물들일수록 점수가 높아요. 동물의 색이 주제와 어울리면 조금 더. 안 어울리는 옷은 점수가 깎여요. 참가비 없이 한 번 나갈 수 있어요.<br>
       <b>1등 상품</b>은 주제마다 다른, 돈으로 살 수 없는 장식이에요: 수박 모자 · 별빛 왕관 · 풍선 다발 · 눈꽃 망토 · 나비 날개 · 천사의 후광 · 황금 장화. 이길수록 다른 목장도 더 잘 꾸며 와요. 상품은 섬 밖으로 떨어져도 처음 자리로 돌아와요.

@@ -3,6 +3,7 @@ import { SPECIES, TRAITS, PRODUCE, productOf, allPhenotypes, stars, VARIANT } fr
 import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
+import { makeSky, skyOk, SKY } from './delivery.js';
 import { fashionRound, makeFashion, fashionScore, fashionReward, THEMES as FASHION_THEMES } from './fashion.js';
 
 const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple', 'potato', 'tomato', 'strawberry', 'pumpkin'];
@@ -153,6 +154,8 @@ export class Board {
     this.fashion = null;       // 꾸미기 대회 (가끔 열린다)
     this.fashionLevel = 0;
     this.fashionWins = {};     // 주제별 우승 횟수
+    this.sky = [];             // 하늘 배달 (0.18)
+    this.skyDone = 0;
   }
   // 예전 코드와 맞추기: 동네 품평회
   get contest() { return this.contests[0]; }
@@ -166,8 +169,11 @@ export class Board {
       this.day = day;
       this.orders = this.orders.filter((o) => !o.done);
       while (this.orders.length < BOARD.ORDERS) this.orders.push(makeOrder(info, r, this.nextId++));
+      this.sky = this.sky.filter((o) => !o.done);
+      while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++));
       changed = true;
     }
+    if (!this.sky.length) { while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++)); changed = true; } // 예전 저장 파일
     const fr = fashionRound(day);
     if (fr >= 0 && (!this.fashion || this.fashion.round !== fr)) {
       this.fashion = makeFashion(fr, r, this.fashionLevel, this.fashion && this.fashion.theme);
@@ -207,7 +213,7 @@ export class Board {
     if (place === 1) this.fashionWins[f.theme] = (this.fashionWins[f.theme] || 0) + 1;
     return { score: sc.score, place, reward, theme: f.theme };
   }
-  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done, fashion: this.fashion, fashionLevel: this.fashionLevel, fashionWins: this.fashionWins }; }
+  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done, fashion: this.fashion, fashionLevel: this.fashionLevel, fashionWins: this.fashionWins, sky: this.sky, skyDone: this.skyDone }; }
   static from(o) {
     const b = new Board();
     if (!o) return b;
@@ -216,6 +222,7 @@ export class Board {
     b.orders = (o.orders || []).filter((x) => (x.type === 'item' ? okItem(x.item) : SPECIES[x.species]));
     b.nextId = o.nextId || 1; b.day = o.day ?? -1; b.done = o.done || 0;
     b.fashion = o.fashion && FASHION_THEMES[o.fashion.theme] && Array.isArray(o.fashion.rivals) ? o.fashion : null;
+    b.sky = Array.isArray(o.sky) ? o.sky.filter(skyOk) : []; b.skyDone = o.skyDone || 0;
     b.fashionLevel = o.fashionLevel || 0; b.fashionWins = o.fashionWins && typeof o.fashionWins === 'object' ? o.fashionWins : {};
     if (Array.isArray(o.contests)) {
       b.contests = b.contests.map((_, t) => okC(o.contests[t]));

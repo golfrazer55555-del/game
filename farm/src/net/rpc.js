@@ -3,7 +3,7 @@
 import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 
-export const PROTO = 12;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기)
+export const PROTO = 13;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기 · 13: 하늘 배달, 도감 보상 장식)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -25,7 +25,7 @@ export const RPC = {
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
   toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
   driveWork: ['pos', 'int', 'str'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
-  turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'], undress: ['animal', 'str'], dyeWear: ['animal', 'str', 'int'], enterFashion: ['animal'],
+  turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'], undress: ['animal', 'str'], dyeWear: ['animal', 'str', 'int'], enterFashion: ['animal'], deliverSky: ['sky'],
 };
 
 // 참가자: 보낼 꼴로
@@ -34,7 +34,7 @@ export function encodeArgs(kinds, args) {
     const v = args[i];
     if (v == null) return null;
     switch (k) {
-      case 'animal': case 'order': case 'lot': return v.id;
+      case 'animal': case 'order': case 'lot': case 'sky': return v.id;
       case 'animals': return v.map((a) => a.id);
       case 'shop': return ALL_SHOP.indexOf(v);
       case 'recipe': return RECIPES.indexOf(v);
@@ -60,6 +60,7 @@ export function decodeArgs(g, kinds, raw) {
       case 'animals': x = Array.isArray(v) ? g.animals.list.filter((a) => v.includes(a.id)) : null; break;
       case 'order': x = g.board.orders.find((o) => o.id === v) || null; break;
       case 'lot': x = g.auction.lots.find((l) => l.id === v) || null; break;
+      case 'sky': x = (g.board.sky || []).find((o) => o.id === v) || null; break;
       case 'shop': x = ALL_SHOP[int(v)] || null; break;
       case 'recipe': x = RECIPES[int(v)] || null; break;
       case 'pos': x = Array.isArray(v) && v.length === 3 && v.every(Number.isInteger) ? v.slice() : null; break;

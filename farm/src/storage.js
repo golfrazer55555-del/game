@@ -102,3 +102,43 @@ export async function savePicture(name, dataUrl) {
     return '파일 › Documents › 구름섬 목장';
   }
 }
+
+// ───── 목장 백업 (0.18) ─────
+// 앱: 문서 폴더(Documents/구름섬 목장/백업)에 JSON 파일로 · 웹: 내려받기. 앱을 지워도 문서 폴더의 파일은 남는다
+const BACKUP_DIR = '구름섬 목장/백업';
+const two = (n) => String(n).padStart(2, '0');
+export function backupName(slot, d = new Date(), ascii = false) {
+  if (ascii) return `cloud-isle-ranch-${slot}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.json`; // 브라우저 내려받기는 한글 이름을 버리기도 한다
+  return `구름섬목장-${slot === 'multi' ? '같이하기' : slot === 'dev' ? '개발자' : '혼자'}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.json`;
+}
+// 백업 파일 글 → 저장본 (아니면 null)
+export const parseBackup = (text) => parse(text);
+export async function exportBackup(obj, slot = 'single') {
+  const text = JSON.stringify(obj);
+  if (!native()) {
+    const name = backupName(slot, new Date(), true);
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return { name, where: '내려받기 폴더' };
+  }
+  const name = backupName(slot);
+  try { await Filesystem.requestPermissions(); } catch { /* 안드로이드 11 이상은 묻지 않는다 */ }
+  await Filesystem.writeFile({ path: `${BACKUP_DIR}/${name}`, directory: Directory.Documents, data: text, encoding: Encoding.UTF8, recursive: true });
+  return { name, where: `파일 › Documents › ${BACKUP_DIR}` };
+}
+// 이 폰의 백업 파일 (최근 것부터). 웹·못 읽으면 []
+export async function listBackups() {
+  if (!native()) return [];
+  try {
+    const r = await Filesystem.readdir({ path: BACKUP_DIR, directory: Directory.Documents });
+    return (r.files || []).map((f) => (typeof f === 'string' ? { name: f } : f)).filter((f) => /\.json$/i.test(f.name))
+      .sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || (b.name < a.name ? -1 : 1));
+  } catch { return []; }
+}
+export async function readBackup(name) {
+  const r = await Filesystem.readFile({ path: `${BACKUP_DIR}/${name}`, directory: Directory.Documents, encoding: Encoding.UTF8 });
+  return parse(typeof r.data === 'string' ? r.data : '');
+}

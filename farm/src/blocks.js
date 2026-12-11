@@ -14,6 +14,8 @@ export const B = {
   HARVESTER: 51,
   // 0.7: 장식 (위쪽 모양은 decor.js가 따로 그린다)
   SCARECROW: 52, ARCH: 53, FOUNTAIN: 54, WINDMILL: 55, STATUE_GOLD: 56, STATUE_RAINBOW: 57, CRYSTAL: 58, KITCHEN: 59,
+  // 0.18: 도감·대회 보상 장식 (돈으로 살 수 없다)
+  DEX_TROPHY: 60, FISH_FOUNTAIN: 61, STAR_STAGE: 62,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -119,6 +121,13 @@ def(B.STATUE_RAINBOW, { shape: 'model', solid: true, opaque: false, hard: 1.2, d
   boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
 def(B.CRYSTAL, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'crystal', name: '은하수 수정탑', decor: 'crystal',
   boxes: [[2, 0, 2, 14, 4, 14, T.STONE], [4, 4, 4, 12, 6, 12, T.METAL]] });
+// 0.18 보상 장식
+def(B.DEX_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'dex_trophy', name: '도감 황금 트로피', decor: 'trophy',
+  boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
+def(B.FISH_FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'fish_fountain', name: '황금 잉어 분수', decor: 'carp',
+  boxes: [[0, 0, 0, 16, 6, 2, T.STONE], [0, 0, 14, 16, 6, 16, T.STONE], [0, 0, 2, 2, 6, 14, T.STONE], [14, 0, 2, 16, 6, 14, T.STONE], [2, 0, 2, 14, 2, 14, T.STONE]] });
+def(B.STAR_STAGE, { shape: 'model', solid: true, opaque: false, height: 4 / 16, hard: 1.2, drop: 'star_stage', name: '별빛 무대', decor: 'stage',
+  boxes: [[0, 0, 0, 16, 4, 16, T.PLANKS]] });
 // 조리대: 탭하면 요리 창 (낚시·요리)
 def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, drop: 'kitchen', name: '조리대' });
 

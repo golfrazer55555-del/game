@@ -27,7 +27,7 @@ const VILLAGE_ITEMS = [{ b: B.SHIPBOX, item: 'shipbox' }, { b: B.BOARD, item: 'b
 import { UI, starHTML, geneText, hiddenText, geneHTML, hiddenHTML, lookHTML, esc } from './ui.js';
 import { rng, j } from './util.js';
 import { RARE_NAME, MUTANTS, CLOVER4, mutOdds, cloverChance } from './genetics.js';
-import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture } from './storage.js';
+import { loadCandidates, writeSave, clearSave, rememberLoaded, savePicture, exportBackup, parseBackup, listBackups, readBackup } from './storage.js';
 import { ALBUM_MAX, FRAME, composePhoto, photoFileName, albumAll, albumPut, albumDel, albumCount } from './album.js';
 import { lan } from './net/lan.js';
 import { NetHost, cleanName } from './net/host.js';
@@ -36,6 +36,8 @@ import { NetClient } from './net/client.js';
 import { Avatars } from './avatars.js';
 import { machineWork, machineSeed, TASK, TASK_ALL, MACHINE_SEEDS, cleanTasks, cleanSeed } from './machines.js';
 import { RangeView, RANGE } from './range.js';
+import { newAwards, AWARD_DECOR } from './awards.js';
+import { DeliveryView, nearSky, skyText, SKY } from './delivery.js';
 import { devSetup, devAction, DEV_PASSWORD } from './devtools.js';
 import { VEHICLE, VEHICLES, FLY, vehicleIndex } from './vehicles.js';
 // 목장 최대 동물 수로 고를 수 있는 값 (0 = 제한 없음)
@@ -127,6 +129,7 @@ export class Game {
     sel.renderOrder = 10;
     this.selBox = sel;
     this.range = new RangeView(this.scene, () => this.world);
+    this.skyView = new DeliveryView(this.scene);
     this.chunks = new Map();
     this.drops = [];
     this.dropMats = new Map();
@@ -396,6 +399,7 @@ export class Game {
   }
   save() {
     if (this.mode === 'client') return; // 같이하기 세계는 방장 폰에만 저장된다
+    if (this.importing) return; // 백업을 불러오는 중: 지금 세계로 덮어쓰지 않는다
     try {
       const s = this.saveObject();
       if (this.mode === 'host') s.players = this.savePlayers();
@@ -406,6 +410,32 @@ export class Game {
       this.ui.toast('저장하지 못했어요: ' + e.message);
     }
   }
+  // ───── 목장 백업 (0.18): 파일로 내보내고, 파일에서 불러온다 ─────
+  async exportBackup() {
+    if (this.mode === 'client') return { ok: false, msg: '같이하기 세계는 방장 폰에서 백업해요.' };
+    this.save();
+    const s = this.saveObject();
+    if (this.mode === 'host') s.players = this.savePlayers();
+    try { const r = await exportBackup(s, this.slot); return { ok: true, msg: `백업 파일을 만들었어요: ${r.where} › ${r.name}`, name: r.name }; }
+    catch (e) { console.warn(e); return { ok: false, msg: '백업 파일을 만들지 못했어요. 저장 공간이나 권한을 확인해 주세요.' }; }
+  }
+  listBackups() { return listBackups(); }
+  readBackupFile(name) { return readBackup(name); }
+  parseBackup(text) { return parseBackup(text); }
+  // 백업으로 지금 칸을 바꾼다. 혼자 하기에서만 (같이하기 방이 열려 있으면 친구 세계가 엉킨다)
+  async importBackup(obj) {
+    if (this.mode !== 'single') return { ok: false, msg: '혼자 하기에서만 불러올 수 있어요. 방을 닫고 혼자 하기에서 불러 주세요.' };
+    if (!obj || obj.v !== 1 || !obj.world) return { ok: false, msg: '구름섬 목장 백업 파일이 아니에요.' };
+    this.importing = true;
+    try {
+      const o = { ...obj, savedAt: Date.now() }; // 가장 최근 저장본이 되게
+      await writeSave(o, this.slot);
+      rememberLoaded(o, this.slot);
+    } catch (e) { this.importing = false; console.warn(e); return { ok: false, msg: '불러오지 못했어요: ' + e.message }; }
+    setTimeout(() => location.reload(), 900); // 새로 켜면 처음 화면에서 '이어하기'로 백업한 목장이 열린다
+    return { ok: true, msg: '백업을 불러왔어요. 게임을 다시 켜요…' };
+  }
+
   // 같이하기 월드: 다른 사람들의 코인·침대·자리
   savePlayers() {
     const out = {};
@@ -789,6 +819,7 @@ export class Game {
 
     this.dogs.animate(dt, this.sky.daylight);
     this.decor.update(dt, this.sky.daylight);
+    if (this.playing && this.board) { this.skyView.sync(this.board.sky || []); this.skyView.update(dt, this.player.yaw); } else if (this.skyView.items.size) this.skyView.clear();
     if (this.ghost && this.ghost.o.anim) this.ghost.o.anim(this.decor.t, dt);
     this.flushChunks(this.playing ? 3 : 8);
     const eye = this.camera.position;
@@ -1240,7 +1271,7 @@ export class Game {
   updateBoard() {
     const day = this.boardDay();
     const period = Math.floor(day / BOARD.CONTEST_DAYS);
-    if (day === this.board.day && this.board.contests.every((c) => c && c.period === period)) return;
+    if (day === this.board.day && this.board.sky.length && this.board.contests.every((c) => c && c.period === period)) return;
     const hadOrders = this.board.day >= 0;
     if (this.board.update(day, this.boardInfo(), this.r) && hadOrders && this.tips.board) this.toast('게시판에 새 주문이 걸렸어요.', 'good');
     const back = this.ensureVillage();
@@ -1276,6 +1307,40 @@ export class Game {
     this.questEvent('order');
   }
   discardOrder(o) { o.done = true; o.discarded = true; }
+  // 하늘 배달 (0.18): 고리 가까이에서 (방장은 늦게 온 자리도 조금 봐준다)
+  deliverSky(o) {
+    if (!o || o.done || !this.board.sky.includes(o)) return false;
+    const p = this.actorBody().pos;
+    if (Math.hypot(o.pos[0] - p[0], o.pos[1] - p[1], o.pos[2] - p[2]) > SKY.R + 4) return false;
+    if (!this.inv.remove(o.item, o.n)) return false;
+    o.done = true;
+    this.board.skyDone = (this.board.skyDone | 0) + 1;
+    this.coins += o.reward;
+    for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
+    this.toast(`☁ ${o.who}: 하늘 배달 고마워요! (${skyText(o)}) 보상 ${o.reward.toLocaleString()}코인${extra}`, 'gold', 5);
+    this.fx.sparkle(o.pos[0], o.pos[1], o.pos[2], 24);
+    this.sound('quest');
+    this.questEvent('order');
+    this.ui.netRefresh();
+    return true;
+  }
+  // 운전 중 (내 폰): 고리에 들어가면 건넨다
+  async checkSky(pos) {
+    if (!this.board || !this.board.sky) return;
+    this.skyWait = Math.max(0, (this.skyWait || 0) - 1);
+    for (const o of this.board.sky) {
+      if (o.done || !nearSky(o, pos)) continue;
+      if (this.skyBusy) return;
+      if (this.inv.count(o.item) < o.n) {
+        if (!this.skyWait) { this.skyWait = 180; this.toast(`☁ ${o.place}: ${ITEMS[o.item].name} ${o.n}개가 있어야 해요 (가진 것 ${this.inv.count(o.item)}개).`); }
+        return;
+      }
+      this.skyBusy = true;
+      try { await this.deliverSky(o); } finally { this.skyBusy = false; }
+      return;
+    }
+  }
   // 품평회 나가기 (tier: 0 동네, 1 지역, 2 전국). 참가비를 낸다
   enterContest(a, tier = 0) {
     const fee = CONTEST_TIERS[tier].fee;
@@ -1332,6 +1397,31 @@ export class Game {
     }
     if (changed && this.mode === 'client') localStorage.setItem('cloud-isle-unlock-c', JSON.stringify(u));
     this.unlockReady = true;
+  }
+
+  // ───── 도감·대회 보상 (0.18) ─────
+  // 다 모으면 한 번만: 코인·네잎클로버·특별 장식. 같이하기에서는 들어와 있는 모두가 받는다 (목표 보상처럼)
+  awardState() { return { dex: this.dex, fishLog: this.stats.fishLog, fashionWins: this.board.fashionWins }; }
+  checkAwards() {
+    if (!this.playing || !this.inv || this.mode === 'client') return [];
+    const got = this.stats.awards || (this.stats.awards = {});
+    const list = newAwards(this.awardState(), got);
+    for (const aw of list) {
+      got[aw.key] = 1;
+      const rw = aw.reward;
+      const targets = this.mode === 'single' ? [null] : [...this.players.values()].filter((P) => P.online && P.inv);
+      for (const P of targets) {
+        if (!P) { this.coins += rw.coins || 0; for (const [k, n] of Object.entries(rw.items || {})) this.give(k, n); }
+        else { P.coins += rw.coins || 0; for (const [k, n] of Object.entries(rw.items || {})) P.inv.add(k, n); }
+      }
+      const items = Object.entries(rw.items || {}).map(([k, n]) => `${ITEMS[k].name}${n > 1 ? ' ' + n : ''}`).join(', ');
+      this.withActor(null, () => {
+        this.toast(`🏆 ${aw.name}! 보상: ${rw.coins ? rw.coins.toLocaleString() + '코인' : ''}${items ? ' · ' + items : ''}`, 'gold', 6);
+        this.sound('quest');
+      });
+    }
+    if (list.length) this.ui.netRefresh();
+    return list;
   }
 
   // 꾸미기 대회 나가기 (참가비 없음, 한 번만)
@@ -1590,7 +1680,17 @@ export class Game {
     this.tip('find', '동물 찾기', '나침반의 <b>♥ 표시</b>를 따라가세요. 가까이 가면 표시가 사라져요. 다른 동물을 찾거나 같은 버튼을 다시 누르면 바뀌어요.');
   }
   updateTrack(dt) {
-    if (!this.track) { this.ui.trackMark(null); return; }
+    if (!this.track) {
+      // 구름 농사선을 탔으면 가장 가까운 하늘 배달 고리를 가리킨다
+      const p = this.player.body.pos;
+      const sky = this.drive && VEHICLE[this.drive.id].fly && this.board && (this.board.sky || []).filter((o) => !o.done);
+      if (sky && sky.length) {
+        const o = sky.reduce((a, b) => (Math.hypot(a.pos[0] - p[0], a.pos[2] - p[2]) <= Math.hypot(b.pos[0] - p[0], b.pos[2] - p[2]) ? a : b));
+        const dx = o.pos[0] - p[0], dz = o.pos[2] - p[2], dy = Math.round(o.pos[1] - p[1]);
+        this.ui.trackMark({ ang: ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360, dist: Math.round(Math.hypot(dx, dz)), name: `${o.place}${Math.abs(dy) > 3 ? (dy > 0 ? ` ↑${dy}` : ` ↓${-dy}`) : ''}`, icon: '☁' });
+      } else this.ui.trackMark(null);
+      return;
+    }
     const a = this.animals.list.find((x) => x.id === this.track);
     if (!a) { this.track = null; this.ui.trackMark(null); return; }
     const p = this.player.body.pos;
@@ -2627,6 +2727,7 @@ export class Game {
         if (v.fly) d.lift = 0.3; else b.vel[1] = PLAYER.JUMP;
       }
     }
+    if (v.fly) this.checkSky(b.pos);
     if (b.pos[1] < PLAYER.VOID_Y) { this.dismount(); this.respawn(); return false; }
     // 뒤에서 보는 사진기 (블록에 가리면 당겨 온다)
     const tgt = [b.pos[0], b.pos[1] + 1.7, b.pos[2]];
@@ -2726,7 +2827,7 @@ export class Game {
       d.sprite.position.set(d.pos[0], d.pos[1] + Math.sin(d.age * 3) * 0.06, d.pos[2]);
       if (d.pos[1] < PLAYER.VOID_Y) {
         // 다시 구할 수 없는 것(대회 상품·마을 건물)은 처음 자리로 돌아온다
-        if ((WEAR[d.id] && WEAR[d.id].unique) || VILLAGE_ITEMS.some((v) => v.item === d.id)) {
+        if ((WEAR[d.id] && WEAR[d.id].unique) || AWARD_DECOR.includes(d.id) || VILLAGE_ITEMS.some((v) => v.item === d.id)) {
           const [sx, sy, sz] = this.spawn;
           d.pos = [Math.floor(sx) + 0.5, Math.max(sy, this.world.topY(Math.floor(sx), Math.floor(sz)) + 1) + 1.5, Math.floor(sz) + 0.5];
           d.vy = 0; d.age = 0;
