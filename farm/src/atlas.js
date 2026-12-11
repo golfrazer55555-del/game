@@ -293,58 +293,95 @@ for (let s = 0; s < 4; s++) {
   TILES[T.WHEAT + s] = (p) => wheat(p, s);
   TILES[T.CARROT + s] = (p) => carrot(p, s);
   TILES[T.CLOVER + s] = (p) => { clear(p); clover(p, s, s === 3); };
-  TILES[T.TOMATO + s] = (p) => tomato(p, s);
-  TILES[T.POTATO + s] = (p) => potato(p, s);
-  TILES[T.PUMPKIN + s] = (p) => pumpkin(p, s);
-  TILES[T.STRAWBERRY + s] = (p) => strawberry(p, s);
+  // 0.21 계절 작물
+  TILES[T.PEA + s] = (p) => pea(p, s);
+  TILES[T.CABBAGE + s] = (p) => headCrop(p, s, [120, 186, 86], [176, 222, 130]);
+  TILES[T.WATERMELON + s] = (p) => melon(p, s);
+  TILES[T.CORN + s] = (p) => corn(p, s);
+  TILES[T.SWEETPOTATO + s] = (p) => tuber(p, s, [120, 60, 90], [168, 64, 96]);
+  TILES[T.NAPA + s] = (p) => napa(p, s);
+  TILES[T.SPINACH + s] = (p) => spinach(p, s);
+  TILES[T.RADISH + s] = (p) => radish(p, s);
 }
-
-// 토마토: 지주대를 타고 오르는 줄기, 초록 → 빨간 열매
-function tomato(p, s) {
+// 완두콩: 지주대를 타는 덩굴, 하얀 꽃 → 초록 꼬투리
+function pea(p, s) {
   clear(p);
-  const h = [4, 8, 12, 14][s];
-  for (const x of [4, 11]) {
+  const h = [4, 7, 11, 13][s];
+  for (const x of [3, 8, 13]) {
     if (s >= 1) p.line(x + 1, 15, x + 1, 15 - h - 1, [150, 112, 64]);
-    p.line(x, 15, x, 15 - h, [70, 150, 56], 10);
-    for (let y = 15 - h + 1; y < 15; y += 3) { p.set(x - 1, y, p.jit([84, 168, 66], 12)); p.set(x + 2, y + 1, p.jit([84, 168, 66], 12)); }
-    if (s >= 2) for (const y of [15 - h + 3, 15 - h + 7]) if (y < 14) p.rect(x - 2, y, x - 1, y + 1, s === 3 ? [222, 52, 40] : [140, 196, 80], 10);
+    for (let y = 15; y > 15 - h; y--) p.set(x + ((y >> 1) & 1), y, p.jit([84, 170, 66], 10));
+    if (s >= 1) for (let y = 15 - h + 2; y < 15; y += 3) p.set(x - 1, y, p.jit([110, 190, 80], 10));
+    if (s === 2) p.set(x, 15 - h + 3, [250, 250, 244]);
+    if (s === 3) for (const y of [15 - h + 3, 15 - h + 8]) if (y < 14) p.rect(x - 1, y, x - 1, y + 2, [130, 206, 90]);
   }
 }
-// 감자: 무성한 잎, 다 자라면 흰 꽃과 땅 위로 보이는 감자
-function potato(p, s) {
+// 양배추처럼 둥글게 모이는 잎
+function headCrop(p, s, out, inn) {
   clear(p);
-  const n = [3, 5, 7, 8][s], h = [3, 5, 7, 8][s];
-  for (let k = 0; k < n; k++) {
-    const x = 1 + ((k * 7 + 3) % 14), top = 15 - h + ((p.r() * 2) | 0);
-    p.line(x, 15, x, top, [64, 132, 52], 8);
-    p.rect(x - 1, top, x + 1, top + 1, [80, 156, 62], 12);
-    if (s === 3 && k % 3 === 0) p.set(x, top - 1, [246, 244, 236]);
-  }
-  if (s === 3) for (const x of [3, 9]) p.rect(x, 14, x + 2, 15, [176, 132, 80], 10);
+  const r = [2, 3.5, 5, 6.5][s];
+  p.ellipse(8, 15 - r * 0.7, r, r * 0.75, out, 10);
+  if (s >= 2) p.ellipse(8, 15 - r * 0.8, r * 0.6, r * 0.5, inn, 8);
+  if (s >= 1) for (const x of [8 - r, 8 + r]) p.set(Math.round(x), 14, p.jit(out, 10));
 }
-// 호박: 땅을 기는 덩굴, 다 자라면 큰 주황 호박
-function pumpkin(p, s) {
+// 수박: 땅을 기는 덩굴, 다 자라면 줄무늬 큰 수박
+function melon(p, s) {
   clear(p);
   p.line(1, 15, 14, 15 - (s >= 1 ? 1 : 0), [70, 140, 52], 8);
   for (let k = 0; k <= s + 1; k++) { const x = 2 + k * 3; p.rect(x, 12 - (k % 2), x + 1, 13, [84, 160, 62], 12); }
-  if (s === 2) p.ellipse(8, 13, 2.5, 2, [150, 190, 80]);
+  if (s === 2) p.ellipse(8, 13, 2.5, 2, [90, 170, 70]);
   if (s === 3) {
-    p.ellipse(8, 11.5, 5.5, 4, [232, 132, 36], 8);
-    for (const x of [6, 8, 10]) p.line(x, 8, x, 15, [196, 100, 24]);
-    p.rect(8, 6, 8, 7, [96, 120, 50]);
+    p.ellipse(8, 11.5, 6, 4.2, [46, 138, 58], 6);
+    for (const x of [4, 7, 10, 12]) p.line(x, 8, x - 1, 15, [24, 84, 34]);
+    p.set(5, 9, [140, 210, 120]);
   }
 }
-// 딸기: 낮은 세 잎, 흰 꽃 → 빨간 딸기
-function strawberry(p, s) {
+// 옥수수: 키 큰 줄기, 다 자라면 노란 옥수수와 수염
+function corn(p, s) {
   clear(p);
-  const n = [2, 4, 5, 6][s];
-  for (let k = 0; k < n; k++) {
-    const x = 2 + ((k * 5) % 12), top = 15 - (2 + s + (k % 2));
-    p.line(x, 15, x, top, [70, 140, 50]);
-    p.set(x - 1, top, p.jit([86, 170, 64], 10)); p.set(x + 1, top, p.jit([86, 170, 64], 10)); p.set(x, top - 1, p.jit([96, 184, 70], 10));
-    if (s === 2 && k % 2 === 0) p.set(x + 1, top - 1, [250, 250, 244]);
-    if (s === 3 && k % 2 === 0) { p.rect(x + 1, 13, x + 2, 14, [226, 46, 60], 8); p.set(x + 1, 13, [250, 220, 120]); }
+  const h = [5, 9, 13, 15][s];
+  for (const x of [4, 11]) {
+    p.line(x, 15, x, 15 - h, [96, 160, 60], 8);
+    for (let y = 15 - h + 2; y < 15; y += 3) { p.line(x - 2, y + 1, x - 1, y, p.jit([110, 180, 70], 10)); p.line(x + 1, y, x + 2, y + 1, p.jit([110, 180, 70], 10)); }
+    if (s === 3) { p.rect(x + 1, 6, x + 2, 10, [240, 200, 60], 10); p.set(x + 1, 5, [200, 150, 80]); p.rect(x + 1, 9, x + 2, 10, [110, 180, 70]); }
+    if (s >= 2) p.set(x, 15 - h - 1, [220, 200, 120]);
   }
+}
+// 고구마·감자처럼 땅속 덩이
+function tuber(p, s, stem, root) {
+  clear(p);
+  const n = [3, 5, 7, 8][s], h = [3, 5, 6, 7][s];
+  for (let k = 0; k < n; k++) {
+    const x = 1 + ((k * 7 + 3) % 14), top = 15 - h + ((p.r() * 2) | 0);
+    p.line(x, 15, x, top, stem);
+    p.rect(x - 1, top, x + 1, top + 1, p.jit([70, 150, 60], 12));
+  }
+  if (s === 3) for (const x of [3, 10]) p.rect(x, 14, x + 2, 15, root, 8);
+}
+// 배추: 위로 길쭉한 옅은 잎
+function napa(p, s) {
+  clear(p);
+  const h = [3, 6, 9, 11][s], w = [2, 3, 4, 4][s];
+  p.rect(8 - w, 15 - h, 7 + w, 15, [214, 232, 160], 10);
+  p.rect(8 - w, 15 - h, 7 + w, 15 - h + Math.max(1, h >> 1), [110, 176, 70], 10);
+  p.line(8, 15 - h + 1, 8, 15, [240, 244, 220]);
+}
+// 시금치: 낮고 짙은 잎
+function spinach(p, s) {
+  clear(p);
+  const n = [3, 5, 7, 9][s];
+  for (let k = 0; k < n; k++) {
+    const x = 1 + ((k * 5 + 2) % 14), top = 15 - (2 + s + (k % 2));
+    p.line(x, 15, x, top, [40, 110, 44]);
+    p.rect(x - 1, top - 1, x + 1, top, p.jit([46, 128, 52], 10));
+  }
+}
+// 무: 무성한 잎과 땅 위로 보이는 흰 뿌리
+function radish(p, s) {
+  clear(p);
+  const h = [3, 6, 8, 10][s];
+  for (const dx of [-3, -1, 1, 3]) p.line(8, 15 - Math.min(3, s), 8 + dx, 15 - h, p.jit([76, 156, 64], 10));
+  if (s >= 2) p.rect(6, 15 - (s - 1), 9, 15, [244, 244, 236]);
+  if (s === 3) p.rect(6, 12, 9, 12, [170, 210, 120]);
 }
 
 function clear(p) { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, [0, 0, 0], 0); }
@@ -484,13 +521,21 @@ const ICON_DRAW = {
   trough: (p) => { p.rect(1, 7, 14, 13, [150, 108, 64]); p.rect(2, 7, 13, 9, [214, 182, 84]); p.rect(1, 6, 14, 6, [110, 78, 44]); p.rect(1, 13, 14, 13, [96, 66, 38]); p.rect(2, 14, 3, 15, [96, 66, 38]); p.rect(12, 14, 13, 15, [96, 66, 38]); },
   bed: (p) => { p.rect(1, 6, 14, 11, [200, 58, 58]); p.rect(1, 6, 5, 9, [244, 242, 236]); p.rect(1, 12, 14, 13, [150, 110, 64]); p.rect(1, 14, 2, 15, [110, 78, 44]); p.rect(13, 14, 14, 15, [110, 78, 44]); p.rect(6, 6, 14, 6, [230, 96, 90]); },
   seed_clover: (p) => seeds(p, [110, 180, 80]),
-  seed_tomato: (p) => seeds(p, [236, 210, 150]),
-  seed_pumpkin: (p) => seeds(p, [244, 232, 200]),
-  seed_strawberry: (p) => seeds(p, [226, 80, 80]),
-  tomato: (p) => { p.ellipse(8, 9.5, 5.2, 4.6, [222, 52, 40]); p.ellipse(6, 8, 1.3, 1.2, [255, 150, 130]); p.rect(6, 4, 10, 5, [70, 150, 56]); p.set(8, 3, [70, 150, 56]); },
-  potato: (p) => { p.ellipse(8, 9, 5.5, 4.2, [176, 132, 80], 8); for (const [x, y] of [[6, 8], [10, 10], [9, 7]]) p.set(x, y, [120, 86, 48]); },
-  pumpkin: (p) => { p.ellipse(8, 9.5, 6.5, 5, [232, 132, 36], 6); for (const x of [5, 8, 11]) p.line(x, 5, x, 14, [196, 100, 24]); p.rect(7, 2, 8, 4, [96, 120, 50]); },
-  strawberry: (p) => { p.ellipse(8, 9.5, 4.5, 5, [226, 46, 60]); p.rect(5, 4, 11, 5, [70, 150, 56]); for (const [x, y] of [[6, 8], [9, 8], [7, 11], [10, 11], [8, 13]]) p.set(x, y, [250, 220, 120]); },
+  seed_pea: (p) => seeds(p, [130, 200, 90]),
+  seed_cabbage: (p) => seeds(p, [60, 50, 40]),
+  seed_watermelon: (p) => seeds(p, [30, 30, 30]),
+  seed_corn: (p) => seeds(p, [244, 210, 70]),
+  seed_napa: (p) => seeds(p, [90, 60, 40]),
+  seed_spinach: (p) => seeds(p, [120, 100, 60]),
+  seed_radish: (p) => seeds(p, [200, 120, 110]),
+  pea: (p) => { p.line(3, 12, 12, 5, [86, 160, 60]); p.ellipse(8, 8.5, 5.5, 2.6, [110, 190, 80]); for (const [x, y] of [[5, 10], [8, 8], [11, 6]]) p.ellipse(x, y, 1.3, 1.3, [160, 224, 110]); },
+  cabbage: (p) => { p.ellipse(8, 9, 6, 5.5, [140, 200, 100], 8); p.ellipse(8, 9, 4, 3.6, [196, 234, 150], 6); p.line(8, 5, 8, 13, [230, 246, 210]); p.line(4, 7, 7, 10, [110, 170, 80]); },
+  watermelon: (p) => { p.ellipse(8, 9, 6.5, 5.5, [46, 138, 58], 4); for (const x of [4, 7, 10, 13]) p.line(x, 4, x - 1, 14, [24, 84, 34]); p.set(6, 6, [150, 220, 130]); p.rect(7, 3, 8, 4, [120, 100, 50]); },
+  corn: (p) => { p.ellipse(8, 8, 3, 6, [244, 206, 64], 10); for (let y = 4; y <= 12; y += 2) p.line(6, y, 10, y, [214, 170, 40]); p.line(3, 14, 7, 6, [110, 180, 70]); p.line(13, 14, 9, 6, [110, 180, 70]); p.line(8, 1, 8, 2, [200, 150, 80]); },
+  sweetpotato: (p) => { p.ellipse(8, 9, 6, 3.6, [168, 64, 96], 8); p.ellipse(7, 8, 3, 1.4, [196, 96, 124]); p.set(2, 9, [120, 50, 70]); p.set(14, 9, [120, 50, 70]); },
+  napa: (p) => { p.rect(5, 2, 10, 14, [226, 240, 180], 8); p.rect(4, 2, 11, 7, [116, 180, 72], 10); p.line(8, 3, 8, 14, [246, 248, 230]); },
+  spinach: (p) => { for (const [x, y, a] of [[5, 7, -1], [8, 5, 0], [11, 7, 1]]) { p.ellipse(x, y, 2.6, 3.4, [46, 128, 52], 8); p.line(8, 14, x, y + 2, [180, 70, 80]); } },
+  radish: (p) => { p.ellipse(8, 10, 3.6, 4.6, [246, 246, 238], 4); p.ellipse(8, 6.5, 3, 1.3, [176, 214, 130]); p.line(8, 15, 8, 14, [220, 220, 214]); for (const x of [6, 8, 10]) p.line(8, 5, x, 1, [76, 156, 64]); },
   apple: (p) => { p.ellipse(8, 9.5, 5, 4.8, [214, 52, 46]); p.ellipse(6, 8, 1.4, 1.6, [250, 140, 130]); p.line(8, 5, 9, 2, [100, 70, 36]); p.rect(10, 2, 12, 3, [90, 170, 70]); },
   bread: (p) => { p.ellipse(8, 9, 6.5, 4, [206, 150, 76]); p.ellipse(8, 8, 5.5, 2.8, [226, 176, 98]); for (const x of [5, 8, 11]) p.line(x - 1, 9, x + 1, 7, [170, 116, 52]); },
   door: (p) => {
@@ -612,6 +657,14 @@ const ICON_DRAW = {
   fish_catfish: (p) => { fishIcon(p, [70, 74, 86], [130, 134, 146], 1); p.line(12, 9, 15, 12, [40, 40, 46]); p.line(12, 9, 15, 10, [40, 40, 46]); },
   fish_rainbow: (p) => { fishIcon(p, [110, 170, 200], [220, 230, 240]); p.rect(4, 8, 11, 8, [236, 110, 140]); p.rect(4, 9, 11, 9, [240, 180, 90]); },
   fish_star: (p) => { fishIcon(p, [40, 50, 110], [90, 100, 180], 1); for (const [x, y] of [[5, 7], [8, 6], [10, 9], [6, 10], [9, 8]]) p.set(x, y, [255, 236, 140]); },
+  fish_mandarin: (p) => { fishIcon(p, [150, 140, 70], [220, 210, 150], 1); for (const [x, y] of [[5, 6], [8, 7], [10, 6], [7, 9], [10, 9]]) p.set(x, y, [60, 56, 30]); },
+  fish_sakura: (p) => { fishIcon(p, [240, 160, 186], [252, 220, 230]); p.set(7, 6, [255, 240, 246]); p.set(10, 7, [255, 240, 246]); },
+  fish_sweetfish: (p) => { fishIcon(p, [150, 170, 170], [230, 236, 230]); p.rect(9, 7, 10, 7, [240, 210, 80]); },
+  fish_eel: (p) => { for (let x = 1; x <= 14; x++) p.rect(x, 7 + Math.round(Math.sin(x * 0.7) * 1.5), x, 9 + Math.round(Math.sin(x * 0.7) * 1.5), [70, 62, 50]); p.set(2, 7, [250, 250, 250]); },
+  fish_salmon: (p) => { fishIcon(p, [160, 90, 96], [240, 150, 120], 1); p.rect(4, 7, 11, 7, [200, 110, 110]); },
+  fish_maple: (p) => { fishIcon(p, [216, 70, 40], [250, 170, 90], 1); p.set(8, 6, [255, 220, 120]); },
+  fish_smelt: (p) => { fishIcon(p, [190, 206, 214], [240, 246, 250]); p.line(4, 8, 11, 8, [150, 170, 190]); },
+  fish_ice: (p) => { fishIcon(p, [170, 220, 240], [236, 250, 255], 1); p.set(6, 6, [255, 255, 255]); p.set(9, 9, [255, 255, 255]); },
   fish_gold: (p) => { fishIcon(p, [236, 186, 40], [255, 226, 110], 1); p.set(7, 6, [255, 255, 220]); p.set(9, 7, [255, 255, 220]); p.set(1, 2, [255, 250, 200]); },
   boot: (p) => { p.rect(5, 2, 10, 10, [110, 84, 56], 6); p.rect(5, 10, 14, 13, [110, 84, 56], 6); p.rect(5, 13, 14, 14, [60, 46, 34]); p.rect(5, 2, 10, 3, [140, 108, 74]); p.set(12, 9, [90, 160, 200]); p.set(3, 6, [90, 160, 200]); },
   // 요리
@@ -621,10 +674,14 @@ const ICON_DRAW = {
   dish_pie: (p) => { plate(p); p.ellipse(8, 9, 6, 3.6, [214, 160, 80]); for (let x = 3; x <= 12; x += 3) p.line(x, 7, x + 2, 11, [244, 206, 130]); p.line(3, 9, 13, 9, [244, 206, 130]); p.set(8, 9, [200, 60, 50]); },
   dish_stew: (p) => { bowl(p, [210, 60, 40]); p.set(6, 7, [240, 140, 60]); p.set(10, 7, [250, 240, 220]); p.set(8, 8, [90, 160, 70]); p.line(5, 1, 5, 3, [230, 230, 230]); p.line(10, 0, 10, 3, [230, 230, 230]); },
   dish_risotto: (p) => { plate(p); p.ellipse(8, 9, 5.5, 3, [244, 236, 210], 8); for (const [x, y] of [[6, 8], [9, 9], [10, 8], [7, 10]]) p.set(x, y, [92, 64, 46]); },
-  dish_hashbrown: (p) => { plate(p); p.ellipse(8, 9, 5.5, 3.2, [222, 170, 80], 10); for (const [x, y] of [[6, 8], [9, 9], [10, 8]]) p.set(x, y, [176, 118, 48]); p.line(5, 9, 7, 8, [120, 170, 70]); },
-  dish_tomatostew: (p) => { bowl(p, [206, 64, 44]); p.set(6, 7, [236, 180, 100]); p.set(10, 7, [236, 128, 40]); p.set(8, 8, [250, 150, 120]); p.line(6, 1, 6, 3, [230, 230, 230]); p.line(10, 0, 10, 3, [230, 230, 230]); },
-  dish_strawmilk: (p) => { p.rect(5, 4, 10, 14, [250, 196, 206]); p.rect(5, 4, 10, 5, [255, 226, 232]); p.rect(5, 14, 10, 14, [214, 150, 164]); p.line(9, 1, 9, 6, [120, 200, 230]); p.ellipse(7.5, 9, 1.5, 1.5, [226, 46, 60]); },
-  dish_porridge: (p) => { bowl(p, [240, 176, 60]); p.set(7, 7, [255, 220, 140]); p.set(9, 8, [120, 170, 70]); p.line(6, 1, 6, 3, [230, 230, 230]); p.line(9, 0, 9, 3, [230, 230, 230]); },
+  dish_peasrice: (p) => { bowl(p, [246, 244, 236]); for (const [x, y] of [[5, 7], [8, 6], [10, 7], [7, 8]]) p.set(x, y, [110, 190, 80]); },
+  dish_salad: (p) => { plate(p); p.ellipse(8, 9, 5.5, 3, [176, 222, 130], 10); for (const [x, y] of [[6, 8], [9, 9], [10, 8]]) p.set(x, y, [236, 128, 40]); },
+  dish_hwachae: (p) => { bowl(p, [250, 200, 210]); for (const [x, y] of [[5, 7], [9, 6], [11, 7]]) p.rect(x, y, x + 1, y, [226, 60, 70]); p.set(7, 7, [250, 250, 250]); },
+  dish_corn: (p) => { plate(p); p.ellipse(8, 9, 2.6, 5.5, [244, 206, 64], 10); for (let y = 5; y <= 12; y += 2) p.line(6, y, 10, y, [214, 170, 40]); p.rect(7, 6, 9, 7, [255, 240, 170]); },
+  dish_matang: (p) => { plate(p); for (const [x, y] of [[5, 9], [8, 8], [11, 9], [7, 11], [10, 11]]) p.ellipse(x, y, 1.8, 1.4, [222, 150, 50], 6); p.set(8, 7, [250, 230, 160]); },
+  dish_kimchi: (p) => { plate(p); p.ellipse(8, 9, 5.5, 3.4, [214, 70, 40], 14); for (const [x, y] of [[5, 8], [9, 9], [11, 8]]) p.rect(x, y, x + 1, y, [246, 230, 200]); },
+  dish_namul: (p) => { plate(p); p.ellipse(8, 9, 5, 2.8, [46, 128, 52], 14); for (const [x, y] of [[6, 8], [10, 9]]) p.set(x, y, [250, 240, 200]); },
+  dish_radishsoup: (p) => { bowl(p, [236, 216, 180]); for (const [x, y] of [[5, 7], [9, 6], [11, 7]]) p.rect(x, y, x + 1, y, [250, 250, 244]); p.set(7, 7, [90, 160, 70]); p.line(6, 1, 6, 3, [230, 230, 230]); p.line(9, 0, 9, 3, [230, 230, 230]); },
   dish_goldcarp: (p) => { plate(p); fishIcon(p, [236, 186, 40], [255, 226, 110], 1, 1); p.set(1, 1, [255, 250, 200]); p.set(14, 2, [255, 250, 200]); p.line(4, 12, 6, 12, [236, 128, 40]); p.line(10, 12, 12, 12, [236, 128, 40]); },
   // 목장개 (얼굴)
   dog_collie: (p) => dogFace(p, [40, 40, 46], [242, 240, 234], 'fold'),

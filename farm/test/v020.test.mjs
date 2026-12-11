@@ -75,13 +75,13 @@ test('0.20 계절 한정 물건: 그 계절 상점에만, 장식 모형은 깜�
   for (const id of ['cherry_tree', 'parasol', 'pumpkin_lantern', 'maple_tree', 'snowman', 'xmas_tree']) assert.ok(BLOCKS[ITEMS[id].block].decor, id);
 });
 
-test('0.20 상점·게시판은 모양 블록, 방앗간은 없어지고 사료·케이크는 어디서나', () => {
+test('0.20 상점·게시판은 모양 블록, 방앗간은 없어지고 (0.21) 사료·케이크도 없다', () => {
   assert.equal(BLOCKS[B.SHIPBOX].decor, 'shop');
   assert.equal(BLOCKS[B.SHIPBOX].name, '상점');
   assert.equal(ITEMS.shipbox.name, '상점');
   assert.equal(BLOCKS[B.BOARD].decor, 'board');
   assert.ok(!VILLAGE.some((v) => v.id === 'mill'));
-  for (const id of ['feed', 'cake']) assert.ok(RECIPES.find((r) => r.out === id && !r.req), id);
+  for (const id of ['feed', 'cake']) assert.ok(!RECIPES.find((r) => r.out === id) && !ITEMS[id], id);
   assert.equal(facingToward('shop', 0), 2); // 북쪽(-z)을 보는 사람을 마주 본다
   assert.ok(PROTO >= 15);
 });

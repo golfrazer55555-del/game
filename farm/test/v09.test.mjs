@@ -8,9 +8,10 @@ import { T, B } from '../src/blocks.js';
 import { MACHINE_SEEDS, machineWork, TASK } from '../src/machines.js';
 import { DISHES } from '../src/fishing.js';
 import { PROTO } from '../src/net/rpc.js';
+import { SEASON_SEEDS } from '../src/season.js';
 import { Inventory } from '../src/items.js';
 
-const NEW = ['potato', 'tomato', 'strawberry', 'pumpkin'];
+const NEW = ['pea', 'cabbage', 'watermelon', 'corn', 'sweetpotato', 'napa', 'spinach', 'radish']; // 0.21 계절 작물
 
 test('새 작물: 씨앗·수확물·값·상점·이름·그림 칸이 모두 있다', () => {
   for (const k of [...NEW, 'wheat', 'carrot', 'clover']) {
@@ -26,20 +27,20 @@ test('새 작물: 씨앗·수확물·값·상점·이름·그림 칸이 모두 �
   }
   for (const k of NEW) {
     assert.ok(PRICES[k] > 0, k);
-    assert.ok(SHOP.some((e) => e.id === SEED_OF[k]), '상점에서 씨앗을 산다: ' + k);
+    assert.ok(Object.values(SEASON_SEEDS).flat().some((e) => e.id === SEED_OF[k]), '상점에서 씨앗을 산다: ' + k);
   }
   // 그림 칸은 4단계씩, 서로 겹치지 않고 아틀라스(256칸) 안
-  const starts = [T.WHEAT, T.CARROT, T.CLOVER, T.TOMATO, T.POTATO, T.PUMPKIN, T.STRAWBERRY].sort((a, b) => a - b);
+  const starts = [T.WHEAT, T.CARROT, T.CLOVER, T.PEA, T.CABBAGE, T.WATERMELON, T.CORN, T.SWEETPOTATO, T.NAPA, T.SPINACH, T.RADISH].sort((a, b) => a - b);
   for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 4);
-  const used = Object.values(T).filter((v) => !starts.includes(v));
+  const used = Object.entries(T).filter(([k, v]) => !starts.includes(v) && !['TOMATO', 'POTATO', 'PUMPKIN', 'STRAWBERRY'].includes(k)).map(([, v]) => v);
   for (const s of starts) for (let k = 0; k < 4; k++) assert.ok(!used.includes(s + k) || starts.includes(s + k), `칸 ${s + k}`);
   assert.ok(Math.max(...starts) + 3 < 256);
   // 비싼 작물은 오래 자란다
-  assert.ok(CROP.pumpkin.stage > CROP.tomato.stage && PRICES.pumpkin > PRICES.tomato);
+  assert.ok(CROP.watermelon.stage > CROP.corn.stage && PRICES.watermelon > PRICES.corn);
 });
 
 test('새 작물 요리: 조리대에서, 새 작물이 들어간다', () => {
-  for (const id of ['dish_hashbrown', 'dish_tomatostew', 'dish_strawmilk', 'dish_porridge']) {
+  for (const id of ['dish_peasrice', 'dish_salad', 'dish_hwachae', 'dish_corn', 'dish_matang', 'dish_kimchi', 'dish_namul', 'dish_radishsoup']) {
     const d = DISHES.find((x) => x.id === id);
     assert.ok(d && ITEMS[id] && PRICES[id] > 0, id);
     assert.ok(Object.keys(d.need).some((k) => NEW.includes(k)), id);
@@ -47,15 +48,15 @@ test('새 작물 요리: 조리대에서, 새 작물이 들어간다', () => {
   }
 });
 
-test('농기계: 고른 새 씨앗(호박씨)만 심는다', () => {
+test('농기계: 고른 새 씨앗(수박씨)만 심는다', () => {
   const w = new World();
   for (let x = 10; x <= 14; x++) for (let z = 10; z <= 14; z++) w.set(x, 20, z, B.FARM_WET);
   const inv = new Inventory(36);
-  inv.add('seed_wheat', 20); inv.add('seed_pumpkin', 30);
-  const r = machineWork(w, inv, 12, 21, 12, 2, 0, () => 0.5, (id, n) => inv.add(id, n), { tasks: TASK.PLANT, seed: 'seed_pumpkin' });
+  inv.add('seed_wheat', 20); inv.add('seed_watermelon', 30);
+  const r = machineWork(w, inv, 12, 21, 12, 2, 0, () => 0.5, (id, n) => inv.add(id, n), { tasks: TASK.PLANT, seed: 'seed_watermelon' });
   const kinds = new Set([...w.crops.values()].map((c) => c.kind));
   assert.equal(r.sown, 25);
-  assert.deepEqual([...kinds], ['pumpkin']);
+  assert.deepEqual([...kinds], ['watermelon']);
   assert.equal(inv.count('seed_wheat'), 20);
 });
 

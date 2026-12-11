@@ -35,6 +35,7 @@ export const T = {
   HARVESTER_TOP: 76, HARVESTER_SIDE: 77,
   KITCHEN_TOP: 78, KITCHEN_SIDE: 79,
   TOMATO: 80, POTATO: 84, PUMPKIN: 88, STRAWBERRY: 92, // 작물: 4단계씩
+  PEA: 96, CABBAGE: 100, WATERMELON: 104, CORN: 108, SWEETPOTATO: 112, NAPA: 116, SPINACH: 120, RADISH: 124, // 0.21 계절 작물
 };
 
 // shape: cube | cross | fence | trough | bed | water | door | slab | model | none

@@ -1,24 +1,31 @@
 // 복셀 세계: 블록 배열 + 작물 + 젖은 밭
-import { WORLD, OLD_WORLD, CROP, FACILITY, TROUGH } from './config.js';
+import { WORLD, OLD_WORLD, CROP, FACILITY, TROUGH, REMOVED_ITEMS } from './config.js';
 import { B, BLOCKS, isStore } from './blocks.js';
 import { bytesToB64, b64ToBytes } from './util.js';
 import { Inventory, ITEMS } from './items.js';
+import { SEASON_CROPS, seedOfCrop } from './season.js';
 
 // 위치를 따로 모아 두는 시설 블록
 const FAC = { [B.SPRINKLER]: 'sprinklers', [B.FEEDER]: 'feeders', [B.NURSERY]: 'nurseries', [B.COLLECTOR]: 'collectors', [B.HARVESTER]: 'harvesters' };
 
 // 작물을 거두면 나오는 것 [[아이템, 개수]] (다 자랐을 때)
-export const SEED_OF = { wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover', potato: 'potato', tomato: 'seed_tomato', strawberry: 'seed_strawberry', pumpkin: 'seed_pumpkin' };
-export const CROP_NAME = { wheat: '밀', carrot: '당근', clover: '클로버', potato: '감자', tomato: '토마토', strawberry: '딸기', pumpkin: '호박' };
-export const CROP_COL = { wheat: 0xe0bc50, carrot: 0xec8028, clover: 0x6ab050, potato: 0xb08450, tomato: 0xde3428, strawberry: 0xe22e3c, pumpkin: 0xe88424 };
+export const SEED_OF = { wheat: 'seed_wheat', carrot: 'carrot', clover: 'seed_clover' };
+export const CROP_NAME = { wheat: '밀', carrot: '당근', clover: '클로버' };
+export const CROP_COL = { wheat: 0xe0bc50, carrot: 0xec8028, clover: 0x6ab050 };
+// 0.21: 계절 작물
+for (const [k, c] of Object.entries(SEASON_CROPS)) { SEED_OF[k] = seedOfCrop(k); CROP_NAME[k] = c.n; CROP_COL[k] = c.col; }
+// 이 작물이 지금 계절에 하늘 아래에서 자랄 수 있는가 (계절 작물이 아니면 언제나)
+export const cropInSeason = (kind, season) => { const c = SEASON_CROPS[kind]; return !c || !season || c.season === season; };
 export function cropYield(kind, r = Math.random) {
   if (kind === 'wheat') return [['wheat', 1 + (r() < 0.3 ? 1 : 0)], ['seed_wheat', 1 + (r() < 0.6 ? 1 : 0)]];
   if (kind === 'carrot') return [['carrot', 2 + (r() < 0.5 ? 1 : 0)]];
   if (kind === 'clover') return [['clover', 2], ['seed_clover', 1 + (r() < 0.3 ? 1 : 0)]];
-  if (kind === 'potato') return [['potato', 2 + (r() < 0.6 ? 1 : 0)]];
-  if (kind === 'tomato') return [['tomato', 2 + (r() < 0.4 ? 1 : 0)], ['seed_tomato', 1]];
-  if (kind === 'strawberry') return [['strawberry', 3 + (r() < 0.3 ? 1 : 0)], ['seed_strawberry', 1]];
-  if (kind === 'pumpkin') return [['pumpkin', 1], ['seed_pumpkin', 1 + (r() < 0.5 ? 1 : 0)]];
+  const c = SEASON_CROPS[kind];
+  if (c) {
+    const out = [[kind, c.yield[0] + (r() < c.yield[1] ? 1 : 0)]];
+    if (c.seed && c.yield[2]) out.push([c.seed, c.yield[2]]);
+    return out;
+  }
   return [];
 }
 
@@ -358,8 +365,12 @@ export class World {
       if (this.blocks[i - SX * SZ] !== B.FARM_WET) continue;
       // 0.20 계절: 하늘이 뚫린 밭만 계절을 탄다 (지붕·온실 아래는 그대로)
       const mul = this.cropMul;
-      if (mul && mul !== 1) { const [x, y, z] = this.xyz(i); c.t += dt * (this.roofed(x, y, z) ? 1 : mul); }
-      else c.t += dt;
+      const off = !cropInSeason(c.kind, this.season); // 0.21: 철 지난 계절 작물은 지붕 아래에서만 자란다
+      if (off || (mul && mul !== 1)) {
+        const [x, y, z] = this.xyz(i);
+        if (this.roofed(x, y, z)) c.t += dt;
+        else if (!off) c.t += dt * mul;
+      } else c.t += dt;
       if (c.t >= CROP[c.kind].stage) {
         c.t = 0; c.stage++;
         const [x, y, z] = this.xyz(i);
@@ -430,8 +441,13 @@ export class World {
     for (const k of Object.values(FAC)) this[k].clear();
     for (const [k, kind, stage, t] of o.crops || []) if (b[k] === B.CROP && CROP[kind]) this.crops.set(k, { kind, stage, t });
     for (const [k, t] of o.wet || []) if (b[k] === B.FARM_WET) this.wet.set(k, t);
-    for (const [k, t] of o.troughs || []) if (b[k] === B.TROUGH && t && typeof t === 'object') this.troughs.set(k, t);
-    for (const [k, slots] of o.chests || []) if (isStore(b[k])) this.chests.set(k, Inventory.from({ slots }));
+    this.refund = 0; // 0.21: 없어진 물건(사료·케이크·감자…)의 값
+    for (const [k, t] of o.troughs || []) {
+      if (b[k] !== B.TROUGH || !t || typeof t !== 'object') continue;
+      for (const id of Object.keys(t)) if (!ITEMS[id]) { this.refund += (REMOVED_ITEMS[id] || 0) * (t[id] | 0); delete t[id]; }
+      this.troughs.set(k, t);
+    }
+    for (const [k, slots] of o.chests || []) if (isStore(b[k])) { const inv = Inventory.from({ slots }); this.refund += inv.refund || 0; this.chests.set(k, inv); }
     for (const [k, r] of o.facing || []) if (BLOCKS[b[k]] && BLOCKS[b[k]].decor) this.facing.set(k, r & 3);
     this.markAllDirty(); // 블록이 있는 넓이(bounds)를 잰다: 아래는 그 안만 살핀다 (세계가 넓어도 빠르게)
     const bd = this.bounds;

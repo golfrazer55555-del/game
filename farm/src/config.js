@@ -2,7 +2,7 @@
 import { MUTANTS } from './mutants.js';
 import { WEAR } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
-import { GAME_DAY } from './season.js';
+import { GAME_DAY, SEASON_CROPS, seedOfCrop } from './season.js';
 // 세계 크기 (0.19: 128×128 → 512×512). OX·OZ: 원래 세계(0~127)가 가운데에 오도록 밀어 둔 칸 수.
 // 바깥에서 쓰는 좌표는 그대로이고 -OX ~ SX-OX-1 까지 쓸 수 있다 (고향섬 64,64에서 사방으로 250칸쯤)
 export const WORLD = { SX: 512, SY: 64, SZ: 512, CHUNK: 16, OX: 192, OZ: 192 };
@@ -26,10 +26,8 @@ export const CROP = {
   wheat: { stage: 40 },
   carrot: { stage: 55 },
   clover: { stage: 35 },
-  potato: { stage: 50 },
-  tomato: { stage: 60 },
-  strawberry: { stage: 45 },
-  pumpkin: { stage: 80 },
+  // 0.21: 감자·토마토·딸기·호박 대신 계절 작물 (season.js SEASON_CROPS)
+  ...Object.fromEntries(Object.entries(SEASON_CROPS).map(([k, c]) => [k, { stage: c.stage, season: c.season }])),
   WET_TIME: 600,       // 물 준 밭이 젖어 있는 시간
 };
 
@@ -55,9 +53,19 @@ export const PRICES = {
   egg_gold: 90, milk_gold: 120,
   wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22,
   // 씨앗 (0.16.2): 산 값의 절반쯤 (되팔아 남지 않게)
-  seed_wheat: 1, seed_clover: 1, seed_tomato: 2, seed_strawberry: 2, seed_pumpkin: 6,
-  wheat: 3, carrot: 4, clover: 3, potato: 5, tomato: 6, strawberry: 8, pumpkin: 18, apple: 4, bread: 12, feed: 1, cake: 30,
+  seed_wheat: 1, seed_clover: 1,
+  wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12,
 };
+for (const [k, c] of Object.entries(SEASON_CROPS)) {
+  PRICES[k] = c.price;
+  if (c.seed) PRICES[c.seed] = Math.max(1, Math.floor(c.pack[1] / c.pack[0] / 2));
+}
+// 0.21에서 없어진 물건: 예전 저장에 남아 있으면 이 값으로 돌려준다
+export const REMOVED_ITEMS = {
+  potato: 5, seed_tomato: 2, tomato: 6, seed_strawberry: 2, strawberry: 8, seed_pumpkin: 6, pumpkin: 18,
+  feed: 1, cake: 30, dish_hashbrown: 40, dish_tomatostew: 72, dish_strawmilk: 52, dish_porridge: 70,
+};
+export { seedOfCrop };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
 for (const k in WEAR) if (!WEAR[k].unique) PRICES[k] = Math.round(WEAR[k].price / 2);
 for (const f of FISH) PRICES[f.id] = f.price;
@@ -71,10 +79,6 @@ export const SHOP = [
   { id: 'seed_wheat', n: 5, price: 6 },
   { id: 'carrot', n: 3, price: 12 },
   { id: 'seed_clover', n: 5, price: 14 },
-  { id: 'potato', n: 3, price: 15 },
-  { id: 'seed_tomato', n: 5, price: 20 },
-  { id: 'seed_strawberry', n: 5, price: 26 },
-  { id: 'seed_pumpkin', n: 3, price: 36 },
   { id: 'apple', n: 3, price: 14 },
   { id: 'bread', n: 2, price: 26 },
   { id: 'dirt', n: 16, price: 8 },
@@ -174,9 +178,6 @@ export const RECIPES = [
   { out: 'glass', n: 2, need: { sand: 3 } },
   { out: 'kitchen', n: 1, need: { planks: 6, stone: 3 } },
   ...WOOL_COLORS.map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
-  // 방앗간을 지어야 만들 수 있다
-  { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 } }, // 0.20: 방앗간을 없애고 가방 → 만들기에서
-  { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 } },
   // 조리대 곁에서 만든다 (fish: 아무 물고기)
   ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
   // 클로버 교환 (가방 → 클로버 교환): 팔아도 클로버값보다 싸게 (클로버 3코인)

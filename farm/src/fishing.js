@@ -11,6 +11,15 @@ export const FISH = [
   { id: 'fish_rainbow', name: '무지개송어', price: 42, w: 12, rain: true, desc: '비 오는 날에만 낚이는 빛깔 고운 송어.' },
   { id: 'fish_star', name: '별빛 물고기', price: 160, w: 2.2, night: true, rare: true, desc: '별이 뜬 밤에만 아주 가끔 낚여요. 몸이 반짝반짝 빛나요.' },
   { id: 'fish_gold', name: '황금잉어', price: 600, w: 0.5, rare: true, desc: '전설의 황금빛 잉어. 낚으면 큰 행운!' },
+  // 0.21 계절 물고기: season — 그 계절에만 낚인다
+  { id: 'fish_mandarin', name: '쏘가리', price: 30, w: 14, season: 'spring', desc: '봄에만 낚이는 얼룩무늬 물고기.' },
+  { id: 'fish_sakura', name: '벚꽃 송어', price: 95, w: 3, season: 'spring', rare: true, desc: '벚꽃 필 때만 아주 가끔 낚여요. 분홍빛 비늘이 고와요.' },
+  { id: 'fish_sweetfish', name: '은어', price: 28, w: 14, season: 'summer', desc: '여름 맑은 물의 은빛 물고기. 수박 향이 나요.' },
+  { id: 'fish_eel', name: '장어', price: 70, w: 6, season: 'summer', night: true, desc: '여름밤에만 나오는 힘센 장어.' },
+  { id: 'fish_salmon', name: '연어', price: 45, w: 12, season: 'autumn', desc: '가을에 고향으로 돌아오는 연어.' },
+  { id: 'fish_maple', name: '단풍 잉어', price: 110, w: 3, season: 'autumn', rare: true, desc: '단풍처럼 붉은 잉어. 가을에 아주 가끔 낚여요.' },
+  { id: 'fish_smelt', name: '빙어', price: 14, w: 22, season: 'winter', desc: '겨울 찬물에 떼 지어 다니는 작은 물고기.' },
+  { id: 'fish_ice', name: '얼음 송어', price: 120, w: 3, season: 'winter', rare: true, desc: '얼음처럼 투명한 송어. 겨울에 아주 가끔 낚여요.' },
   { id: 'boot', name: '낡은 장화', price: 1, w: 7, junk: true, desc: '누가 연못에 버렸을까요…' },
 ];
 export const FISH_BY = Object.fromEntries(FISH.map((f) => [f.id, f]));
@@ -28,11 +37,12 @@ export const FISHING = {
 };
 
 // 지금 낚일 수 있는 것과 그 무게
-export function fishTable({ night = false, rain = false, buff = false } = {}) {
+export function fishTable({ night = false, rain = false, buff = false, season = null } = {}) {
   const out = [];
   for (const f of FISH) {
     if (f.night && !night) continue;
     if (f.rain && !rain) continue;
+    if (f.season && f.season !== season) continue;
     let w = f.w;
     if (buff && f.rare) w *= FISHING.BUFF_RARE;
     if (buff && f.junk) w *= FISHING.BUFF_JUNK;
@@ -66,10 +76,15 @@ export const DISHES = [
   { id: 'dish_pie', name: '사과파이', price: 64, need: { apple: 3, wheat: 2, egg: 1 }, desc: '달콤한 사과파이. 비싸게 팔려요.' },
   { id: 'dish_stew', name: '생선 매운탕', price: 75, need: { fish: 2, carrot: 2 }, buff: { fish: 300 }, desc: '얼큰한 매운탕. 먹으면 5분 동안 낚시 기운이 나요.' },
   { id: 'dish_risotto', name: '송로버섯 리조또', price: 120, need: { truffle: 1, milk: 1, wheat: 2 }, desc: '향긋한 송로버섯 리조또. 아주 비싸게 팔려요.' },
-  { id: 'dish_hashbrown', name: '감자전', price: 40, need: { potato: 3, egg: 1 }, desc: '바삭한 감자전. 그냥 팔아도 좋아요.' },
-  { id: 'dish_tomatostew', name: '토마토 스튜', price: 72, need: { tomato: 2, potato: 2, carrot: 1 }, buff: { speed: 240 }, desc: '새콤한 토마토 스튜. 먹으면 4분 동안 걸음이 빨라져요.' },
-  { id: 'dish_strawmilk', name: '딸기 우유', price: 52, need: { strawberry: 3, milk: 1 }, buff: { speed: 120 }, desc: '달콤한 딸기 우유. 먹으면 2분 동안 걸음이 빨라져요.' },
-  { id: 'dish_porridge', name: '호박죽', price: 70, need: { pumpkin: 1, milk: 1 }, buff: { fish: 240 }, desc: '따끈한 호박죽. 먹으면 4분 동안 낚시 기운이 나요.' },
+  // 0.21: 계절 작물 요리
+  { id: 'dish_peasrice', name: '완두콩밥', price: 40, need: { pea: 3, wheat: 2 }, desc: '봄 완두콩을 넣은 밥. 그냥 팔아도 좋아요.' },
+  { id: 'dish_salad', name: '양배추 샐러드', price: 54, need: { cabbage: 1, carrot: 2 }, buff: { speed: 120 }, desc: '아삭한 양배추 샐러드. 먹으면 2분 동안 걸음이 빨라져요.' },
+  { id: 'dish_hwachae', name: '수박화채', price: 76, need: { watermelon: 1, milk: 1 }, buff: { speed: 240 }, desc: '시원한 수박화채. 먹으면 4분 동안 걸음이 빨라져요.' },
+  { id: 'dish_corn', name: '버터 옥수수', price: 44, need: { corn: 3, milk: 1 }, buff: { fish: 120 }, desc: '고소한 버터 옥수수. 먹으면 2분 동안 낚시 기운이 나요.' },
+  { id: 'dish_matang', name: '고구마 맛탕', price: 46, need: { sweetpotato: 3, egg: 1 }, desc: '달콤한 고구마 맛탕. 그냥 팔아도 좋아요.' },
+  { id: 'dish_kimchi', name: '김치', price: 96, need: { napa: 2, radish: 1 }, buff: { fish: 240 }, desc: '가을 배추와 겨울 무로 담근 김치. 먹으면 4분 동안 낚시 기운이 나요.' },
+  { id: 'dish_namul', name: '시금치나물', price: 34, need: { spinach: 3 }, buff: { speed: 120 }, desc: '고소한 시금치나물. 먹으면 2분 동안 걸음이 빨라져요.' },
+  { id: 'dish_radishsoup', name: '뭇국', price: 62, need: { radish: 2, fish: 1 }, buff: { fish: 180 }, desc: '시원한 생선 뭇국. 먹으면 3분 동안 낚시 기운이 나요.' },
   { id: 'dish_goldcarp', name: '황금잉어 찜', price: 1500, need: { fish_gold: 1, carrot: 2 }, buff: { fish: 600, speed: 600 }, desc: '전설의 요리. 먹으면 10분 동안 낚시 기운과 빠른 걸음이 함께 나요.' },
 ];
 export const DISH_BY = Object.fromEntries(DISHES.map((d) => [d.id, d]));

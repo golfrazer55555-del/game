@@ -29,7 +29,7 @@ for (const f of FACES) {
 export { FACES };
 
 const LEAFY = (id) => id === B.LEAVES || id === B.APPLE_LEAVES;
-const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER, tomato: T.TOMATO, potato: T.POTATO, pumpkin: T.PUMPKIN, strawberry: T.STRAWBERRY };
+const CROP_TILE = { wheat: T.WHEAT, carrot: T.CARROT, clover: T.CLOVER, pea: T.PEA, cabbage: T.CABBAGE, watermelon: T.WATERMELON, corn: T.CORN, sweetpotato: T.SWEETPOTATO, napa: T.NAPA, spinach: T.SPINACH, radish: T.RADISH };
 
 function tileUV(tile, u, v) {
   const tx = tile % ATLAS, ty = (tile / ATLAS) | 0;
@@ -215,7 +215,7 @@ function box(buf, x0, y0, z0, x1, y1, z1, tile = T.FENCE) {
   }
 }
 
-const PILE = { wheat: T.HAY, seed_wheat: T.HAY, carrot: T.CARROT_PILE, clover: T.CLOVER_PILE, apple: T.APPLE_PILE, bread: T.BREAD_PILE, feed: T.FEED_PILE };
+const PILE = { wheat: T.HAY, seed_wheat: T.HAY, carrot: T.CARROT_PILE, clover: T.CLOVER_PILE, apple: T.APPLE_PILE, bread: T.BREAD_PILE };
 
 function trough(buf, world, wx, wy, wz, x, y, z) {
   const w = 2 / 16, h = 0.5;

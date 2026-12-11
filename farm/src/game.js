@@ -53,7 +53,7 @@ import { EMOTE, EMOTES, EMOTE_KEYS } from './emotes.js';
 import { Dogs, BREEDS, BREED_OF, DOG, DOG_NAMES, MODE_NAME, fetchRoll } from './dogs.js';
 import { DecorView, decorModel, facingToward } from './decor.js';
 import { IsleView, buildIsle } from './isle.js';
-import { dateOf, todayEpoch, calStartFor, SEASONS, EVENTS, SEASON_ITEMS, dateText, gameDur } from './season.js';
+import { dateOf, todayEpoch, calStartFor, SEASONS, EVENTS, SEASON_ITEMS, dateText, gameDur, activeEvent } from './season.js';
 import { paintSeason } from './atlas.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
 import { FishView } from './fishview.js';
@@ -354,6 +354,9 @@ export class Game {
     this.cal0 = Number.isInteger(s.cal0) ? s.cal0 : calStartFor(s.time); // 0.20 달력 (예전 저장: 지금 날 = 실제 오늘)
     this.bagLevel = Math.min(BAG.PRICES.length, s.bagLevel | 0);
     this.inv = Inventory.from(s.inv, SLOTS + BAG.STEP * this.bagLevel);
+    // 0.21: 없어진 물건(감자·토마토·딸기·호박과 그 요리, 사료·케이크)은 판 값으로 돌려준다
+    this.removedRefund = (this.inv.refund || 0) + (w.refund || 0);
+    this.coins += this.removedRefund;
     this.player = new Player(s.player.pos);
     this.player.yaw = s.player.yaw; this.player.pitch = s.player.pitch;
     this.quests = Quests.from(s.quests);
@@ -467,7 +470,7 @@ export class Game {
       const bagLevel = Math.min(BAG.PRICES.length, p.bagLevel | 0);
       // 0.4.0 같이하기 세계: 가방을 함께 썼으므로 처음 받는 물건으로 시작한다
       const inv = p.inv ? Inventory.from(p.inv, SLOTS + BAG.STEP * bagLevel) : starterInventory();
-      this.players.set(id, { id, name: String(p.name || '농부').slice(0, 10), coins: p.coins | 0, bed: Array.isArray(p.bed) ? p.bed : null, color: p.color | 0, inv, bagLevel, online: false, local: false,
+      this.players.set(id, { id, name: String(p.name || '농부').slice(0, 10), coins: (p.coins | 0) + (inv.refund | 0), bed: Array.isArray(p.bed) ? p.bed : null, color: p.color | 0, inv, bagLevel, online: false, local: false,
         body: { pos: Array.isArray(p.pos) ? p.pos.slice() : this.spawn.slice(), yaw: +p.yaw || 0, pitch: 0, hw: PLAYER.WIDTH / 2, h: PLAYER.HEIGHT } });
     }
   }
@@ -690,7 +693,8 @@ export class Game {
       if (this.mode === 'host') this.tip('mp_host2', '방을 열었어요', `같은 Wi-Fi에 있는 친구가 <b>같이하기 → 방 찾기</b>에서 들어올 수 있어요. ${mpText} 이 세계는 이 폰에만 저장돼요.`);
       if (this.mode === 'client') this.tip('mp_join2', '같이하기', `${mpText} 세계는 방장 폰에 저장돼요.`);
       if (this.stationGone != null) { this.tip('nostation', '구름 정류장이 없어졌어요', `이제 섬은 <b>흙</b>을 놓아 스스로 넓혀요. 섬 가장자리 옆면에 흙을 붙여 놓으면 땅이 넓어지고, 풀 옆의 흙은 시간이 지나면 풀이 돼요. 흙은 <b>상점 → 건축</b>에서 사요. 전에 띄운 섬은 그대로 있어요.${this.stationGone ? ` 정류장에 기부한 <b>${this.stationGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.stationGone = null; }
-      if (this.millGone != null) { this.tip('nomill', '방앗간이 없어졌어요', `이제 <b>사료</b>와 <b>케이크</b>는 <b>가방 → 만들기</b>에서 어디서나 만들어요.${this.millGone ? ` 방앗간에 기부한 <b>${this.millGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.millGone = null; }
+      if (this.removedRefund) { this.tip('removed21', '작물이 계절 작물로 바뀌었어요', `감자·토마토·딸기·호박과 그 요리, 사료·케이크가 없어졌어요. 가방·상자·여물통에 있던 것은 <b>${this.removedRefund.toLocaleString()}코인</b>으로 돌려드렸어요. 이제 상점에서 <b>계절 작물</b> 씨앗을 팔아요.`); this.removedRefund = 0; }
+      if (this.millGone != null) { this.tip('nomill', '방앗간이 없어졌어요', `방앗간은 0.20에서 없어졌어요.${this.millGone ? ` 방앗간에 기부한 <b>${this.millGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.millGone = null; }
       if (this.migrated && this.migrated.length) this.tip('newisle', '새 섬이 생겼어요!', `<b>과수원섬</b>(북동쪽, 돼지), <b>연못섬</b>(남쪽, 오리), <b>언덕섬</b>(서쪽, 토끼)이 떠올랐어요. 상점 옆에는 주문과 품평회가 열리는 <b>게시판</b>이 생겼어요.`);
     }, 800);
     this.save();
@@ -837,7 +841,7 @@ export class Game {
     this.dogs.animate(dt, this.sky.daylight);
     this.decor.near = this.drive ? null : this.player.body.pos;
     this.decor.update(dt, this.sky.daylight);
-    this.isleView.update(dt, this.village && this.village.pos && this.village.pos.isle, this.auction, this.player && this.player.body.pos, this.sky.daylight);
+    this.isleView.update(dt, this.village && this.village.pos && this.village.pos.isle, this.auction, this.player && this.player.body.pos, this.sky.daylight, this.time);
     if (this.playing && this.board) { this.skyView.sync(this.board.sky || []); this.skyView.update(dt, this.player.yaw); } else if (this.skyView.items.size) this.skyView.clear();
     if (this.ghost && this.ghost.o.anim) this.ghost.o.anim(this.decor.t, dt);
     this.flushChunks(this.playing ? 3 : 8);
@@ -1268,9 +1272,10 @@ export class Game {
       this.curSeason = d.season;
       this.applySeason(d.season);
       const S = SEASONS[d.season];
-      if (!first) { this.toast(`${S.icon} ${j(S.n, '이/가')} 왔어요! ${S.desc} 상점에 ${S.n} 한정 물건이 나왔어요.`, 'gold', 7); this.sound('quest'); }
+      if (!first) { this.toast(`${S.icon} ${j(S.n, '이/가')} 왔어요! ${S.desc} 상점에 ${S.n} 작물 씨앗과 한정 물건이 나왔어요. 철 지난 작물은 지붕 아래(온실)에서만 자라요.`, 'gold', 7); this.sound('quest'); }
     }
     this.world.cropMul = SEASONS[d.season].crop;
+    this.world.season = d.season;
     if (this.mode !== 'client') this.giveEventGifts(d);
   }
   applySeason(season) {
@@ -1333,16 +1338,25 @@ export class Game {
       const b = best[sp] || (best[sp] = {});
       for (const k in TRAITS) b[k] = Math.max(b[k] || 0, stars(a.genes[k]));
     }
-    return { tamed, adults, colors, best, dex: this.dex };
+    const ae = activeEvent(this.cal0, this.time);
+    return { tamed, adults, colors, best, dex: this.dex, season: this.season(), event: ae && ae.ev, eventKey: ae && ae.key, eventDay: ae ? this.boardDay() - ae.ago : null };
   }
   updateBoard() {
     const day = this.boardDay();
     const period = Math.floor(day / BOARD.CONTEST_DAYS);
-    if (day === this.board.day && this.board.sky.length && this.board.contests.every((c) => c && c.period === period)) return;
+    const ae = activeEvent(this.cal0, this.time);
+    const evWait = ae && !this.board.evDone.includes(ae.key);
+    if (!evWait && day === this.board.day && this.board.sky.length && this.board.contests.every((c) => c && c.period === period)) return;
     const hadOrders = this.board.day >= 0;
     if (this.board.update(day, this.boardInfo(), this.r) && hadOrders && this.tips.board) this.toast('게시판에 새 주문이 걸렸어요.', 'good');
     const back = this.ensureVillage();
     if (back.length) this.toast(`잃어버린 ${back.map((id) => ITEMS[id].name).join('·')}을(를) 마을 사람들이 상점 옆에 다시 놓아 줬어요.`, 'good', 5);
+    if (this.board.evNew) {
+      const e = this.board.evNew;
+      this.board.evNew = null;
+      this.toast(`${e.icon} ${e.n} 기념 주문과 대회가 게시판에 열렸어요! (사흘 동안)`, 'gold', 6);
+      this.sound('quest');
+    }
     if (this.board.fashionNew) {
       this.board.fashionNew = false;
       const T = FASHION_THEMES[this.board.fashion.theme];
@@ -1407,6 +1421,18 @@ export class Game {
       try { await this.deliverSky(o); } finally { this.skyBusy = false; }
       return;
     }
+  }
+  // 기념일 대회 나가기 (0.21): 참가비 없음, 아무 종이나
+  enterEvent(a) {
+    if (!a || !this.animals.list.includes(a)) return null;
+    const res = this.board.enterEvent(a);
+    if (!res) return null;
+    this.coins += res.reward.coins;
+    for (const [k, n] of Object.entries(res.reward.items)) this.give(k, n);
+    if (res.place <= 3) this.fx.sparkle(a.pos[0], a.pos[1] + a.body.h, a.pos[2], 14);
+    this.sound(res.place === 1 ? 'birth' : 'quest');
+    this.questEvent('contest');
+    return res;
   }
   // 품평회 나가기 (tier: 0 동네, 1 지역, 2 전국). 참가비를 낸다
   enterContest(a, tier = 0) {
@@ -2054,7 +2080,6 @@ export class Game {
         const o = mutOdds(a.species, false, CLOVER4[held].odds), legend = Math.round((o.X || 0) + (o.I || 0));
         return `탭: ${ITEMS[held].name} 먹이기 (새끼 돌연변이 ${Math.round(cloverChance(held, 1) * 100)}% · 별빛 이상 ${legend}%)`;
       }
-      if (held === 'cake') return a.age < 1 ? '탭: 케이크 먹이기 (바로 다 자람)' : '탭: 케이크 먹이기 (바로 번식할 수 있음)';
       return a.age < 1 ? '탭: 먹이 주기 (빨리 자람)' : '탭: 먹이 주기 (번식)';
     }
     if (held === 'shears' && a.species === 'sheep') return '탭: 털 깎기';
@@ -3123,7 +3148,7 @@ export class Game {
     if (Math.hypot(x + 0.5 - b[0], z + 0.5 - b[2]) > FISHING.RANGE + 5 || Math.abs(y - b[1]) > 14) return { ok: false };
     if (P.fishAt != null && this.time >= P.fishAt && this.time - P.fishAt < FISHING.MIN_GAP) return { ok: false };
     P.fishAt = this.time;
-    const f = fishRoll(this.r(), { night: this.isNight(), rain: !!this.weather.rain, buff: !!(P.buffs && P.buffs.fish > 0) });
+    const f = fishRoll(this.r(), { night: this.isNight(), rain: !!this.weather.rain, buff: !!(P.buffs && P.buffs.fish > 0), season: this.season() });
     this.give(f.id, 1);
     const log = this.stats.fishLog || (this.stats.fishLog = {});
     const first = !log[f.id];

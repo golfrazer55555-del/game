@@ -138,19 +138,6 @@ export class Animals {
       }
       return { ok: true, msg: `${j(sp.name, '이/가')} 조금 마음을 열었어요 (${Math.min(99, Math.round(a.affection))}%)` };
     }
-    if (item === 'cake') {
-      a.hunger = 100;
-      ctx.fx.hearts(a, 6);
-      if (a.age < 1) {
-        a.age = 1; this.applyDims(a);
-        ctx.event('grown', a);
-        return { ok: true, msg: `${j(a.name, '이가/가')} 케이크를 먹고 단숨에 다 자랐어요!` };
-      }
-      a.cooldown = 0;
-      a.love = ANIMAL.LOVE_TIME; a.loveFood = item;
-      ctx.event('feed', a);
-      return { ok: true, msg: `${j(a.name, '이가/가')} 케이크를 먹고 기운이 넘쳐요! 바로 짝을 찾아요 ♥` };
-    }
     if (a.age < 1) {
       a.age = Math.min(1, a.age + 0.12); a.hunger = 100;
       ctx.fx.hearts(a, 1);

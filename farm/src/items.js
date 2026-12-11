@@ -4,6 +4,9 @@ import { MUTANTS } from './mutants.js';
 import { cloverOddsText } from './genetics.js';
 import { WEAR, WEAR_SLOTS } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
+import { SEASON_CROPS, SEASONS } from './season.js';
+import { j } from './util.js';
+import { REMOVED_ITEMS } from './config.js';
 
 // kind: tool | block | seed | food | product | fish | dish | dog
 // block: 놓을 때의 블록   crop: 심었을 때 자라는 작물   food: 먹이로 쓸 수 있는가
@@ -70,22 +73,12 @@ export const ITEMS = {
   board:      { name: '게시판', kind: 'block', block: B.BOARD, stack: 1, desc: '주문·품평회·꾸미기 대회·마을이 있는 게시판. 원하는 곳에 놓아 옮겨요.' },
   auction_hall: { name: '경매장', kind: 'block', block: B.AUCTION, stack: 1, desc: '동물을 사고파는 경매장. 원하는 곳에 놓아 옮겨요.' },
   mill_house: { name: '방앗간', kind: 'block', block: B.MILL, stack: 1, desc: '0.20에서 없어진 방앗간이에요.' },
-  // 가방 → 만들기에서 만드는 먹이
-  feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '가방 → 만들기에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
-  cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '가방 → 만들기에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true, desc: '밭에 심으면 밀이 자라요. 닭은 이걸로 길들이고, 오리도 좋아해요.' },
   seed_clover:{ name: '클로버 씨앗', kind: 'seed', crop: 'clover', desc: '밭에 심으면 클로버가 자라요. 양을 길들이는 먹이예요.' },
   carrot:     { name: '당근', kind: 'seed', crop: 'carrot', food: true, sell: true, desc: '소와 토끼를 길들여요. 양·돼지도 좋아하고, 밭에 심으면 다시 자라요.' },
   wheat:      { name: '밀', kind: 'food', food: true, sell: true, desc: '닭·양·소·돼지의 먹이예요. 3개로 빵을 만들어요.' },
   clover:     { name: '클로버', kind: 'food', food: true, sell: true, desc: '양을 길들여요. 닭·소·토끼·오리도 좋아해요. 6개로 네잎클로버를 바꿔요.' },
-  potato:     { name: '감자', kind: 'seed', crop: 'potato', sell: true, desc: '심으면 감자가 자라요. 요리 재료예요.' },
-  seed_tomato:{ name: '토마토 씨앗', kind: 'seed', crop: 'tomato', desc: '밭에 심으면 토마토가 자라요.' },
-  tomato:     { name: '토마토', kind: 'food', sell: true, desc: '요리 재료예요. 그냥 팔아도 돼요.' },
-  seed_strawberry: { name: '딸기 모종', kind: 'seed', crop: 'strawberry', desc: '밭에 심으면 딸기가 자라요.' },
-  strawberry: { name: '딸기', kind: 'food', sell: true, desc: '달콤한 딸기. 요리 재료예요.' },
-  seed_pumpkin: { name: '호박씨', kind: 'seed', crop: 'pumpkin', desc: '밭에 심으면 호박이 자라요. 오래 걸리지만 비싸게 팔려요.' },
-  pumpkin:    { name: '호박', kind: 'food', sell: true, stack: 16, desc: '오래 자라는 만큼 비싸게 팔려요. 요리 재료예요.' },
   apple:      { name: '사과', kind: 'food', food: true, sell: true, desc: '나뭇잎을 캐면 가끔 나와요. 돼지가 좋아해요.' },
   bread:      { name: '빵', kind: 'food', food: true, sell: true, desc: '밀 3개로 만들어요. 오리를 길들일 수 있어요.' },
 
@@ -94,6 +87,17 @@ export const ITEMS = {
   wool_b:     { name: '갈색 양털', kind: 'product', sell: true, desc: '갈색 양에게서 깎은 털이에요. 2개로 양털 블록을 만들어요.' },
   wool_p:     { name: '분홍 양털', kind: 'product', sell: true, desc: '분홍 양에게서 깎은 털이에요. 흔치 않아 조금 더 비싸요.' },
 };
+// 0.21 계절 작물: 씨앗(그 계절에만 상점에서 팔아요)과 거둔 것
+for (const [k, c] of Object.entries(SEASON_CROPS)) {
+  const sn = SEASONS[c.season].n;
+  if (c.seed) {
+    ITEMS[c.seed] = { name: c.seedN, kind: 'seed', crop: k, season: c.season, desc: `${sn}에만 상점에서 팔아요. 밭에 심으면 ${j(c.n, '이/가')} 자라요. 하늘이 뚫린 밭에서는 ${sn}에만 자라고, 지붕 아래(온실)에서는 언제나 자라요.` };
+    ITEMS[k] = { name: c.n, kind: 'food', sell: true, stack: c.price >= 15 ? 32 : undefined, desc: `${c.desc} 요리 재료예요.` };
+  } else {
+    ITEMS[k] = { name: c.n, kind: 'seed', crop: k, sell: true, season: c.season, desc: `${c.desc} 요리 재료예요. ${sn}에만 상점에서 팔고, 하늘이 뚫린 밭에서는 ${sn}에만 자라요 (지붕 아래는 언제나).` };
+  }
+  ITEMS[k].seasonCrop = c.season;
+}
 // 물고기 (낚시) · 요리 (조리대)
 for (const f of FISH) ITEMS[f.id] = { name: f.name, kind: 'fish', sell: true, fish: !f.junk, desc: f.desc };
 for (const d of DISHES) ITEMS[d.id] = { name: d.name, kind: 'dish', sell: true, stack: 16, buff: d.buff || null, desc: d.desc };
@@ -121,7 +125,6 @@ for (const m of MUTANTS) {
   it.food = true; it.treat = true;
   it.desc = `${m.n} 토끼만 찾아 와요. 아무 동물에게나 먹이면 새끼에게 돌연변이가 네잎클로버보다 더 잘 생기고, 더 희귀한 색이 잘 나와요. ` + cloverOddsText(`clover4_${m.v}`);
 }
-ITEMS.cake.treat = true;
 // 양털 블록 (양털 2개로 만든다)
 const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
 for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
@@ -215,6 +218,7 @@ export class Inventory {
     if (o && Array.isArray(o.slots)) for (let i = 0; i < inv.slots.length; i++) {
       const s = o.slots[i];
       inv.slots[i] = s && ITEMS[s.id] && s.n > 0 ? { id: s.id, n: s.n } : null;
+      if (s && !ITEMS[s.id] && REMOVED_ITEMS[s.id]) inv.refund = (inv.refund || 0) + REMOVED_ITEMS[s.id] * (s.n | 0); // 0.21: 없어진 물건은 값으로 돌려준다
     }
     inv.sel = (o && o.sel) | 0;
     return inv;

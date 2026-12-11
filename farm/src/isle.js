@@ -95,20 +95,93 @@ function label(lines) {
   return s;
 }
 
+// ───── 0.21: 경매장 섬을 돌아다니며 값을 부르는 마을 사람들 (auction.js BIDDERS와 이름이 같다) ─────
+export const VILLAGER_LOOK = {
+  '수집가 미르': { shirt: 0x7a4ab0, pants: 0x3a2a50, hair: 0x1a1414, skin: 0xf0c8a0, hat: 0x2a1a3a, glasses: true },
+  '바닷가 할아버지': { shirt: 0x3a7ac0, pants: 0xe8e0c8, hair: 0xe8e8e8, skin: 0xe0b088, hat: 0xe8d090, beard: true },
+  '목장주 보람': { shirt: 0xc83c3c, pants: 0x3a5aa0, hair: 0x6a4020, skin: 0xf0c8a0, hat: 0xe0b450 },
+  '언덕 너머 영희': { shirt: 0xf0a0c0, pants: 0x6a8a4a, hair: 0x3a2214, skin: 0xf4d0b0, long: true },
+  '품평회꾼 하준': { shirt: 0x2a8a6a, pants: 0x2a2a36, hair: 0x1a1414, skin: 0xe8c098, cap: 0x2a8a6a },
+  '상인 덕배': { shirt: 0xe0a030, pants: 0x5a3a20, hair: 0x2a2018, skin: 0xe0b088, hat: 0x8a6034 },
+  '부자 금동': { shirt: 0xd8b030, pants: 0x2a2a36, hair: 0x2a2018, skin: 0xf0c8a0, hat: 0x1a1a22, tall: true },
+};
+function makeVillager(look) {
+  const root = new THREE.Group(), mats = [];
+  const mat = (hex) => { const m = new THREE.MeshLambertMaterial({ color: hex }); mats.push(m); return m; };
+  const box = (parent, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); parent.add(b); return b; };
+  const skin = mat(look.skin), dark = mat(0x2a2020), shirt = mat(look.shirt), pants = mat(look.pants), hair = mat(look.hair);
+  const legs = [-1, 1].map((sx) => { const g = new THREE.Group(); g.position.set(sx * 0.08, 0.5, 0); root.add(g); box(g, 0.12, 0.5, 0.14, pants, 0, -0.25, 0); return g; });
+  box(root, 0.36, 0.42, 0.22, shirt, 0, 0.71, 0);
+  const head = new THREE.Group(); head.position.set(0, 0.92, 0); root.add(head);
+  box(head, 0.3, 0.3, 0.28, skin, 0, 0.15, 0);
+  for (const sx of [-1, 1]) box(head, 0.05, 0.05, 0.02, dark, sx * 0.07, 0.17, -0.15);
+  box(head, 0.1, 0.03, 0.02, mat(0xc0504a), 0, 0.07, -0.15);
+  box(head, 0.32, 0.08, 0.3, hair, 0, 0.32, 0.02);
+  if (look.long) box(head, 0.32, 0.3, 0.06, hair, 0, 0.14, 0.15);
+  if (look.beard) box(head, 0.22, 0.08, 0.04, hair, 0, 0.02, -0.14);
+  if (look.glasses) box(head, 0.24, 0.04, 0.02, mat(0xd8c060), 0, 0.17, -0.165);
+  if (look.cap) { box(head, 0.32, 0.08, 0.3, mat(look.cap), 0, 0.37, 0.02); box(head, 0.3, 0.03, 0.14, mat(look.cap), 0, 0.33, -0.2); }
+  else if (look.hat) {
+    const hat = mat(look.hat);
+    if (look.tall) { box(head, 0.4, 0.03, 0.38, hat, 0, 0.375, 0.02); box(head, 0.26, 0.24, 0.26, hat, 0, 0.51, 0.02); box(head, 0.27, 0.05, 0.27, mat(0xb02a3a), 0, 0.43, 0.02); }
+    else { box(head, 0.46, 0.03, 0.44, hat, 0, 0.375, 0.02); box(head, 0.3, 0.1, 0.28, hat, 0, 0.44, 0.02); }
+  }
+  const arms = [-1, 1].map((sx) => {
+    const g = new THREE.Group(); g.position.set(sx * 0.23, 0.9, 0); root.add(g);
+    box(g, 0.1, 0.36, 0.12, shirt, 0, -0.16, 0); box(g, 0.08, 0.08, 0.1, skin, 0, -0.38, 0);
+    return g;
+  });
+  return { root, head, arms, legs, mats };
+}
+function freeObj(root) { root.traverse((c) => { if (c.geometry) c.geometry.dispose(); }); }
+function freeSprite(s) { if (s) { s.parent && s.parent.remove(s); s.material.map.dispose(); s.material.dispose(); } }
+
+// 걸어 다닐 수 있는 길 (섬 가운데 기준): 앞줄(경매대 쪽) z=+2.5, 뒷줄 사이 z=-3.5, 두 줄을 잇는 틈 x
+const ROW_Z = [2.5, -3.5], CROSS_X = [-11.5, -5.5, 0.5, 6.5, 12.5];
+// 경매 i번째 울타리 앞에 서는 자리 (울타리를 바라본다: -z)
+export function standFor(i) {
+  const row = i < 4 ? 0 : 1;
+  return [PEN_X[i % 4] + 0.5, ROW_Z[row]];
+}
+// a(섬 기준 [x, z])에서 b까지 길 따라 가는 점들
+export function routeOnIsle(a, b) {
+  const ra = a[1] > -0.5 ? 0 : 1, rb = b[1] > -0.5 ? 0 : 1;
+  if (ra === rb) return [[b[0], ROW_Z[rb]]];
+  const x = CROSS_X.reduce((best, cx) => (Math.abs(cx - a[0]) + Math.abs(cx - b[0]) < Math.abs(best - a[0]) + Math.abs(best - b[0]) ? cx : best), CROSS_X[0]);
+  return [[x, ROW_Z[ra]], [x, ROW_Z[rb]], [b[0], ROW_Z[rb]]];
+}
+// 새로 생긴 마을 사람의 값 부르기: [{ lot, name, price, i }] (now: 게임 시각, 오래된 것은 빼고)
+export function newBids(lots, seen, now, fresh = 30) {
+  const out = [];
+  lots.forEach((l, i) => {
+    const n = seen.get(l.id);
+    const bids = l.bids || [];
+    if (n !== undefined) for (const b of bids.slice(n)) if (b[0] !== 'me' && VILLAGER_LOOK[b[0]] && !(b[2] < now - fresh)) out.push({ lot: l.id, name: b[0], price: b[1], i });
+    seen.set(l.id, bids.length);
+  });
+  return out;
+}
+
 // 울타리 안 모형 그리기
 export class IsleView {
   constructor(scene) {
     this.scene = scene;
     this.items = new Map(); // 경매 번호 → { lot, m, tag, key, pen, pos, to, wait }
+    this.folk = new Map();  // 이름 → 마을 사람 { v, pos, path, yaw, wait, say, sayT, walk }
+    this.seen = new Map();  // 경매 번호 → 본 값 부르기 수
     this.t = 0;
   }
-  clear() { for (const it of this.items.values()) this.drop(it); this.items.clear(); }
+  clear() {
+    for (const it of this.items.values()) this.drop(it); this.items.clear();
+    for (const f of this.folk.values()) { this.scene.remove(f.v.root); freeObj(f.v.root); for (const m of f.v.mats) m.dispose(); freeSprite(f.say); }
+    this.folk.clear(); this.seen.clear();
+  }
   drop(it) {
     this.scene.remove(it.m.root); disposeAnimal(it.m);
     if (it.tag) { this.scene.remove(it.tag); it.tag.material.map.dispose(); it.tag.material.dispose(); }
   }
   // isle: 마을에 적어 둔 섬 자리, eye: 내 자리
-  update(dt, isle, auction, eye, daylight = 1) {
+  update(dt, isle, auction, eye, daylight = 1, now = 0) {
     this.t += dt;
     if (!isle || !auction || !eye || Math.hypot(eye[0] - isle.c[0], eye[2] - isle.c[2]) > 70) { if (this.items.size) this.clear(); return; }
     const lots = isleLots(auction);
@@ -159,6 +232,68 @@ export class IsleView {
       it.tag.position.set(it.pos[0], it.pos[1] + it.h + 0.55, it.pos[2]);
       void daylight;
     });
+    this.updateFolk(dt, isle, lots, now);
+  }
+  // 마을 사람: 길을 따라 어슬렁, 값을 부르면 그 울타리 앞으로 가서 손을 들고 외친다
+  updateFolk(dt, isle, lots, now) {
+    const [cx, y, cz] = isle.c;
+    if (!this.folk.size) {
+      let k = 0;
+      for (const [name, look] of Object.entries(VILLAGER_LOOK)) {
+        const v = makeVillager(look);
+        this.scene.add(v.root);
+        const x = CROSS_X[k % CROSS_X.length] + (k > 4 ? 3 : 0), z = ROW_Z[k % 2];
+        this.folk.set(name, { name, v, pos: [x, z], path: [], yaw: Math.PI, wait: 1 + Math.random() * 4, say: null, sayT: 0, walk: 0, cheer: 0, face: null });
+        k++;
+      }
+    }
+    for (const b of newBids(lots, this.seen, now)) {
+      const f = this.folk.get(b.name);
+      if (!f) continue;
+      const st = standFor(b.i);
+      f.path = routeOnIsle(f.pos, [st[0] + (Math.random() - 0.5) * 1.2, st[1]]);
+      f.face = 0; // 울타리(-z)를 본다
+      f.pending = b; f.wait = 6;
+    }
+    for (const f of this.folk.values()) {
+      const tgt = f.path[0];
+      let moving = false;
+      if (tgt) {
+        const dx = tgt[0] - f.pos[0], dz = tgt[1] - f.pos[1], d = Math.hypot(dx, dz);
+        const sp = f.pending ? 2.6 : 1.1;
+        if (d < 0.05) f.path.shift();
+        else { const m = Math.min(d, dt * sp); f.pos[0] += (dx / d) * m; f.pos[1] += (dz / d) * m; f.yaw = Math.atan2(-dx, -dz); moving = true; f.walk += dt * (f.pending ? 11 : 6); }
+      }
+      if (!moving && !f.path.length) {
+        if (f.pending) { // 도착: 값 부르기
+          freeSprite(f.say);
+          f.say = label([f.name, `${f.pending.price.toLocaleString()}코인!`]);
+          f.say.scale.multiplyScalar(0.85);
+          this.scene.add(f.say);
+          f.sayT = 3.2; f.cheer = 3.2; f.pending = null;
+          if (f.face != null) f.yaw = f.face;
+        }
+        f.wait -= dt;
+        if (f.wait <= 0 && f.sayT <= 0) {
+          f.wait = 3 + Math.random() * 7;
+          const i = (Math.random() * ISLE.PENS) | 0, st = standFor(i);
+          f.path = routeOnIsle(f.pos, [st[0] + (Math.random() - 0.5) * 2, st[1]]);
+          f.face = 0;
+        }
+      }
+      if (f.sayT > 0) { f.sayT -= dt; if (f.sayT <= 0) { freeSprite(f.say); f.say = null; } }
+      f.cheer = Math.max(0, f.cheer - dt);
+      const v = f.v;
+      v.root.position.set(cx + f.pos[0], y + 1, cz + f.pos[1]);
+      v.root.rotation.y = f.yaw;
+      const sw = moving ? Math.sin(f.walk) * 0.6 : 0;
+      v.legs[0].rotation.x = sw; v.legs[1].rotation.x = -sw;
+      v.arms[0].rotation.x = -sw * 0.7;
+      v.arms[1].rotation.x = f.cheer > 0 ? 0 : sw * 0.7;
+      v.arms[1].rotation.z = f.cheer > 0 ? 2.6 + Math.sin(this.t * 10) * 0.25 : 0;
+      v.head.rotation.x = f.cheer > 0 ? -0.15 : 0;
+      if (f.say) f.say.position.set(cx + f.pos[0], y + 2.75, cz + f.pos[1]);
+    }
   }
   // 조준한 모형 (가장 가까운 것의 경매 번호와 거리)
   hit(eye, dir, rayBox, max) {

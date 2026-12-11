@@ -94,9 +94,9 @@ export const CLOVER4 = {
   clover4: { add: 5, tier: 0 },
   ...Object.fromEntries(MUTANTS.map((m) => [`clover4_${m.v}`, { add: [0, 0, 8, 11, 15, 20][m.rare], tier: m.rare, odds: CLOVER_ODDS[m.rare] }])),
 };
-export const TREATS = [...Object.keys(CLOVER4), 'cake'];
-// 아무 동물이나 먹는 보통 먹이 (여물통에도 넣는다)
-export const UNIVERSAL = ['feed'];
+export const TREATS = [...Object.keys(CLOVER4)];
+// 아무 동물이나 먹는 보통 먹이 (0.21: 사료가 없어져 비어 있다)
+export const UNIVERSAL = [];
 
 export const LOCI = ['color', 'pattern'];
 export const TRAITS = { size: '크기', yld: '생산량', temper: '온순함' };

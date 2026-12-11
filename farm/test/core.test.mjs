@@ -203,10 +203,9 @@ test('게시판: 주문이 생기고, 조건에 맞는 동물만 보낼 수 있�
     kinds.add(o.kind);
     assert.ok(o.reward > 0 && o.n > 0, JSON.stringify(o));
     assert.ok(orderText(o).length > 2);
-    if (o.type === 'item') assert.ok(ITEMS[o.item], o.item);
-    else assert.ok(SPECIES[o.species]);
+    assert.equal(o.type, 'item'); assert.ok(ITEMS[o.item], o.item); // 0.21: 동물 주문 없음
   }
-  assert.deepEqual([...kinds].sort(), ['challenge', 'crop', 'look', 'product', 'stat']);
+  assert.deepEqual([...kinds].sort(), ['crop', 'product']);
   const sheep = { tamed: true, age: 1, species: 'sheep', genes: { size: 0.9, yld: 0.2, temper: 0.5 }, ph: phenotype('sheep', { color: ['W', 'K'], pattern: ['S', 'T'] }) };
   assert.ok(fits({ type: 'animal', species: 'sheep', trait: 'size', stars: 5 }, sheep));
   assert.ok(!fits({ type: 'animal', species: 'sheep', trait: 'yld', stars: 3 }, sheep));

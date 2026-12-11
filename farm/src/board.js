@@ -3,10 +3,13 @@ import { SPECIES, TRAITS, PRODUCE, productOf, allPhenotypes, stars, VARIANT } fr
 import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
+import { SEASON_CROPS, SEASONS, EVENT_DAYS } from './season.js';
 import { makeSky, skyOk, SKY } from './delivery.js';
 import { fashionRound, makeFashion, fashionScore, fashionReward, THEMES as FASHION_THEMES } from './fashion.js';
 
-const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple', 'potato', 'tomato', 'strawberry', 'pumpkin'];
+const CROPS = ['wheat', 'carrot', 'clover', 'bread', 'apple'];
+// 0.21: 그 계절 작물과 요리 재료도 주문한다 (철 지난 작물은 주문하지 않는다)
+const cropsFor = (season) => [...CROPS, ...Object.keys(SEASON_CROPS).filter((k) => SEASON_CROPS[k].season === season)];
 const RIVALS = ['이웃 목장 철수', '언덕 너머 영희', '바닷가 할아버지', '도시에서 온 지훈', '꽃집 수아', '방앗간 아저씨', '구름마을 이장님'];
 export const THEMES = { size: '가장 큰', yld: '생산량이 가장 좋은', temper: '가장 온순한', beauty: '가장 아름다운' };
 
@@ -20,22 +23,23 @@ function estPrice(species, color, pattern, st = 2) {
 // info: { tamed: {종: 수}, adults: {종: 수}, colors: {종: [가진 색]}, best: {종: {특성: 최고 별}}, dex: {종: [key]} }
 export function makeOrder(info, r, id) {
   const species = Object.keys(info.adults || {}).filter((k) => info.adults[k] > 0);
-  const kinds = { crop: 3 };
-  if (species.length) { kinds.product = 4; kinds.look = 3; kinds.stat = 3; kinds.challenge = 1.5; }
-  let kind = weightedPick(r, kinds);
+  // 0.21: 동물을 보내는 주문은 없앴다 (작물·생산물만)
+  const kinds = { crop: 5 };
+  if (species.length) kinds.product = 3;
+  const kind = weightedPick(r, kinds);
   const o = { id, kind };
   if (kind === 'crop') {
-    const item = pick(r, CROPS);
+    const item = pick(r, cropsFor(info.season));
     o.type = 'item'; o.item = item;
     o.n = clamp(Math.round((30 + r() * 50) / PRICES[item]), 3, 24);
     o.reward = Math.round(PRICES[item] * o.n * 1.7 + 8);
-    o.who = item === 'bread' || item === 'wheat' ? '빵집 할머니' : '시장 상인';
+    o.who = item === 'bread' || item === 'wheat' ? '빵집 할머니' : SEASON_CROPS[item] ? `${SEASONS[SEASON_CROPS[item].season].icon} 제철 채소 가게` : '시장 상인';
     return o;
   }
   const sp = pick(r, species);
   const spec = SPECIES[sp];
   if (kind === 'product') {
-    const colors = info.colors[sp] || [];
+    const colors = (info.colors || {})[sp] || [];
     const rareCols = colors.filter((c) => spec.loci.color[c].rare >= 2 || (sp === 'sheep' && spec.loci.color[c].rare >= 1));
     let color = pick(r, colors.filter((c) => spec.loci.color[c].rare < 2)) || colors[0];
     if (rareCols.length && r() < 0.3) color = pick(r, rareCols);
@@ -47,37 +51,27 @@ export function makeOrder(info, r, id) {
     o.who = { wool: '털실 가게', milk: '치즈 공방', egg: '빵집 할머니', duck_egg: '요리사 민지', truffle: '요리사 민지', clover4: '행운 수집가' }[PRODUCE[sp].item];
     return o;
   }
-  o.type = 'animal'; o.species = sp; o.n = 1;
-  if (kind === 'stat') {
-    const trait = pick(r, Object.keys(TRAITS));
-    const best = (info.best[sp] && info.best[sp][trait]) || 1;
-    o.trait = trait;
-    o.stars = clamp(best + (r() < 0.45 ? 1 : 0), 2, 5);
-    o.reward = Math.round(ANIMAL.PRICE[sp] * (0.9 + o.stars * 0.45) * 2 + 12);
-    o.who = '이웃 목장';
-    return o;
-  }
-  const dex = (info.dex && info.dex[sp]) || [];
-  const looks = allPhenotypes(sp);
-  if (kind === 'challenge') {
-    // 아직 도감에 없는 겉모습 (돌연변이 색은 빼고)
-    const cand = looks.filter((p) => !dex.includes(p.key) && !p.mutant);
-    if (cand.length) {
-      const p = pick(r, cand);
-      o.color = p.color; o.pattern = p.pattern;
-      o.reward = Math.round(estPrice(sp, p.color, p.pattern) * 3 + 40);
-      o.extra = { clover4: 2 };
-      o.who = '동물 수집가';
-      return o;
-    }
-    kind = o.kind = 'look';
-  }
-  const have = looks.filter((p) => dex.includes(p.key));
-  const p = pick(r, have.length ? have : looks.filter((q) => q.rare === 0));
-  o.color = p.color; o.pattern = p.pattern;
-  o.reward = Math.round(estPrice(sp, p.color, p.pattern) * 2.2 + 15);
-  o.who = '이웃 목장';
   return o;
+}
+
+// 0.21: 기념일 주문 (그날부터 EVENT_DAYS일 동안, 보상이 크다)
+export function makeEventOrder(ev, key, day, id) {
+  const [item, n, who] = ev.order;
+  return { id, kind: 'event', type: 'item', item, n, who: `${ev.icon} ${who}`, ev: key, until: day + EVENT_DAYS - 1,
+    reward: Math.round((PRICES[item] || 5) * n * 3 + 200), extra: { clover4: 2 } };
+}
+// 0.21: 기념일 대회 — 아무 종이나 한 마리, 참가비 없음
+export const EVENT_PRIZE = [[3000, 3], [1500, 1], [700, 0]];
+export function makeEventContest(ev, key, day, r) {
+  const theme = pick(r, Object.keys(THEMES));
+  const names = [...RIVALS];
+  const rivals = [];
+  for (let i = 0; i < 3; i++) {
+    const name = names.splice((r() * names.length) | 0, 1)[0];
+    rivals.push({ name, score: clamp(Math.round(78 - i * 10 + (r() - 0.5) * 10), 20, 95) });
+  }
+  rivals.sort((a, b) => b.score - a.score);
+  return { key, ev: ev.id, name: ev.n, icon: ev.icon, theme, rivals, entered: null, until: day + EVENT_DAYS - 1 };
 }
 
 function weightedPick(r, table) {
@@ -156,6 +150,8 @@ export class Board {
     this.fashionWins = {};     // 주제별 우승 횟수
     this.sky = [];             // 하늘 배달 (0.18)
     this.skyDone = 0;
+    this.evContest = null;     // 기념일 대회 (0.21)
+    this.evDone = [];          // 열었던 기념일 ('id-해')
   }
   // 예전 코드와 맞추기: 동네 품평회
   get contest() { return this.contests[0]; }
@@ -167,13 +163,26 @@ export class Board {
     let changed = false;
     if (day !== this.day) {
       this.day = day;
-      this.orders = this.orders.filter((o) => !o.done);
-      while (this.orders.length < BOARD.ORDERS) this.orders.push(makeOrder(info, r, this.nextId++));
+      this.orders = this.orders.filter((o) => !o.done && !(o.until < day));
+      const plain = () => this.orders.filter((o) => o.kind !== 'event').length;
+      while (plain() < BOARD.ORDERS) this.orders.push(makeOrder(info, r, this.nextId++));
       this.sky = this.sky.filter((o) => !o.done);
-      while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++));
+      while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++, undefined, info.season));
+      if (this.evContest && this.evContest.until < day) this.evContest = null;
       changed = true;
     }
-    if (!this.sky.length) { while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++)); changed = true; } // 예전 저장 파일
+    // 기념일: 그날 아침부터 사흘 동안 특별 주문과 대회 (한 해에 한 번)
+    const ev = info.event;
+    if (ev && ev.order && !this.evDone.includes(info.eventKey)) {
+      const d0 = info.eventDay ?? day;
+      this.evDone.push(info.eventKey);
+      if (this.evDone.length > 20) this.evDone.shift();
+      this.orders.unshift(makeEventOrder(ev, info.eventKey, d0, this.nextId++));
+      this.evContest = makeEventContest(ev, info.eventKey, d0, r);
+      this.evNew = ev;
+      changed = true;
+    }
+    if (!this.sky.length) { while (this.sky.length < SKY.N) this.sky.push(makeSky(r, this.nextId++, undefined, info.season)); changed = true; } // 예전 저장 파일
     const fr = fashionRound(day);
     if (fr >= 0 && (!this.fashion || this.fashion.round !== fr)) {
       this.fashion = makeFashion(fr, r, this.fashionLevel, this.fashion && this.fashion.theme);
@@ -200,6 +209,17 @@ export class Board {
     if (place <= 3) this.cups[tier][place - 1]++;
     return { score, place, reward, tier };
   }
+  // 기념일 대회 나가기 (0.21): 아무 종이나, 참가비 없음
+  enterEvent(a) {
+    const c = this.evContest;
+    if (!c || c.entered || !a || !a.tamed || a.age < 1) return null;
+    const score = contestScore(c.theme, a);
+    const place = 1 + c.rivals.filter((v) => v.score > score).length;
+    const p = EVENT_PRIZE[place - 1];
+    const reward = p ? { coins: p[0], items: p[1] ? { clover4: p[1] } : {} } : { coins: 100, items: {} };
+    c.entered = { id: a.id, name: a.name, label: a.ph.label, score, place, species: a.species };
+    return { score, place, reward };
+  }
   // 꾸미기 대회 나가기: 열려 있고 아직 안 나갔을 때만
   fashionOpen(day) { const f = this.fashion; return !!f && fashionRound(day) === f.round && !f.entered; }
   enterFashion(a, day) {
@@ -213,13 +233,15 @@ export class Board {
     if (place === 1) this.fashionWins[f.theme] = (this.fashionWins[f.theme] || 0) + 1;
     return { score: sc.score, place, reward, theme: f.theme };
   }
-  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done, fashion: this.fashion, fashionLevel: this.fashionLevel, fashionWins: this.fashionWins, sky: this.sky, skyDone: this.skyDone }; }
+  toJSON() { return { orders: this.orders, nextId: this.nextId, day: this.day, contests: this.contests, levels: this.levels, cups: this.cups, done: this.done, fashion: this.fashion, fashionLevel: this.fashionLevel, fashionWins: this.fashionWins, sky: this.sky, skyDone: this.skyDone, evContest: this.evContest, evDone: this.evDone }; }
   static from(o) {
     const b = new Board();
     if (!o) return b;
     const okItem = (id) => !!ITEMS[id];
     const okC = (c) => (c && SPECIES[c.species] && Array.isArray(c.rivals) ? c : null);
-    b.orders = (o.orders || []).filter((x) => (x.type === 'item' ? okItem(x.item) : SPECIES[x.species]));
+    b.orders = (o.orders || []).filter((x) => x.type === 'item' && okItem(x.item)); // 0.21: 동물 주문은 없앴다
+    b.evContest = o.evContest && Array.isArray(o.evContest.rivals) && THEMES[o.evContest.theme] ? o.evContest : null;
+    b.evDone = Array.isArray(o.evDone) ? o.evDone.filter((k) => typeof k === 'string') : [];
     b.nextId = o.nextId || 1; b.day = o.day ?? -1; b.done = o.done || 0;
     b.fashion = o.fashion && FASHION_THEMES[o.fashion.theme] && Array.isArray(o.fashion.rivals) ? o.fashion : null;
     b.sky = Array.isArray(o.sky) ? o.sky.filter(skyOk) : []; b.skyDone = o.skyDone || 0;

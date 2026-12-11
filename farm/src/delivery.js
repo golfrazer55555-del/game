@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PRICES, WORLD } from './config.js';
 import { ITEMS } from './items.js';
+import { SEASON_CROPS } from './season.js';
 
 export const SKY = {
   N: 2,            // 한 번에 걸리는 하늘 배달 수
@@ -15,13 +16,17 @@ const PLACES = ['구름 등대', '바람 우체국', '무지개 다리 쉼터', 
 const WHO = ['등대지기 할머니', '우체부 비둘기 아저씨', '쉼터 주인 하늘이', '정거장 역무원', '오두막 꼬마', '구름집 요리사', '새털 마을 촌장님', '전망대 사진사'];
 // [물건, 최소, 최대]
 const GOODS = [['wheat', 12, 24], ['carrot', 8, 16], ['egg', 6, 12], ['milk', 3, 6], ['wool_w', 4, 8], ['bread', 3, 6], ['apple', 6, 12],
-  ['potato', 6, 12], ['tomato', 5, 10], ['strawberry', 5, 10], ['pumpkin', 2, 4], ['fish_crucian', 3, 5], ['fish_trout', 2, 4], ['cake', 1, 2]];
-export const SKY_GOODS = GOODS.map((g) => g[0]);
+  ['fish_crucian', 3, 5], ['fish_trout', 2, 4]];
+// 0.21: 그 계절 작물도 (철 지난 것은 구하기 어려우니 빼고)
+const SEASON_GOODS = { pea: [10, 20], cabbage: [3, 6], watermelon: [2, 4], corn: [8, 16], sweetpotato: [8, 16], napa: [3, 6], spinach: [10, 20], radish: [4, 8] };
+export const SKY_GOODS = [...GOODS.map((g) => g[0]), ...Object.keys(SEASON_GOODS)];
+const goodsFor = (season) => [...GOODS, ...Object.entries(SEASON_GOODS).filter(([k]) => SEASON_CROPS[k].season === season).map(([k, [a, b]]) => [k, a, b])];
 
 // 고향섬 가운데 (64, 64)
-export function makeSky(r, id, home = [64, 64]) {
+export function makeSky(r, id, home = [64, 64], season = null) {
   const k = (r() * PLACES.length) | 0;
-  const [item, a, b] = GOODS[(r() * GOODS.length) | 0];
+  const goods = goodsFor(season);
+  const [item, a, b] = goods[(r() * goods.length) | 0];
   const n = a + ((r() * (b - a + 1)) | 0);
   let x = 64, z = 64;
   // 고향섬 둘레 SKY.MIN_D~SKY.MAX_D 칸 (0.19: 세계가 넓어져 거리로 정한다)

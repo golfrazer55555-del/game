@@ -220,17 +220,17 @@ test('시설: 스프링클러는 둘레 밭을 적시고, 급식기는 여물통
   w.set(40, 11, 40, B.TROUGH); // 너무 멀다
   const inv = w.chest(20, 11, 20);
   assert.ok(inv instanceof Inventory);
-  inv.add('wheat', 40); inv.add('cake', 2); inv.add('feed', 10);
+  inv.add('wheat', 40); inv.add('clover4', 2); inv.add('carrot', 10);
   w.feed();
   const t = w.trough(24, 11, 20);
-  assert.ok(t.wheat > 0 && t.feed > 0);
-  assert.ok(!t.cake, '케이크는 넣지 않는다');
+  assert.ok(t.wheat > 0 && t.carrot > 0);
+  assert.ok(!t.clover4, '네잎클로버(간식)는 넣지 않는다');
   assert.deepEqual(w.trough(40, 11, 40), {});
   // 저장하면 급식기 안의 물건과 위치도 남는다
   const w2 = new World();
   w2.load(JSON.parse(JSON.stringify(w.serialize())));
   assert.equal(w2.feeders.size, 1); assert.equal(w2.sprinklers.size, 1);
-  assert.equal(w2.chest(20, 11, 20).count('cake'), 2);
+  assert.equal(w2.chest(20, 11, 20).count('clover4'), 2);
   // 블록을 치우면 목록에서도 빠진다
   w.set(5, 11, 5, B.AIR);
   assert.equal(w.sprinklers.size, 0);
