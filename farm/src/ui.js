@@ -127,6 +127,14 @@ function holdRepeat(btn, step, done) {
   btn.addEventListener('click', (e) => e.stopPropagation());
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+// 0.23: 줄을 목록 가운데로. scrollIntoView는 overflow:hidden인 창·화면까지 밀어 올려서(화면이 위로 밀림) 쓰지 않는다
+function centerIn(el) {
+  let box = el.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!box) return;
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  box.scrollTop += r.top - b.top - (box.clientHeight - r.height) / 2;
+}
 // 창 제목 옆 ? : 지금 보는 창(탭)에 대한 짧은 설명. 'kind/tab'이 없으면 'kind'
 const QUICK_HELP = {
   'bag/items': '칸을 누르면 고르고 오른쪽에 설명이 나와요. 다른 칸을 누르면 서로 바뀌고, 같은 물건이면 합쳐져요. 맨 윗줄 9칸이 단축바예요.',
@@ -136,11 +144,11 @@ const QUICK_HELP = {
   'shop/animals': '팔 동물을 눌러 고르고 \'팔기\'. <b>등급</b> 버튼은 그 등급을 한꺼번에 고르고 다시 누르면 빼요. 이름표 단 동물은 직접 골라야 해요.',
   'shop/buy': '위의 갈래를 골라 사요. 여러 개 쌓이는 물건은 \'여러 개\'로 한꺼번에 살 수 있어요. 목장이 커지면 <b>꾸미기 · 개 · 농기계</b> 갈래가 새로 생겨요. 씨앗·도구 맨 위에는 <b>계절 작물 씨앗</b>, 장식·꾸미기 맨 위에는 <b>이 계절에만 파는 물건</b>이 있어요.',
   'dex/dex': '모은 품종이에요. 아직 못 본 색은 ?로 보여요. 돌연변이 색은 번식할 때만 나와요. 맨 위 <b>🏆 보상</b>에서 다 모으면 받는 것을 봐요.',
-  'dex/mine': '내 동물 목록이에요. \'찾기\'는 나침반에 ♥로 표시하고, \'꾸미기\'에서 옷 색을 고르거나 벗겨요.',
+  'dex/mine': '내 동물 목록이에요. \'찾기\'는 나침반에 ♥로 표시하고, \'꾸미기\'에서 옷 색을 고르거나 벗겨요. <b>👗 꾸민 동물만</b>으로 옷 입은 동물만 보고, <b>✋ 모두 기다리기</b>로 따라오던 동물을 한 번에 세워요.',
   'dex/fishlog': '낚은 물고기 기록이에요. 낚싯대를 들고 물을 탭해 낚아요. 겨울에는 얼음에 구멍을 뚫어 낚아요 (산천어는 얼음낚시로만).',
   'dex/guide': '색은 두 유전자로 정해져요. 겉으로 안 보이는 <b>숨은 유전자</b>도 새끼에게 갈 수 있어요.',
   'dex/album': '찍은 사진이에요. 표현(☺) → 사진에서 찍어요.',
-  'board/orders': '마을 사람들의 주문이에요. 작물·생산물을 모아 건네면 코인을 받아요. 기념일에는 <b>기념일 주문</b>이 맨 위에 붙어요. 아래 <b>하늘 배달</b>은 구름 농사선을 타고 하늘의 노란 고리를 지나가면 건네져요.',
+  'board/orders': '마을 사람들의 주문이에요. 작물·생산물을 모아 건네면 코인을 받아요. 기념일에는 <b>기념일 주문</b>이 맨 위에 붙어요. 아래 <b>하늘 배달</b>은 구름 농사선을 타고 하늘의 작은 배달 섬에 내려앉으면 건네져요.',
   'menu/backup': '목장 전체를 파일 하나로 만들어 두었다가 다시 불러와요. 폰을 바꾸거나 앱을 지우기 전에 만들어 두세요. 불러오기는 혼자 하기에서만 돼요.',
   'board/contest': '기념일에는 맨 위에 <b>기념 대회</b>(어떤 동물이든, 참가비 없음)가 열려요. 1등은 <b>🏆 기념 트로피</b>를 받고, 맨 아래 <b>기념 대회 기록</b>에 남아요. <b>품평회</b>: 주제에 맞는 동물을 내보내 등수를 받아요. 1등을 하면 다음 단계가 열려요. <b>꾸미기 대회</b>는 며칠마다 열리고, 주제에 어울리게 입힐수록 점수가 높아요.',
   'board/village': '코인을 기부해 마을 건물(경매장)을 지어요. 조금씩 나눠 내도 돼요. 다 지으면 <b>경매장 문</b>이 생겨요. 걸어서 지나가면 경매장 섬으로 가요.',
@@ -749,6 +757,9 @@ export class UI {
     // 같은 화면을 고쳐 그릴 때는 보던 자리, 탭·화면이 바뀔 때는 맨 위
     body.scrollTop = s.keepScroll ? top : 0;
     s.keepScroll = false;
+    // 0.23: 밀려 올라간 창·화면이 있으면 제자리로 (overflow:hidden 상자도 스크롤될 수 있다)
+    for (let e = body.parentElement; e; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0;
+    if (window.scrollY) window.scrollTo(0, 0);
     if (s.kind === 'auction') s.shape = this.auctionShape();
   }
 
@@ -1414,14 +1425,19 @@ export class UI {
     const mine = an.list.filter((a) => a.tamed);
     if (!mine.length) { body.innerHTML = '<div class="dim">아직 길들인 동물이 없어요.</div>'; return; }
     if (s.mf !== 'all' && !mine.some((a) => a.species === s.mf)) s.mf = 'all';
-    const shown = mine.filter((a) => s.mf === 'all' || a.species === s.mf).sort(SORTS[s.ms][1](an));
+    const dressed = (a) => !!(a.wear && Object.values(a.wear).some(Boolean));
+    const shown = mine.filter((a) => (s.mf === 'all' || a.species === s.mf) && (!s.mw || dressed(a))).sort(SORTS[s.ms][1](an));
+    const nFollow = mine.filter((a) => a.follow && (g.mode === 'single' || !a.followWho || a.followWho === g.me.id)).length;
     const top = document.createElement('div');
     top.className = 'sticky';
-    top.innerHTML = `<div class="toolbar">${speciesBar(mine, s.mf)}${sortSelect('m-sort', s.ms)}<span class="dim push">목장 ${ranchText(this.g, mine.length)}</span></div>`;
+    top.innerHTML = `<div class="toolbar">${speciesBar(mine, s.mf)}${sortSelect('m-sort', s.ms)}<span class="dim push">목장 ${ranchText(this.g, mine.length)}</span></div>
+      <div class="toolbar"><button class="px-btn small${s.mw ? ' primary' : ''}" id="m-dressed">👗 꾸민 동물만 ${mine.filter(dressed).length}</button><button class="px-btn small" id="m-stay"${nFollow ? '' : ' disabled'}>✋ 모두 기다리기${nFollow ? ` (${nFollow})` : ''}</button></div>`;
     body.appendChild(top);
+    top.querySelector('#m-dressed').addEventListener('click', () => { s.mw = !s.mw; this.render(); });
+    top.querySelector('#m-stay').addEventListener('click', async () => { const r = await g.stayAll(); if (r && r.n) this.toast(`따라오던 동물 ${r.n}마리가 그 자리에서 기다려요.`, 'good'); s.keepScroll = true; this.refresh(); });
     const list = document.createElement('div');
     list.className = 'list two';
-    list.innerHTML = `<div class="dim wide">'찾기'를 누르면 나침반에 그 동물이 있는 곳이 표시돼요. 숨은 유전자끼리 만나면 겉으로 드러나요.</div>`;
+    list.innerHTML = `<div class="dim wide">'찾기'를 누르면 나침반에 그 동물이 있는 곳이 표시돼요. 숨은 유전자끼리 만나면 겉으로 드러나요.${s.mw && !shown.length ? '<br><b>꾸민 동물이 없어요.</b> 상점 → 꾸미기에서 옷을 사서 들고 동물을 탭해 입혀요.' : ''}</div>`;
     for (const a of shown) {
       const row = document.createElement('div');
       row.className = 'row';
@@ -1522,12 +1538,12 @@ export class UI {
     body.appendChild(list);
     this.renderSky(body);
   }
-  // 하늘 배달 (0.18): 구름 농사선으로 하늘의 고리까지 날아가 건넨다
+  // 하늘 배달 (0.18): 구름 농사선으로 하늘의 배달 섬까지 날아가 건넨다
   renderSky(body) {
     const g = this.g, bd = g.board, sky = bd.sky || [];
     if (!sky.length) return;
     const hasShip = g.inv.count('skyfarmer') > 0;
-    body.insertAdjacentHTML('beforeend', `<h3 class="part-h" style="margin-top:12px">☁ 하늘 배달</h3><div class="dim">하늘에 떠 있는 <b>노란 고리</b>(빛기둥이 보여요)까지 <b>구름 농사선</b>을 타고 날아가 고리를 지나가면, 가방의 물건을 건네고 보상을 받아요. 농사선을 타면 나침반이 가장 가까운 고리를 가리켜요. 끝낸 자리에는 다음 날 아침 새 배달이 와요. 지금까지: <b>${bd.skyDone | 0}</b>번${hasShip ? '' : '<br><b>구름 농사선</b>(상점 → 사기 → 농기계)이 있어야 해요.'}</div>`);
+    body.insertAdjacentHTML('beforeend', `<h3 class="part-h" style="margin-top:12px">☁ 하늘 배달</h3><div class="dim">하늘에 떠 있는 <b>작은 배달 섬</b>(이름표와 빛기둥이 보여요)까지 <b>구름 농사선</b>을 타고 날아가 섬 위 노란 착륙 자리에 내려앉으면, 가방의 물건을 건네고 보상을 받아요. 농사선을 타면 나침반이 가장 가까운 배달 섬을 가리켜요. 끝낸 자리에는 다음 날 아침 새 배달이 와요. 지금까지: <b>${bd.skyDone | 0}</b>번${hasShip ? '' : '<br><b>구름 농사선</b>(상점 → 사기 → 농기계)이 있어야 해요.'}</div>`);
     const list = document.createElement('div');
     list.className = 'list';
     list.style.marginTop = '6px';
@@ -1598,7 +1614,7 @@ export class UI {
         if (!confirm(`${j(a.name, '을/를')} ${c.name} 기념 대회에 내보낼까요? (${sc}점, 예상 ${place}등)\n한 번만 나갈 수 있어요.`)) return;
         b.disabled = true;
         const res = await g.enterEvent(a);
-        if (res) this.toast(`${c.icon} ${c.name} 기념 대회: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · 상금 ${res.reward.coins.toLocaleString()}코인${res.reward.items.clover4 ? ` + 네잎클로버 ${res.reward.items.clover4}` : ''}${res.reward.items.event_trophy ? ' + 🏆 기념 트로피 (가방에 넣었어요)' : ''}`, res.place === 1 ? 'gold' : 'good', 6);
+        if (res) this.toast(`${c.icon} ${c.name} 기념 대회: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · 상금 ${res.reward.coins.toLocaleString()}코인${res.reward.items.clover4 ? ` + 네잎클로버 ${res.reward.items.clover4}` : ''}${Object.keys(res.reward.items).filter((k) => k === 'event_trophy' || k.startsWith('trophy_')).map((k) => ` + 🏆 ${ITEMS[k].name} (가방에 넣었어요)`).join('')}`, res.place === 1 ? 'gold' : 'good', 6);
         if (this.sheet) this.refresh();
       });
       row.appendChild(b);
@@ -1934,7 +1950,7 @@ export class UI {
     if (f != null) {
       s.data = { ...s.data, focus: null };
       const row = list.querySelector(`[data-lot="${f}"]`);
-      if (row) { row.classList.add('focus'); setTimeout(() => { row.scrollIntoView({ block: 'center' }); }, 0); }
+      if (row) { row.classList.add('focus'); setTimeout(() => centerIn(row), 0); }
     }
   }
   renderRequest(body) {
@@ -2072,7 +2088,7 @@ export class UI {
     const ok = async () => { input.blur(); if (await this.g.rename(a, input.value)) this.close(); };
     body.querySelector('#n-ok').addEventListener('click', ok);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
-    setTimeout(() => { input.focus(); input.select(); }, 50);
+    setTimeout(() => { input.focus({ preventScroll: true }); input.select(); }, 50);
   }
 
   renderMenu(body) {
@@ -2182,7 +2198,7 @@ export class UI {
       const ok = await this.g.startDev(pw.value.trim());
       if (!ok) { body.querySelector('#dev-err').textContent = '비밀번호가 맞지 않아요.'; pw.value = ''; pw.focus(); }
     });
-    setTimeout(() => pw.focus(), 50);
+    setTimeout(() => pw.focus({ preventScroll: true }), 50);
   }
   renderDev(body) {
     const g = this.g, s = this.sheet;
@@ -2380,12 +2396,12 @@ export class UI {
       상점에서 <b>여러 개</b>를 누르면 묶음 수를 고르거나 'n코인어치'를 적어 한꺼번에 살 수 있어요 (씨앗·블록처럼 많이 쌓이는 것만).
       <h3>목장개 · 장식</h3>
       상점 → 사기 → <b>개</b>(길들인 동물이 5마리가 되면 생겨요)에서 보더콜리·웰시코기·시바견·골든 리트리버를 사요. 들고 땅을 탭하면 나와서 따라다녀요(한 사람이 ${DOG.MAX}마리까지). 개를 탭하면 <b>쓰다듬기 · 따라오기 · 기다리기 · 동물 몰기</b>(둘레의 길들인 동물을 내 쪽으로 몰아와요, 보더콜리가 가장 넓게) · 이름 바꾸기 · 가방에 넣기. 가끔 씨앗·사과·네잎클로버 같은 걸 물어 와요.<br>
-      <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 놓을 곳을 탭하면 <b>반투명한 모습</b>이 보이고, <b>돌리기</b>(PC: Q)로 방향을 골라 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>로 놓아요. 놓은 장식은 탭해도 돌지 않아요: 방향은 <b>놓을 때만</b> 고르고, 바꾸려면 캐서(돌려받아요) 다시 놓아요. <b>🏆 기념 트로피</b>는 기념 대회 1등 상품이에요.
+      <b>장식</b> 탭: 허수아비 · 꽃 아치(아래로 지나감) · 분수 · 풍차 · <b>황금 동상</b> · 무지개 동상 · <b>은하수 수정탑</b>. 놓을 곳을 탭하면 <b>반투명한 모습</b>이 보이고, <b>돌리기</b>(PC: Q)로 방향을 골라 같은 곳을 다시 탭하거나 <b>여기에 놓기</b>로 놓아요. 놓은 장식은 탭해도 돌지 않아요: 방향은 <b>놓을 때만</b> 고르고, 바꾸려면 캐서(돌려받아요) 다시 놓아요. <b>🏆 기념 트로피</b>는 기념 대회 1등 상품이에요 (행사마다 모양이 달라요). 큰 장식은 보이는 모습 어디를 눌러도 돼요.
       <h3>동물 꾸미기</h3>
       상점 → 사기 → <b>꾸미기</b>(길들인 동물이 3마리가 되면 생겨요)에서 옷과 장식을 사요. <b>머리</b>(밀짚모자 · 리본 · 꽃 화관 · 고깔모자 · 왕관), <b>목</b>(스카프 · 나비넥타이 · 방울 목걸이), <b>등</b>(망토 · 안장 · 작은 날개), <b>발</b>(장화 · 줄무늬 양말). 들고 <b>길들인 동물을 탭</b>하면 입혀요. 가방에서 옷을 고르면 입는 자리 · 물들이기 가능 여부 · 대회 상품인지 보여요. 자리마다 하나씩, 다른 것을 입히면 입던 것은 가방으로 돌아와요.<br>
       <b>도감 → 내 동물 → 꾸미기</b>: 입은 것마다 <b>색 12가지</b>를 공짜로 골라요(벗기면 색은 처음으로). 자리별 벗기기 · 모두 벗기기도 여기서. 동물을 팔거나 경매·주문으로 보내면 입던 것은 가방으로 돌아와요.
       <h3>하늘 배달 (게시판 → 주문 아래)</h3>
-      하늘 높이 떠 있는 <b>노란 고리</b>(멀리서 빛기둥이 보여요)로 물건을 배달해요. 게시판에 늘 2개씩 걸리고, 끝낸 자리에는 다음 날 아침 새 배달이 와요. <b>구름 농사선</b>을 타고 날아가 필요한 물건을 가방에 넣은 채 고리를 지나가면 저절로 건네고 보상을 받아요(가끔 네잎클로버도). 농사선을 타면 나침반에 <b>☁ 표시</b>로 가장 가까운 고리가 나와요(↑ 숫자는 몇 칸 더 올라가야 하는지).<br>
+      하늘 높이 떠 있는 <b>작은 배달 섬</b>(멀리서 빛기둥이 보여요)으로 물건을 배달해요. 게시판에 늘 2개씩 걸리고, 끝낸 자리에는 다음 날 아침 새 배달이 와요. <b>구름 농사선</b>을 타고 날아가 필요한 물건을 가방에 넣은 채 섬 위에 내려앉으면(가까이 가면) 저절로 건네고 보상을 받아요(가끔 네잎클로버도). 농사선을 타면 나침반에 <b>☁ 표시</b>로 가장 가까운 배달 섬이 나와요(↑ 숫자는 몇 칸 더 올라가야 하는지).<br>
       <h3>도감·대회 보상</h3>
       도감 → 품종 도감 맨 위 <b>🏆 도감·대회 보상</b>에서 모은 정도를 봐요. 다 모으면 한 번만 받아요: 품종 하나의 색을 모두 모으면 500코인과 네잎클로버, <b>품종 도감 완성</b> → ★도감 황금 트로피, <b>물고기 도감 완성</b>(낡은 장화까지) → ★황금 잉어 분수, <b>꾸미기 대회의 모든 주제에서 1등</b> → ★별빛 무대. ★ 장식은 돈으로 살 수 없고 팔 수도 없어요. 같이하기에서는 들어와 있는 모두가 받아요.<br>
       <h3>목장 백업 (메뉴 → 백업)</h3>
@@ -2409,7 +2425,7 @@ export class UI {
       잔잔한 음악이 가끔 흐르고(밤에는 더 느리고 조용하게), 낮에는 새소리, 밤에는 풀벌레 소리, 비 오는 날은 빗소리가 들려요. 설정에서 <b>효과음 · 음악 · 자연 소리</b> 크기를 따로 맞춰요.
       <h3>구름마을 (게시판 → 마을)</h3>
       코인을 기부해 마을 건물을 지어요. 다 지으면 상점 옆에 생기고, 탭해서 열어요.<br>
-      <b>경매장 섬</b>: <b>경매장 문</b>을 걸어서 지나가면 경매장 섬으로 순간 이동해요 (탭해서는 가지 않아요). 울타리 안에 오늘 경매에 나온 동물이 있고, 머리 위에 이름과 지금 값이 떠요. 동물을 탭하면 그 동물의 경매가 열려요. 가운데 <b>경매대</b>(경매사 두리)를 탭하면 의뢰·출품, 뒤쪽 <b>구름 문</b>을 걸어서 지나가면 집(경매장 문 앞)으로 돌아와요. 섬에는 값을 부르는 마을 사람 7명이 돌아다녀요. 누가 값을 부르면 그 동물 울타리 앞으로 가서 손을 들고 외쳐요.<br>
+      <b>경매장 섬</b>: <b>경매장 문</b>을 걸어서 지나가면 경매장 섬으로 순간 이동해요 (탭해서는 가지 않아요). 문 위 간판에 경매 중인 동물 수와 다음 마감까지 남은 시간이 떠요. 울타리 안에 오늘 경매에 나온 동물이 있고, 머리 위에 이름과 지금 값이 떠요. 동물을 탭하면 그 동물의 경매가 열려요. 가운데 <b>경매대</b>(경매사 두리)를 탭하면 의뢰·출품, 뒤쪽 <b>구름 문</b>을 걸어서 지나가면 집(경매장 문 앞)으로 돌아와요. 섬에는 값을 부르는 마을 사람 7명이 돌아다녀요. 누가 값을 부르면 그 동물 울타리 앞으로 가서 손을 들고 외쳐요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>
       · <b>의뢰</b>: 원하는 겉모습(과 능력)의 동물을 의뢰비를 내고 맡기면 며칠 뒤 경매에 올라와요. · <b>출품</b>: 내 동물을 최저가를 정해 올려요. 팔리면 수수료 ${Math.round(AUCTION.FEE * 100)}%를 떼요.<br>
       <b>섬 넓히기</b>: 섬 가장자리 옆면에 <b>흙</b>을 붙여 놓으면 땅이 넓어져요. 풀 옆에 놓은 흙은 시간이 지나면 풀이 돼요. 흙은 상점 → 건축에서 16개씩 사요. 세계는 고향섬에서 사방으로 약 250칸까지 넓힐 수 있어요.<br>

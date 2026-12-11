@@ -1,10 +1,10 @@
 // 아이템 정의
-import { B } from './blocks.js';
+import { B, EV_TROPHY } from './blocks.js';
 import { MUTANTS } from './mutants.js';
 import { cloverOddsText } from './genetics.js';
 import { WEAR, WEAR_SLOTS } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
-import { SEASON_CROPS, SEASONS } from './season.js';
+import { SEASON_CROPS, SEASONS, EVENTS } from './season.js';
 import { j } from './util.js';
 import { REMOVED_ITEMS } from './config.js';
 
@@ -100,6 +100,11 @@ for (const [k, c] of Object.entries(SEASON_CROPS)) {
   ITEMS[k].seasonCrop = c.season;
 }
 // 물고기 (낚시) · 요리 (조리대)
+// 0.23: 행사마다 다른 기념 트로피 (기념 대회 1등 상품)
+for (const ev of EV_TROPHY) {
+  const e = EVENTS.find((x) => x.id === ev);
+  ITEMS['trophy_' + ev] = { name: `${e.n} 트로피`, kind: 'block', block: B['TROPHY_' + ev.toUpperCase()], stack: 1, unique: true, desc: `${e.icon} ${e.n} 기념 대회에서 1등을 하면 받는 트로피. ${e.n}에 어울리는 모양이에요. 돈으로 살 수 없어요.` };
+}
 for (const f of FISH) ITEMS[f.id] = { name: f.name, kind: 'fish', sell: true, fish: !f.junk, desc: f.desc };
 for (const d of DISHES) ITEMS[d.id] = { name: d.name, kind: 'dish', sell: true, stack: 16, buff: d.buff || null, desc: d.desc };
 // 돌연변이 양털 (황금·은빛·…·은하수)

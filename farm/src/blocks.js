@@ -1,5 +1,6 @@
 // 블록 정의. id는 저장 파일에 들어가므로 순서를 바꾸지 말 것.
 import { MUTANTS, OLD_MUTANT } from './mutants.js';
+import { EVENTS } from './season.js';
 
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, LOG: 5, LEAVES: 6, PLANKS: 7,
@@ -20,6 +21,7 @@ export const B = {
   AUCTION_DESK: 63, CLOUD_GATE: 64, CHERRY_TREE: 65, PARASOL: 66, PUMPKIN_LANTERN: 67, MAPLE_TREE: 68, SNOWMAN: 69, XMAS_TREE: 70,
   // 0.22: 기념 대회 우승 트로피
   EVENT_TROPHY: 71,
+  // 0.23: 행사마다 다른 기념 트로피 (72~79, EV_TROPHY 차례)
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -133,6 +135,14 @@ def(B.CRYSTAL, { shape: 'model', solid: true, opaque: false, height: 6 / 16, har
 // 0.18 보상 장식
 def(B.EVENT_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'event_trophy', name: '기념 트로피', decor: 'evtrophy',
   boxes: [[3, 0, 3, 13, 5, 13, T.PLANKS]] });
+// 0.23: 행사마다 다른 모양의 기념 트로피 (아이템 trophy_행사, 모양 evtrophy_행사)
+export const EV_TROPHY = ['newyear', 'valentine', 'sakura', 'children', 'summerfest', 'chuseok', 'halloween', 'christmas'];
+EV_TROPHY.forEach((ev, i) => {
+  B['TROPHY_' + ev.toUpperCase()] = 72 + i;
+  const e = EVENTS.find((x) => x.id === ev);
+  def(72 + i, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'trophy_' + ev, name: `${e ? e.n : ev} 트로피`, decor: 'evtrophy_' + ev,
+    boxes: [[3, 0, 3, 13, 5, 13, T.PLANKS]] });
+});
 def(B.DEX_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'dex_trophy', name: '도감 황금 트로피', decor: 'trophy',
   boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
 def(B.FISH_FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'fish_fountain', name: '황금 잉어 분수', decor: 'carp',

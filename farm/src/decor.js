@@ -12,6 +12,37 @@ function statueAnimal(species, color, scale) {
   return m;
 }
 
+// 0.23 동상: 동물 모양의 색을 바꿔 칠한다 (빛 테두리는 없앤다). f(원래 색, 면 방향, 위치) → 새 색
+// 돌려주는 값: 칠한 부분마다 { geometry, ys(정점 높이), sh(면 밝기) } — 움직이는 색에 쓴다
+function recolor(a, material, f) {
+  const out = [], n = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
+  a.root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(a.root.matrixWorld).invert();
+  const drop = [];
+  a.root.traverse((m) => {
+    if (!m.isMesh) return;
+    if (m.userData.aura) { drop.push(m); return; }
+    const g = m.geometry, col = g.attributes.color, nor = g.attributes.normal, pos = g.attributes.position;
+    if (!col || !nor) return;
+    const rel = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), nm = new THREE.Matrix3().getNormalMatrix(rel);
+    const ys = new Float32Array(col.count), sh = new Float32Array(col.count);
+    for (let i = 0; i < col.count; i++) {
+      c.setRGB(col.getX(i), col.getY(i), col.getZ(i));
+      n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      p.fromBufferAttribute(pos, i).applyMatrix4(rel);
+      const k = f(c, n, p);
+      col.setXYZ(i, k.r, k.g, k.b);
+      ys[i] = p.y; sh[i] = n.y > 0.5 ? 1 : n.y < -0.5 ? 0.6 : 0.85;
+    }
+    col.needsUpdate = true;
+    m.material = material;
+    out.push({ geometry: g, ys, sh });
+  });
+  for (const m of drop) m.parent.remove(m);
+  a.glow = null;
+  return out;
+}
+
 // 다섯 꼭지 별 (납작하게 뽑은 모양)
 function starGeo(r, depth = 0.07) {
   const sh = new THREE.Shape();
@@ -25,6 +56,66 @@ function starGeo(r, depth = 0.07) {
 }
 
 // 한 장식: { root, mats: [[mat, hex, glow]], anim(t, dt), animal? }
+// 0.23 행사별 기념 트로피: 컵·테두리·리본 색과 꼭대기 장식 (top: 컵 위 무리에 붙인다, y=0이 컵 위)
+const ball = (g, r, m, x, y, z, seg = 10) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2)), m); b.position.set(x, y, z); g.add(b); return b; };
+const EV_STYLE = {
+  '': { cup: 0xf2c33a, rim: 0xfff2b0, ribbon: 0xdc3c50, top: (g, mat) => { const st = new THREE.Mesh(starGeo(0.14), mat(0xfff2b0, true)); st.position.y = 0.24; g.add(st); } },
+  // 새해: 붉은 컵에 대나무 세 대와 솔잎
+  newyear: { cup: 0xc83040, rim: 0xf2c33a, ribbon: 0xf2c33a, spin: 0.4, top: (g, mat, box) => {
+    const bam = mat(0x5aa04a), cut = mat(0xd8e8b0);
+    [[-0.09, 0.5], [0.09, 0.4], [0, 0.6]].forEach(([x, h], i) => { box(g, 0.07, h, 0.07, bam, x, h / 2, i === 2 ? 0.06 : -0.03); box(g, 0.075, 0.02, 0.075, cut, x, h + 0.01, i === 2 ? 0.06 : -0.03); });
+    for (const s of [-1, 1]) box(g, 0.2, 0.05, 0.12, mat(0x2e6a3a), s * 0.12, 0.06, 0.12);
+  } },
+  // 밸런타인: 분홍 컵 위 빨간 하트
+  valentine: { cup: 0xf4a6c0, rim: 0xffe0ea, ribbon: 0xd02848, top: (g, mat) => {
+    const h = mat(0xe0284a, true);
+    ball(g, 0.1, h, -0.07, 0.26, 0); ball(g, 0.1, h, 0.07, 0.26, 0);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.2, 4), h); c.rotation.z = Math.PI; c.rotation.y = Math.PI / 4; c.position.y = 0.15; g.add(c);
+  } },
+  // 벚꽃: 연분홍 컵 위 다섯 잎 벚꽃
+  sakura: { cup: 0xf8c8d8, rim: 0xffffff, ribbon: 0xe07898, spin: 0.8, top: (g, mat) => {
+    const pet = mat(0xf6b0c8, true);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const p = ball(g, 0.075, pet, Math.cos(a) * 0.1, 0.22, Math.sin(a) * 0.1, 8); p.scale.set(1, 0.45, 1); }
+    ball(g, 0.045, mat(0xffe070, true), 0, 0.235, 0, 8);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 5), mat(0x6a4a30)); st.position.y = 0.1; g.add(st);
+  } },
+  // 어린이날: 하늘색 컵 위 알록달록 풍선 셋
+  children: { cup: 0x7ac8f0, rim: 0xffffff, ribbon: 0xf2c33a, spin: 0.5, top: (g, mat) => {
+    const str = mat(0xf0f0f0);
+    [[0xf05050, -0.1, 0.42], [0xf2c33a, 0.1, 0.38], [0x5aa0f0, 0, 0.5]].forEach(([c, x, y], i) => {
+      const b = ball(g, 0.085, mat(c, true), x, y, i === 2 ? -0.05 : 0.04); b.scale.set(1, 1.2, 1);
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, y - 0.08, 4), str); s.position.set(x / 2, (y - 0.08) / 2, i === 2 ? -0.025 : 0.02); s.rotation.z = -x * 0.8; g.add(s);
+    });
+  } },
+  // 여름 축제: 파란 컵 위 해와 비치볼
+  summerfest: { cup: 0x3a90d8, rim: 0xfff2b0, ribbon: 0xf08a30, spin: 0.9, top: (g, mat) => {
+    const bb = ball(g, 0.13, mat(0xffffff), 0, 0.15, 0, 12);
+    for (let i = 0; i < 3; i++) { const sl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, i * (Math.PI * 2 / 3), Math.PI / 3), mat([0xf05050, 0xf2c33a, 0x3a90d8][i])); bb.add(sl); }
+    const sun = new THREE.Mesh(starGeo(0.1, 0.04), mat(0xffd040, true)); sun.position.set(0, 0.42, 0); g.add(sun);
+  } },
+  // 한가위: 금빛 컵 위 보름달과 토끼
+  chuseok: { cup: 0xe0b040, rim: 0xfff2b0, ribbon: 0x8a3a8a, spin: 0, top: (g, mat, box) => {
+    const moon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 20), mat(0xfff0a0, true)); moon.rotation.x = Math.PI / 2; moon.position.y = 0.28; g.add(moon);
+    const w = mat(0xf4f4f4);
+    box(g, 0.1, 0.08, 0.03, w, 0.02, 0.22, -0.04); box(g, 0.06, 0.06, 0.03, w, -0.06, 0.28, -0.04);
+    box(g, 0.02, 0.08, 0.03, w, -0.07, 0.35, -0.04); box(g, 0.02, 0.08, 0.03, w, -0.04, 0.35, -0.04);
+  } },
+  // 할로윈: 보라 컵 위 호박 등불
+  halloween: { cup: 0x7a4ab8, rim: 0xf08a30, ribbon: 0x2a2030, spin: 0.6, top: (g, mat, box) => {
+    const pk = ball(g, 0.15, mat(0xf08a30), 0, 0.15, 0, 12); pk.scale.set(1.15, 0.85, 1.15);
+    const glow = mat(0xffe070, true);
+    for (const s of [-1, 1]) box(g, 0.05, 0.04, 0.02, glow, s * 0.06, 0.19, -0.165);
+    box(g, 0.14, 0.03, 0.02, glow, 0, 0.1, -0.165);
+    box(g, 0.04, 0.07, 0.04, mat(0x4a7a30), 0, 0.3, 0);
+  } },
+  // 크리스마스: 초록 컵 위 트리와 별
+  christmas: { cup: 0x2e8a4a, rim: 0xf2c33a, ribbon: 0xd02838, spin: 0.7, top: (g, mat) => {
+    const tr = mat(0x2a7a3a);
+    [[0.18, 0.18, 0.1], [0.14, 0.16, 0.22], [0.09, 0.14, 0.33]].forEach(([r, h, y]) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), tr); c.position.y = y; g.add(c); });
+    const st = new THREE.Mesh(starGeo(0.07, 0.03), mat(0xffe070, true)); st.position.y = 0.45; g.add(st);
+    [[0xf04040, 0.1, 0.1, 0.06], [0xf2c33a, -0.09, 0.18, 0.05], [0x4aa0f0, 0.05, 0.27, -0.06]].forEach(([c, x, y, z]) => ball(g, 0.025, mat(c, true), x, y, z, 6));
+  } },
+};
 export function decorModel(kind, rot) {
   const root = new THREE.Group(), mats = [];
   const mat = (hex, glow = false, opts = {}) => { const m = new THREE.MeshBasicMaterial({ color: hex, ...opts }); mats.push([m, hex, glow]); return m; };
@@ -100,12 +191,51 @@ export function decorModel(kind, rot) {
       box(arm, 0.26, 1.1, 0.02, cloth, 0.15, 0.95, 0.02);
     }
     o.anim = (t, dt) => { hub.rotation.z -= dt * 1.2; };
-  } else if (kind === 'gold' || kind === 'rainbow') {
-    const a = kind === 'gold' ? statueAnimal('sheep', 'G', 1.35) : statueAnimal('cow', 'R', 1.1);
+  } else if (kind === 'gold') {
+    // 0.23 황금 동상: 빛 테두리 대신 몸 전체가 진한 황금 (윗면은 밝게, 옆·아랫면은 짙게 — 금속처럼)
+    const a = statueAnimal('sheep', 'G', 1.35);
+    const gm = mat(0xffffff, false, { vertexColors: true });
+    const deep = new THREE.Color(0x4a2c00), mid = new THREE.Color(0xa86c08), hi = new THREE.Color(0xf6c836);
+    recolor(a, gm, (c, n) => {
+      const lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+      const face = n.y > 0.5 ? 0.95 : n.y < -0.5 ? 0.12 : Math.abs(n.x) > 0.5 ? 0.42 : 0.62;
+      const k = Math.min(1, face * (0.8 + lum * 0.25));
+      return k < 0.5 ? deep.clone().lerp(mid, k / 0.5) : mid.clone().lerp(hi, (k - 0.5) / 0.5);
+    });
     a.root.position.y = 0.5;
     root.add(a.root);
     o.animal = a;
-    o.anim = (t) => { a.root.rotation.y = Math.sin(t * 0.3) * 0.25; auraTick(a.glow, t); };
+    // 반짝이는 빛 점 셋
+    const tw = mat(0xfffbe0, true), glints = [0, 1, 2].map(() => box(root, 0.06, 0.06, 0.06, tw, 0, 1.2, 0));
+    o.anim = (t) => {
+      a.root.rotation.y = Math.sin(t * 0.3) * 0.25;
+      glints.forEach((g, i) => { const ph = (t * 0.7 + i / 3) % 1; g.visible = ph < 0.35; g.scale.setScalar(Math.sin((ph / 0.35) * Math.PI) * 1.6 + 0.01); g.position.set(Math.sin(i * 2.1) * 0.45, 1.0 + i * 0.35, Math.cos(i * 2.1) * 0.55); g.rotation.set(t, t * 1.3, 0); });
+    };
+  } else if (kind === 'rainbow') {
+    // 0.23 무지개 동상: 몸에 무지개 띠가 위아래로 천천히 흐르는 유리 소, 등 뒤에 무지개 아치와 구름
+    const a = statueAnimal('cow', 'R', 1.1);
+    const rm = mat(0xffffff, false, { vertexColors: true });
+    const hues = [0xf05050, 0xf09a30, 0xf2d040, 0x5ac05a, 0x4a9af0, 0x6a5ad0, 0xb05ad0].map((h) => new THREE.Color(h));
+    const band = (y) => { const f = ((y % 7) + 7) % 7, i = Math.floor(f); return hues[i].clone().lerp(hues[(i + 1) % 7], f - i); };
+    const parts = recolor(a, rm, (c, n, p) => band(p.y * 6).multiplyScalar(n.y > 0.5 ? 1 : n.y < -0.5 ? 0.6 : 0.85));
+    a.root.position.y = 0.5;
+    root.add(a.root);
+    o.animal = a;
+    const arch = new THREE.Group(); arch.position.set(0, 0.5, 0.62); root.add(arch);
+    hues.slice(0, 6).forEach((h, i) => { const r = new THREE.Mesh(new THREE.TorusGeometry(1.42 - i * 0.07, 0.035, 5, 24, Math.PI), mat(h.getHex(), true)); r.position.z = i * 0.002; arch.add(r); });
+    const cl = mat(0xffffff);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 - i * 0.03, 0), cl); b.position.set(sx * (1.25 + i * 0.12), 0.08 + i * 0.05, (i - 1) * 0.12); arch.add(b); }
+    let last = -1;
+    o.anim = (t) => {
+      a.root.rotation.y = Math.sin(t * 0.3) * 0.25;
+      if (t - last < 0.1) return; // 띠 흐름은 1초에 10번만 고친다
+      last = t;
+      for (const q of parts) {
+        const col = q.geometry.attributes.color, pos = q.ys;
+        for (let i = 0; i < col.count; i++) { const c = band(pos[i] * 6 - t * 0.8).multiplyScalar(q.sh[i]); col.setXYZ(i, c.r, c.g, c.b); }
+        col.needsUpdate = true;
+      }
+    };
   } else if (kind === 'crystal') {
     const cr = mat(0xb48cff, true, { transparent: true, opacity: 0.9 }), core = mat(0xf0e6ff, true), star = mat(0xfff0a0, true);
     const halo = mat(0x8060ff, true, { transparent: true, opacity: 0.18, depthWrite: false });
@@ -127,22 +257,25 @@ export function decorModel(kind, rot) {
       halo.opacity = 0.14 + Math.sin(t * 2.2) * 0.06;
       stars.forEach((s, i) => { const a = t * 1.3 + (i / 6) * Math.PI * 2; s.position.set(Math.cos(a) * 0.7, 1.2 + Math.sin(t * 2 + i) * 0.3, Math.sin(a) * 0.7); s.rotation.set(t * 2, t * 3, 0); });
     };
-  } else if (kind === 'evtrophy') {
-    // 0.22 기념 트로피: 나무 받침, 은빛 기둥, 금빛 컵, 앞에 빨간 리본, 위에서 도는 작은 별
-    const wood = mat(0x8a5c34), silver = mat(0xd8dae4), gold = mat(0xf2c33a), shine = mat(0xfff2b0, true), ribbon = mat(0xdc3c50);
+  } else if (kind === 'evtrophy' || kind.startsWith('evtrophy_')) {
+    // 0.22 기념 트로피: 나무 받침, 은빛 기둥, 컵, 앞에 리본. 0.23: 행사마다 컵 색·리본·꼭대기 장식이 다르다
+    const ev = kind.slice(9);
+    const S = EV_STYLE[ev] || EV_STYLE[''];
+    const wood = mat(0x8a5c34), silver = mat(0xd8dae4), cupM = mat(S.cup), shine = mat(S.rim, true), ribbon = mat(S.ribbon);
     box(root, 0.62, 0.3, 0.62, wood, 0, 0.15, 0);
     box(root, 0.7, 0.05, 0.7, mat(0x6a4426), 0, 0.32, 0);
     box(root, 0.12, 0.34, 0.12, silver, 0, 0.5, 0);
     box(root, 0.26, 0.05, 0.26, silver, 0, 0.68, 0);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.4, 12), gold);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.4, 12), cupM);
     bowl.position.y = 0.9; root.add(bowl);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 6, 16), shine);
     rim.rotation.x = Math.PI / 2; rim.position.y = 1.1; root.add(rim);
-    for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 6, 10, Math.PI * 1.3), gold); h.position.set(s * 0.31, 0.92, 0); h.rotation.z = s > 0 ? -Math.PI * 0.65 : Math.PI * 0.35; root.add(h); }
+    for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 6, 10, Math.PI * 1.3), cupM); h.position.set(s * 0.31, 0.92, 0); h.rotation.z = s > 0 ? -Math.PI * 0.65 : Math.PI * 0.35; root.add(h); }
     box(root, 0.3, 0.12, 0.03, ribbon, 0, 0.16, -0.32);
     for (const s of [-1, 1]) box(root, 0.07, 0.18, 0.03, ribbon, s * 0.08, 0.02, -0.33);
-    const st = new THREE.Mesh(starGeo(0.14), shine); st.position.y = 1.42; root.add(st);
-    o.anim = (t) => { st.rotation.y = t * 1.6; st.position.y = 1.42 + Math.sin(t * 2) * 0.04; };
+    const top = new THREE.Group(); top.position.y = 1.14; root.add(top);
+    S.top(top, mat, box);
+    o.anim = (t) => { top.rotation.y = t * (S.spin ?? 1.2); top.position.y = 1.14 + Math.sin(t * 2) * 0.03; };
   } else if (kind === 'trophy') {
     // 도감 황금 트로피: 받침 위 큰 황금 컵, 손잡이 둘, 위에서 도는 별, 둘레를 도는 동물 색 구슬
     const gold = mat(0xf2c33a), goldD = mat(0xc89418), shine = mat(0xfff2b0, true), star = mat(0xfff0a0, true);

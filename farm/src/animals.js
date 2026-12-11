@@ -179,6 +179,16 @@ export class Animals {
     return { ok: true, msg: `${ITEMS[item].name} ${n}개를 짰어요.` };
   }
 
+  // 0.23: 나를 따라오는 동물을 모두 그 자리에서 기다리게 (who: 부른 사람, 없으면 모두)
+  stayAll(who) {
+    let n = 0;
+    for (const a of this.list) {
+      if (!a.tamed || !a.follow || (who && a.followWho && a.followWho !== who)) continue;
+      a.follow = false; a.followWho = undefined; a.path = []; a.body.vel[0] = 0; a.body.vel[2] = 0;
+      n++;
+    }
+    return n;
+  }
   toggleFollow(a) {
     if (!a.tamed) return { ok: false, msg: `야생 ${j(SPECIES[a.species].name, '이에요/예요')}. ${j(ITEMS[SPECIES[a.species].tame].name, '으로/로')} 길들여 보세요.` };
     a.follow = !a.follow;

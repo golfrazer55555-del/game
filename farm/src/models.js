@@ -227,7 +227,8 @@ export function buildAnimal(a) {
     const add = (mesh, list) => {
       if (!list.length) return;
       const g = mergeGeometries([mesh.geometry, ...list]);
-      mesh.geometry.dispose(); for (const x of list) x.dispose();
+      mesh.userData.bare = mesh.geometry; // 0.23: 빛 테두리는 옷 없는 몸으로 (옷을 덮어 가리지 않게)
+      for (const x of list) x.dispose();
       mesh.geometry = g;
     };
     const hl = [], nl = [], dye = a.dye || {}, sheared = a.species === 'sheep' && !a.wool;
@@ -269,10 +270,11 @@ function addAura(parts, ph) {
   const mat = new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: 0.5, side: THREE.BackSide, depthWrite: false, fog: true });
   const t = rare >= 5 ? 0.075 : rare >= 4 ? 0.06 : 0.045;
   for (const p of parts) {
-    p.geometry.computeBoundingBox();
-    const b = p.geometry.boundingBox, c = new THREE.Vector3(), sz = new THREE.Vector3();
+    const geo = p.userData.bare || p.geometry;
+    geo.computeBoundingBox();
+    const b = geo.boundingBox, c = new THREE.Vector3(), sz = new THREE.Vector3();
     b.getCenter(c); b.getSize(sz);
-    const h = new THREE.Mesh(p.geometry, mat);
+    const h = new THREE.Mesh(geo, mat);
     h.scale.set((sz.x + 2 * t) / Math.max(0.01, sz.x), (sz.y + 2 * t) / Math.max(0.01, sz.y), (sz.z + 2 * t) / Math.max(0.01, sz.z));
     h.position.set(c.x * (1 - h.scale.x), c.y * (1 - h.scale.y), c.z * (1 - h.scale.z));
     h.renderOrder = 1;
@@ -295,7 +297,7 @@ export function auraTick(g, t, phase = 0) {
 }
 
 export function disposeAnimal(m) {
-  m.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== animalMat) o.material.dispose(); });
+  m.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.userData.bare) o.userData.bare.dispose(); if (o.material && o.material !== animalMat) o.material.dispose(); });
 }
 
 // 가까움/멀리 모델 바꾸기

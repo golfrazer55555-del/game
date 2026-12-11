@@ -76,7 +76,7 @@ function busy(world, cx, cz) {
 }
 
 // 이름표 (두 줄)
-function label(lines) {
+export function label(lines) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
   const font = 'bold 26px sans-serif';

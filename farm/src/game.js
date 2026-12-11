@@ -52,7 +52,7 @@ const UNLOCK_MSG = {
 import { EMOTE, EMOTES, EMOTE_KEYS } from './emotes.js';
 import { Dogs, BREEDS, BREED_OF, DOG, DOG_NAMES, MODE_NAME, fetchRoll } from './dogs.js';
 import { DecorView, decorModel, facingToward } from './decor.js';
-import { IsleView, buildIsle } from './isle.js';
+import { IsleView, buildIsle, label as isleLabel } from './isle.js';
 import { dateOf, todayEpoch, calStartFor, SEASONS, EVENTS, SEASON_ITEMS, dateText, gameDur, activeEvent } from './season.js';
 import { paintSeason } from './atlas.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
@@ -1250,6 +1250,7 @@ export class Game {
     this.aim(dt);
     this.fishUpdate(dt);
     this.holeTick();
+    this.aucSignTick(dt);
     this.checkIsland();
     this.animalSounds(dt);
     this.updateTrack(dt);
@@ -1973,9 +1974,10 @@ export class Game {
     if (this.targetBlock) {
       const h = this.targetBlock;
       this.selBox.visible = true;
-      const tall = h.id === B.SHIPBOX || h.id === B.BOARD ? 2 : 1; // 상점·게시판은 두 칸 높이로 보여 준다
-      this.selBox.position.set(h.x + 0.5, h.y + tall / 2, h.z + 0.5);
-      this.selBox.scale.set(1, tall, 1);
+      const k = BLOCKS[h.id].decor; // 0.23: 모양 블록은 보이는 모습 전체를 둘러 그린다
+      const bb = k ? decorBox(k, decorFacing(this.world, h.x, h.y, h.z, k)) : [-0.5, 0, -0.5, 0.5, 1, 0.5];
+      this.selBox.position.set(h.x + 0.5 + (bb[0] + bb[3]) / 2, h.y + (bb[1] + bb[4]) / 2, h.z + 0.5 + (bb[2] + bb[5]) / 2);
+      this.selBox.scale.set(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]);
     } else this.selBox.visible = false;
 
     this.updateRange();
@@ -2508,6 +2510,13 @@ export class Game {
   }
   // 팔거나 내보내는 동물의 옷은 가방으로 돌려받는다
   stripWear(a) { if (a && a.wear) this.undress(a); }
+  // 0.23: 따라오는 동물 모두 기다리기 (참가자는 RPC: 자기를 따라오는 동물만)
+  stayAll() {
+    const who = this.mode === 'single' ? null : (this.actor || this.me).id;
+    const n = this.animals.stayAll(who);
+    if (n) { this.sound('click'); this.ui.netRefresh(); }
+    return { ok: true, n };
+  }
   toggleFollowAnimal(a) {
     if (!a || !this.animals.list.includes(a)) return null;
     return this.animals.toggleFollow(a);
@@ -3210,6 +3219,32 @@ export class Game {
       if (a.body && a.body.vel) a.body.vel = [0, 0, 0];
     }
   }
+  // ───── 0.23: 경매장 문 위 작은 간판 — 경매 중인 동물 수와 다음 마감까지 남은 시간 ─────
+  aucSignTick(dt) {
+    this.aucSignT = (this.aucSignT || 0) - dt;
+    if (this.aucSignT > 0) return;
+    this.aucSignT = 1;
+    const a = this.village.pos.auction, ok = this.village.built.auction && a && this.world.get(...a) === B.AUCTION;
+    let lines = null;
+    if (ok) {
+      const open = this.auction.open().filter((l) => l.src !== 'mine'), mine = this.auction.open().filter((l) => l.src === 'mine');
+      const next = Math.min(...this.auction.open().map((l) => l.end));
+      const h = ((next - this.time) / TIME.DAY) * 24;
+      lines = open.length || mine.length
+        ? [`🎩 경매장 · 경매 중 ${open.length}마리`, !isFinite(h) ? '' : h < 1 ? '⏰ 곧 마감!' : `⏰ 다음 마감까지 약 ${Math.round(h)}시간`].filter(Boolean)
+        : ['🎩 경매장', '새 경매는 아침 6시에 열려요'];
+    }
+    const key = lines ? lines.join('|') + a.join(',') : '';
+    if (key === this.aucSignKey) return;
+    this.aucSignKey = key;
+    if (this.aucSign) { this.scene.remove(this.aucSign); this.aucSign.material.map.dispose(); this.aucSign.material.dispose(); this.aucSign = null; }
+    if (!lines) return;
+    const s = isleLabel(lines);
+    s.position.set(a[0] + 0.5, a[1] + 3.35, a[2] + 0.5);
+    s.scale.multiplyScalar(1.15);
+    this.scene.add(s);
+    this.aucSign = s;
+  }
   // ───── 0.22 얼음낚시: 얼음 구멍 (내 폰에서만 그린다. 하루가 지나면 다시 언다) ─────
   iceTop(c) { let [x, y, z] = c; while (this.world.get(x, y + 1, z) === B.WATER) y++; return [x, y, z]; }
   holeKey(c) { return c.join(','); }
@@ -3417,6 +3452,20 @@ export function removeStation(world, village) {
 function readJSON(k) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch { return null; } }
 function writeJSON(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch { /* 무시 */ } }
 
+// 0.23: 장식 모양이 차지하는 상자 (칸 가운데·바닥 기준, 칸 자신도 포함). 모양·방향마다 한 번 재어 둔다
+const DECOR_BOX = new Map();
+export function decorBox(kind, rot = 0) {
+  const key = kind + ':' + (rot & 3);
+  let bb = DECOR_BOX.get(key);
+  if (!bb) {
+    const m = decorModel(kind, rot & 3);
+    m.root.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(m.root), s = 0.04; // 가장자리는 조금 안쪽으로
+    bb = [Math.min(-0.5, b.min.x + s), 0, Math.min(-0.5, b.min.z + s), Math.max(0.5, b.max.x - s), Math.min(4, Math.max(1, b.max.y - s)), Math.max(0.5, b.max.z - s)];
+    DECOR_BOX.set(key, bb);
+  }
+  return bb;
+}
 // 복셀 DDA 광선
 export function raycast(world, o, d, max) {
   let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
@@ -3429,8 +3478,18 @@ export function raycast(world, o, d, max) {
   while (t <= max) {
     const id = world.get(x, y, z);
     if (id !== B.AIR && (id !== B.WATER || BLOCKS[B.WATER].solid)) return { x, y, z, id, prev, t }; // 겨울 얼음은 눌린다
-    // 0.22: 상점(주인이 서 있는 자리)·게시판은 그 위 한 칸까지 눌린다
-    if (id === B.AIR) { const lo = world.get(x, y - 1, z); if (lo === B.SHIPBOX || lo === B.BOARD) return { x, y: y - 1, z, id: lo, prev, t }; }
+    // 0.23: 모양 블록(상점·풍차·나무·동상·문…)은 보이는 모습 전체가 눌린다: 빈 칸을 지날 때 둘레 모양의 상자와 맞춰 본다
+    const tNext = Math.min(tx, ty, tz);
+    let best = null;
+    for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      if (!dy && !dx && !dz) continue;
+      const bx = x + dx, by = y - dy, bz = z + dz, bid = world.get(bx, by, bz), k = BLOCKS[bid] && BLOCKS[bid].decor;
+      if (!k) continue;
+      const bb = decorBox(k, decorFacing(world, bx, by, bz, k));
+      const th = rayBox(o, d, bx + 0.5 + bb[0], by + bb[1], bz + 0.5 + bb[2], bx + 0.5 + bb[3], by + bb[4], bz + 0.5 + bb[5]);
+      if (th !== null && th > 1e-3 && th <= tNext && th <= max && (!best || th < best.t)) best = { x: bx, y: by, z: bz, id: bid, prev: prev || [x, y, z], t: th };
+    }
+    if (best) return best;
     prev = [x, y, z];
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; }

@@ -4,7 +4,7 @@ import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SH
 import { ITEMS } from '../items.js';
 import { ALL_SEASON_ITEMS } from '../season.js';
 
-export const PROTO = 17;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기 · 13: 하늘 배달, 도감 보상 장식 · 14: 세계 512×512 · 15: 상점·게시판 모양, 경매장 섬, 달력·계절 · 16: 계절 작물·물고기, 기념일 대회, 사료·케이크 없앰 · 17: 경매장 문, 얼음낚시, 기념 트로피)
+export const PROTO = 18;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기 · 13: 하늘 배달, 도감 보상 장식 · 14: 세계 512×512 · 15: 상점·게시판 모양, 경매장 섬, 달력·계절 · 16: 계절 작물·물고기, 기념일 대회, 사료·케이크 없앰 · 17: 경매장 문, 얼음낚시, 기념 트로피 · 18: 행사별 트로피, 모두 기다리기, 하늘 배달 섬)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -24,7 +24,7 @@ export const RPC = {
   bidLot: ['lot', 'int'], setAuto: ['lot', 'int'], requestAnimal: ['spec'], listAnimal: ['animal', 'int'],
   buyBag: [], rename: ['animal', 'str'],
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],
-  toggleFollowAnimal: ['animal'], visitIsland: ['str'], getUp: [],
+  toggleFollowAnimal: ['animal'], stayAll: [], visitIsland: ['str'], getUp: [],
   driveWork: ['pos', 'int', 'str'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
   turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'], undress: ['animal', 'str'], dyeWear: ['animal', 'str', 'int'], enterFashion: ['animal'], deliverSky: ['sky'],
 };

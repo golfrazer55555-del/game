@@ -221,7 +221,7 @@ export class Board {
     const reward = p ? { coins: p[0], items: p[1] ? { clover4: p[1] } : {} } : { coins: 100, items: {} };
     c.entered = { id: a.id, name: a.name, label: a.ph.label, score, place, species: a.species };
     // 0.22: 기념 대회 기록 (1등이면 기념 트로피)
-    if (place === 1) reward.items.event_trophy = 1;
+    if (place === 1) reward.items[ITEMS['trophy_' + c.ev] ? 'trophy_' + c.ev : 'event_trophy'] = 1; // 0.23: 행사마다 다른 모양
     this.evWins.unshift({ key: c.key, ev: c.ev, name: c.name, icon: c.icon, theme: c.theme, place, animal: a.name, label: a.ph.label, species: a.species, score });
     if (this.evWins.length > EVENT_LOG_MAX) this.evWins.length = EVENT_LOG_MAX;
     return { score, place, reward };

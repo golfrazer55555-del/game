@@ -64,14 +64,14 @@ test('0.22 기념 대회 기록과 기념 트로피', () => {
   b.evContest.rivals = [{ name: 'x', score: 1 }, { name: 'y', score: 1 }, { name: 'z', score: 1 }];
   const res = b.enterEvent(strong);
   assert.equal(res.place, 1);
-  assert.equal(res.reward.items.event_trophy, 1, '1등은 기념 트로피');
+  assert.equal(res.reward.items.trophy_christmas, 1, '1등은 그 행사 트로피 (0.23)');
   assert.equal(b.evWins.length, 1);
   assert.equal(b.evWins[0].place, 1); assert.equal(b.evWins[0].animal, '음매'); assert.equal(b.evWins[0].key, 'christmas-2026');
   // 4등은 트로피 없이 기록만
   b.evContest = mk('chuseok-2026');
   b.evContest.rivals = [{ name: 'x', score: 999 }, { name: 'y', score: 998 }, { name: 'z', score: 997 }];
   const r2 = b.enterEvent(strong);
-  assert.equal(r2.place, 4); assert.ok(!r2.reward.items.event_trophy);
+  assert.equal(r2.place, 4); assert.ok(!Object.keys(r2.reward.items).some((k) => k.includes('trophy')));
   assert.deepEqual(b.evWins.map((w) => w.place), [4, 1], '새것부터');
   // 저장해도 남고, 너무 많으면 오래된 것부터 버린다
   const b2 = Board.from(JSON.parse(JSON.stringify(b.toJSON())));
