@@ -88,7 +88,7 @@ export function generate(world, seed = 1234) {
   for (const is of ISLANDS) carve(world, is, seed);
   for (const is of ISLANDS) decorate(world, is, r);
 
-  // 출하 상자와 게시판
+  // 상점과 게시판
   const home = ISLANDS[0];
   const bx = home.cx + 3, bz = home.cz - 3;
   world.set(bx, world.topY(bx, bz) + 1, bz, B.SHIPBOX);
@@ -112,10 +112,10 @@ export function addIslands(world, fromVersion, seed = 20261204, avoid = []) {
 // 마을 건물·게시판을 올려놓을 수 있는 땅 (다른 건물·울타리·밭 위는 안 된다)
 const GROUND = new Set([B.GRASS, B.DIRT, B.STONE, B.SAND, B.PLANKS, B.BRICK]);
 
-// 게시판: 출하 상자 옆 빈 땅 (이미 있으면 그대로). avoid 둘레 한 칸은 비워 둔다
+// 게시판: 상점 옆 빈 땅 (이미 있으면 그대로). avoid 둘레 한 칸은 비워 둔다
 export function placeBoard(world, avoid = []) { return placeNear(world, B.BOARD, avoid, 5); }
 
-// 출하 상자 둘레 빈 땅에 id 블록을 하나 놓는다 (이미 있으면 null). 놓은 자리를 돌려준다
+// 상점 둘레 빈 땅에 id 블록을 하나 놓는다 (이미 있으면 null). 놓은 자리를 돌려준다
 export function placeNear(world, id, avoid = [], maxD = 7) {
   let box = null;
   const b = world.blocks;

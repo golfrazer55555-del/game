@@ -1,4 +1,4 @@
-// 동물 옷·장식 (0.13~). 출하 상자 → 꾸미기에서 사서, 들고 동물을 탭하면 입혀요.
+// 동물 옷·장식 (0.13~). 상점 → 꾸미기에서 사서, 들고 동물을 탭하면 입혀요.
 // 자리(slot): head 머리 · neck 목 · back 등 · feet 발. 한 자리에 하나씩.
 // 저장: a.wear = { head: 'hat_straw', neck: 'scarf', … } · a.dye = { head: 3, … } (물감 번호, 없으면 본디 색)
 // 모양은 작은 상자들로 그린다: box(w, h, d, x, y, z, 색)
@@ -18,6 +18,9 @@ export const WEAR = {
   wings: { slot: 'back', name: '작은 날개', price: 1500, c: 9, dye: true, desc: '등에 다는 깃털 날개.' },
   boots: { slot: 'feet', name: '장화', price: 450, c: 2, dye: true, desc: '네 발(두 발)에 신는 장화.' },
   socks: { slot: 'feet', name: '줄무늬 양말', price: 200, c: 9, dye: true, desc: '폭신한 줄무늬 양말.' },
+  // ── 0.20 계절 한정 (그 계절에만 상점에 나와요) ──
+  witch_hat: { slot: 'head', name: '마녀 모자', price: 900, c: 10, dye: true, season: 'autumn', desc: '가을 한정. 뾰족한 할로윈 마녀 모자.' },
+  santa_hat: { slot: 'head', name: '산타 모자', price: 900, c: 0, dye: true, season: 'winter', desc: '겨울 한정. 하얀 방울이 달린 빨간 산타 모자.' },
   // ── 꾸미기 대회 1등 상품 (돈으로 살 수 없어요) ──
   melon_hat: { slot: 'head', name: '수박 모자', unique: true, c: 4, desc: '여름 바닷가 꾸미기 대회 우승 상품. 시원한 수박 껍질 모자.' },
   star_crown: { slot: 'head', name: '별빛 왕관', unique: true, c: 7, desc: '왕실 무도회 꾸미기 대회 우승 상품. 밤하늘 별이 박힌 왕관.' },
@@ -102,6 +105,15 @@ export function wearHead(id, species, box, dye) {
       for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(0.035, 0.035, 0.035, px * (s / 2 - 0.025), t + 0.07 + tall + 0.02, z + pz * (s / 2 - 0.025), 0xffe680);
       for (const [px, pz] of [[-0.25, 1], [0.25, 1], [1, 0.3], [-1, -0.3]]) box(0.018, 0.018, 0.014, px * s / 2, t + 0.05, z + pz * (s / 2 + 0.004), 0xffffff);
     }
+  } else if (id === 'witch_hat') {
+    const c = m ?? 0x34343c, band = m === 0xf2c230 ? 0x9a5ae0 : 0xf2c230, s = Math.min(w, 0.34);
+    box(s * 1.7, 0.03, s * 1.7, 0, t + 0.015, z, c);
+    [[0.8, 0.08], [0.62, 0.08], [0.44, 0.08], [0.28, 0.08], [0.14, 0.07]].forEach(([k, h], i) => box(s * k, h, s * k, i > 2 ? s * 0.06 * (i - 2) : 0, t + 0.07 + i * 0.08, z, i === 0 ? band : c));
+  } else if (id === 'santa_hat') {
+    const c = m ?? 0xd83a3a, s = Math.min(w, 0.34);
+    box(s * 1.08, 0.06, s * 1.08, 0, t + 0.03, z, 0xf8f8f8);
+    [[0.86, 0.08], [0.64, 0.08], [0.44, 0.07], [0.26, 0.07]].forEach(([k, h], i) => box(s * k, h, s * k, s * 0.08 * i, t + 0.1 + i * 0.075, z, c));
+    box(0.07, 0.07, 0.07, s * 0.36, t + 0.37, z, 0xf8f8f8);
   } else if (id === 'melon_hat') {
     box(w * 0.98, 0.05, w * 0.98, 0, t + 0.025, z, 0x2c7a34);
     box(w * 0.9, 0.08, w * 0.9, 0, t + 0.09, z, 0x4caa44);

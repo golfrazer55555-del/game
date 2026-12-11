@@ -5,10 +5,10 @@ import * as THREE from 'three';
 export const VEHICLES = ['tiller', 'tractor', 'combine', 'skyfarmer'];
 // speed: 앞으로 최고 속도(칸/초), turn: 도는 빠르기(라디안/초), hw: 부딪는 몸 반너비, cam: 뒤에서 보는 거리
 export const VEHICLE = {
-  tiller: { speed: 3.6, turn: 2.4, hw: 0.45, cam: 5.5, seat: [0, 0.62, 0.55] },
-  tractor: { speed: 4.6, turn: 2.0, hw: 0.45, cam: 7, seat: [0, 1.0, 0.3] },
-  combine: { speed: 4.2, turn: 1.6, hw: 0.45, cam: 8.5, seat: [0, 1.75, -0.35] },
-  skyfarmer: { speed: 6.0, turn: 2.2, hw: 0.45, cam: 8, seat: [0, 0.95, 0.15], fly: true },
+  tiller: { speed: 3.6, turn: 2.4, hw: 0.45, cam: 8, seat: [0, 0.62, 0.55] },
+  tractor: { speed: 4.6, turn: 2.0, hw: 0.45, cam: 10, seat: [0, 1.0, 0.3] },
+  combine: { speed: 4.2, turn: 1.6, hw: 0.45, cam: 12, seat: [0, 1.75, -0.35] },
+  skyfarmer: { speed: 6.0, turn: 2.2, hw: 0.45, cam: 12, seat: [0, 0.95, 0.15], fly: true },
 };
 // 나는 농기계가 오르내리는 빠르기 (칸/초)
 export const FLY = { UP: 4.5, DOWN: 5, WORK: 5 }; // WORK: 땅에서 이만큼 안에서만 일한다

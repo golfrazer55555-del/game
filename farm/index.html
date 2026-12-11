@@ -274,6 +274,16 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .help details[open] summary { margin-bottom: 4px; }
 #sheet-q { min-width: 32px; }
 #sheet-q.on { background: var(--yel); color: #2a1f10; }
+.row.lot.focus { outline: 3px solid var(--yel); animation: lotFocus 1.2s ease-out 2; }
+@keyframes lotFocus { 50% { outline-color: #fff; } }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
+#flash.on { animation: flash 0.7s ease-out; }
+@keyframes flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+.npc { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.npc-face { flex: none; width: 40px; height: 40px; border: 2px solid #3a2a1a; background: #f6e2b8; display: grid; place-items: center; font-size: 26px; line-height: 1; }
+.npc-face.shop::before { content: '🧑‍🌾'; } .npc-face.auction::before { content: '🎩'; }
+.npc-say { position: relative; background: #fffaf0; color: #3a2a1a; border: 2px solid #3a2a1a; padding: 5px 9px; line-height: 1.5; }
+.npc-say b { display: block; font-size: 11px; color: #a0601a; }
 .qhelp { background: #f6c44322; border: 2px solid var(--yel); padding: 6px 10px; margin-bottom: 8px; line-height: 1.6; }
 .part-h { margin: 14px 0 6px; font-size: 15px; color: var(--yel); }
 .contest-part + .contest-part { margin-top: 8px; border-top: 2px dashed var(--edge); }
@@ -366,7 +376,7 @@ body.chat-open #topright, body.chat-open #chatlog, body.chat-open #tip { visibil
   <div id="vignette"></div>
   <div id="hud" hidden>
     <div id="topleft">
-      <div class="chips"><div id="clock" class="chip">1일차</div><div id="weather" class="chip" hidden>비</div><div id="coins" class="chip"><span class="coin"></span>0</div><button id="mp" class="chip hit" hidden></button><button id="dev-chip" class="chip hit" hidden>개발자</button></div>
+      <div class="chips"><div id="flash"></div><div id="clock" class="chip">1일차</div><div id="weather" class="chip" hidden>비</div><div id="coins" class="chip"><span class="coin"></span>0</div><button id="mp" class="chip hit" hidden></button><button id="dev-chip" class="chip hit" hidden>개발자</button></div>
       <div id="quest" class="panel hit"><div class="qt"></div><div class="qh"></div><div class="qbar"><i></i></div></div>
       <div id="buffs" class="chip" hidden></div>
       <div id="chatlog"></div>

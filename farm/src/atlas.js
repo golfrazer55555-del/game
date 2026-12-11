@@ -395,6 +395,45 @@ export function makeAtlas() {
   return c;
 }
 
+// ───── 0.20: 계절마다 풀·나뭇잎·긴 풀 색을 다시 칠한다 (여름은 원래 그림) ─────
+const SEASON_TILE = {
+  spring: { grass: [104, 178, 74], leaf: [[236, 160, 190], [250, 198, 216], [78, 146, 58]], leafP: [0.42, 0.3, 0.28], tall: [[96, 172, 66], [130, 194, 84]], dots: [[250, 170, 200], [255, 236, 120], [255, 255, 255]] },
+  autumn: { grass: [150, 150, 66], leaf: [[208, 84, 40], [234, 152, 48], [176, 58, 42]], leafP: [0.4, 0.35, 0.25], tall: [[170, 150, 72], [196, 164, 84]], dots: [[214, 120, 50]] },
+  winter: { grass: [238, 242, 248], snow: true, leaf: [[52, 92, 62], [238, 242, 248], [214, 224, 236]], leafP: [0.45, 0.35, 0.2], tall: [[196, 202, 188], [226, 230, 222]] },
+};
+export function paintSeason(season) {
+  const c = makeAtlas(), ctx = c.getContext('2d');
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const st = SEASON_TILE[season];
+  const tile = (t, f) => {
+    const p = new Px(img, (t % 16) * S, ((t / 16) | 0) * S, rng(1000 + t));
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, [0, 0, 0], 0);
+    if (!st) TILES[t](p); else f(p);
+  };
+  const pickLeaf = (p) => { let u = p.r(); for (let i = 0; i < st.leaf.length; i++) { u -= st.leafP[i]; if (u < 0) return st.leaf[i]; } return st.leaf[0]; };
+  tile(T.GRASS_TOP, (p) => {
+    p.fill(st.grass, st.snow ? 4 : 10);
+    if (st.snow) p.speck([212, 222, 238], 0.1, 4);
+    else { p.speck(st.grass.map((v) => v * 0.8), 0.12, 6); p.speck(st.grass.map((v) => v * 1.12), 0.06, 6); }
+    if (st.dots) p.speck(st.dots[0], 0.025, 6), st.dots[1] && p.speck(st.dots[1], 0.015, 4);
+  });
+  tile(T.GRASS_SIDE, (p) => {
+    p.fill(DIRT, 10); p.speck([105, 74, 50], 0.15, 6);
+    for (let x = 0; x < S; x++) { const h = (st.snow ? 2 : 3) + ((p.r() * 3) | 0); for (let y = 0; y < h; y++) p.set(x, y, p.jit(st.grass, st.snow ? 4 : 10)); }
+  });
+  tile(T.LEAVES, (p) => {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (p.r() < 0.1) p.set(x, y, [0, 0, 0], 0);
+      else p.set(x, y, p.jit(pickLeaf(p), 10));
+    }
+  });
+  tile(T.TALLGRASS, (p) => {
+    for (let k = 0; k < 7; k++) { const x = 2 + ((p.r() * 12) | 0), h = (st.snow ? 3 : 5) + ((p.r() * (st.snow ? 5 : 9)) | 0); p.line(x, 15, x + ((p.r() * 3) | 0) - 1, 15 - h, p.r() < 0.5 ? st.tall[0] : st.tall[1], 8); }
+    if (st.dots && !st.snow) for (let k = 0; k < 2; k++) p.set(2 + ((p.r() * 12) | 0), 4 + ((p.r() * 6) | 0), st.dots[k % st.dots.length]);
+  });
+  ctx.putImageData(img, 0, 0);
+}
+
 // ───── 아이템 아이콘 ─────
 const icons = new Map();
 const ICON_TILES = {
@@ -510,6 +549,52 @@ const ICON_DRAW = {
     p.rect(7, 0, 8, 2, [255, 240, 160]); p.rect(6, 1, 9, 1, [255, 240, 160]);
     for (const [x, c] of [[4, [255, 106, 138]], [7, [138, 216, 255]], [10, [255, 224, 112]]]) p.set(x, 5, c);
     p.ellipse(8, 10, 2.5, 1, [255, 246, 192]);
+  },
+  // 0.20: 상점·게시판·계절 장식
+  shipbox: (p) => {
+    for (let x = 1; x <= 14; x++) p.rect(x, 1, x, 4, (x >> 1) % 2 ? [246, 240, 228] : [216, 74, 74]);
+    p.rect(1, 5, 1, 14, [138, 96, 52]); p.rect(14, 5, 14, 14, [138, 96, 52]);
+    p.ellipse(8, 7.5, 2, 2, [240, 200, 160]); p.rect(6, 5, 10, 5, [90, 58, 32]); p.rect(6, 10, 10, 11, [90, 154, 72]);
+    p.rect(1, 11, 14, 15, [170, 120, 70], 6); p.rect(1, 11, 14, 11, [216, 176, 120]); p.set(4, 10, [216, 56, 44]); p.set(5, 10, [216, 56, 44]); p.set(11, 10, [240, 138, 48]);
+  },
+  board: (p) => {
+    p.rect(1, 1, 14, 2, [160, 64, 48]); p.rect(2, 3, 3, 15, [106, 78, 48]); p.rect(12, 3, 13, 15, [106, 78, 48]);
+    p.rect(1, 4, 14, 11, [90, 58, 32]); p.rect(2, 5, 13, 10, [200, 154, 90], 6);
+    p.rect(3, 6, 6, 9, [255, 255, 255]); p.rect(8, 5, 11, 7, [255, 240, 160]); p.rect(9, 8, 12, 10, [255, 200, 216]); p.set(4, 6, [216, 58, 58]); p.set(9, 5, [216, 58, 58]);
+  },
+  cherry_tree: (p) => {
+    p.rect(7, 10, 8, 15, [106, 74, 48]); p.ellipse(8, 6, 6.5, 5, [246, 176, 200], 8); p.ellipse(5, 7, 3, 2.5, [250, 208, 222]); p.ellipse(11, 5, 2.5, 2, [238, 152, 182]);
+    for (const [x, y] of [[2, 13], [13, 12], [4, 15]]) p.set(x, y, [250, 190, 210]);
+  },
+  maple_tree: (p) => {
+    p.rect(7, 10, 8, 15, [106, 74, 48]); p.ellipse(8, 6, 6.5, 5, [216, 80, 44], 8); p.ellipse(5, 7, 3, 2.5, [240, 154, 48]); p.ellipse(11, 4.5, 2.5, 2, [242, 194, 64]);
+    for (const [x, y] of [[2, 13], [13, 12]]) p.set(x, y, [230, 120, 40]);
+  },
+  parasol: (p) => {
+    for (let y = 2; y <= 6; y++) { const w = y * 1.4; for (let x = Math.round(8 - w); x <= Math.round(7 + w); x++) p.set(x, y, (x >> 1) % 2 ? [250, 246, 238] : [232, 90, 74]); }
+    p.rect(7, 7, 8, 15, [240, 240, 240]); p.set(7, 1, [240, 240, 240]); p.set(8, 1, [240, 240, 240]); p.rect(10, 12, 14, 13, [106, 184, 255]); p.rect(10, 14, 10, 15, [220, 210, 196]); p.rect(14, 14, 14, 15, [220, 210, 196]);
+  },
+  pumpkin_lantern: (p) => {
+    p.ellipse(8, 9.5, 6.5, 5.5, [232, 120, 30], 8); p.rect(7, 2, 8, 4, [74, 106, 42]);
+    p.rect(4, 7, 5, 8, [255, 208, 64]); p.rect(10, 7, 11, 8, [255, 208, 64]); p.rect(5, 11, 10, 12, [255, 208, 64]); p.set(6, 12, [200, 96, 26]); p.set(9, 12, [200, 96, 26]);
+  },
+  snowman: (p) => {
+    p.ellipse(8, 12, 5, 3.6, [246, 248, 252]); p.ellipse(8, 7.5, 3.6, 3, [246, 248, 252]); p.ellipse(8, 4, 2.6, 2.3, [246, 248, 252]);
+    p.rect(5, 0, 10, 1, [42, 42, 54]); p.rect(6, -1, 9, 0, [42, 42, 54]); p.set(7, 4, [42, 42, 48]); p.set(9, 4, [42, 42, 48]); p.set(10, 5, [240, 138, 48]);
+    p.rect(5, 6, 11, 6, [216, 58, 58]); p.rect(10, 7, 10, 9, [216, 58, 58]);
+  },
+  xmas_tree: (p) => {
+    for (let y = 2; y <= 13; y++) { const w = ((y - 1) % 4) + (y >> 2); p.rect(8 - w, y, 7 + w, y, [42, 122, 58], 6); }
+    p.rect(7, 14, 8, 15, [106, 74, 48]); p.set(7, 1, [255, 224, 102]); p.set(8, 1, [255, 224, 102]); p.set(7, 0, [255, 240, 160]);
+    for (const [x, y, c] of [[6, 5, [255, 90, 90]], [9, 7, [255, 224, 102]], [5, 10, [106, 184, 255]], [10, 11, [255, 90, 90]], [8, 9, [143, 224, 122]]]) p.set(x, y, c);
+  },
+  witch_hat: (p) => {
+    p.ellipse(8, 12, 7.5, 2.2, [52, 52, 60]); for (let y = 2; y <= 11; y++) { const w = (y - 2) * 0.35 + 0.5; p.rect(Math.round(8 - w), y, Math.round(7 + w), y, [52, 52, 60]); }
+    p.rect(5, 10, 10, 10, [242, 194, 48]); p.set(10, 1, [52, 52, 60]); p.set(11, 1, [52, 52, 60]);
+  },
+  santa_hat: (p) => {
+    p.rect(3, 11, 12, 13, [248, 248, 248]); for (let y = 3; y <= 10; y++) { const w = (y - 2) * 0.55; p.rect(Math.round(8 - w + (10 - y) * 0.3), y, Math.round(7 + w + (10 - y) * 0.3), y, [216, 58, 58]); }
+    p.ellipse(12.5, 3, 1.6, 1.6, [248, 248, 248]);
   },
   crystal: (p) => {
     p.rect(3, 13, 12, 15, [120, 124, 136]);

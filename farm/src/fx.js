@@ -107,7 +107,9 @@ export class Rain {
     this.mesh.visible = false;
     scene.add(this.mesh);
     this.tops = new Map(); this.topsT = 0;
+    this.snow = false; // 0.20: 겨울에는 눈 (천천히 흩날린다)
   }
+  setSnow(on) { if (this.snow === on) return; this.snow = on; this.mat.color.setHex(on ? 0xffffff : 0xc8d8f0); }
   // 지붕 높이 (자주 다시 재지 않는다)
   roof(world, x, z) {
     const k = x * 4096 + z;
@@ -119,23 +121,24 @@ export class Rain {
     const on = amt > 0.02;
     this.mesh.visible = on;
     if (!on) return;
-    this.mat.opacity = 0.5 * amt;
+    this.mat.opacity = (this.snow ? 0.95 : 0.5) * amt;
+    const sp = this.snow ? 2.4 : 20, len = this.snow ? 0.09 : 0.55, t = performance.now() / 1000;
     this.topsT -= dt;
     if (this.topsT <= 0) { this.topsT = 1; this.tops.clear(); }
     const n = Math.floor(this.N * Math.min(1, amt * 1.2));
     const { W, H, drops, pos } = this;
     const base = cam.y - 10;
     for (let i = 0; i < n; i++) {
-      let y = drops[i * 3 + 1] - dt * 20;
+      let y = drops[i * 3 + 1] - dt * sp;
       if (y < 0) y += H;
       drops[i * 3 + 1] = y;
-      const x = cam.x + ((((drops[i * 3] - cam.x) % W) + W * 1.5) % W) - W / 2;
+      const x = cam.x + ((((drops[i * 3] - cam.x) % W) + W * 1.5) % W) - W / 2 + (this.snow ? Math.sin(t * 0.8 + i) * 0.4 : 0);
       const z = cam.z + ((((drops[i * 3 + 2] - cam.z) % W) + W * 1.5) % W) - W / 2;
       const yy = base + y;
       const o = i * 6;
       if (world && yy < this.roof(world, Math.floor(x), Math.floor(z)) + 1) { pos[o] = pos[o + 3] = x; pos[o + 1] = pos[o + 4] = -999; pos[o + 2] = pos[o + 5] = z; continue; }
       pos[o] = x; pos[o + 1] = yy; pos[o + 2] = z;
-      pos[o + 3] = x + 0.04; pos[o + 4] = yy + 0.55; pos[o + 5] = z;
+      pos[o + 3] = x + (this.snow ? 0.07 : 0.04); pos[o + 4] = yy + len; pos[o + 5] = z;
     }
     this.mesh.geometry.setDrawRange(0, n * 2);
     this.mesh.geometry.attributes.position.needsUpdate = true;

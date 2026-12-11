@@ -16,6 +16,8 @@ export const B = {
   SCARECROW: 52, ARCH: 53, FOUNTAIN: 54, WINDMILL: 55, STATUE_GOLD: 56, STATUE_RAINBOW: 57, CRYSTAL: 58, KITCHEN: 59,
   // 0.18: 도감·대회 보상 장식 (돈으로 살 수 없다)
   DEX_TROPHY: 60, FISH_FOUNTAIN: 61, STAR_STAGE: 62,
+  // 0.20: 경매장 섬(경매대·구름 문), 계절 장식
+  AUCTION_DESK: 63, CLOUD_GATE: 64, CHERRY_TREE: 65, PARASOL: 66, PUMPKIN_LANTERN: 67, MAPLE_TREE: 68, SNOWMAN: 69, XMAS_TREE: 70,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -55,7 +57,9 @@ def(B.PLANKS, { tiles: [T.PLANKS, T.PLANKS, T.PLANKS], hard: 0.9, drop: 'planks'
 def(B.FARM, { tiles: [T.FARM, T.DIRT, T.DIRT], hard: 0.5, drop: 'dirt', name: '밭' });
 def(B.FARM_WET, { tiles: [T.FARM_WET, T.DIRT, T.DIRT], hard: 0.5, drop: 'dirt', name: '젖은 밭' });
 def(B.FENCE, { shape: 'fence', opaque: false, tiles: [T.FENCE, T.FENCE, T.FENCE], hard: 0.8, drop: 'fence', name: '울타리' });
-def(B.SHIPBOX, { tiles: [T.BOX_TOP, T.BOX_SIDE, T.BOX_SIDE], hard: 1.2, drop: 'shipbox', name: '출하 상자' });
+// 0.20: 상점 → 상점 (계산대 + 주인 NPC, 위쪽은 decor.js)
+def(B.SHIPBOX, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'shipbox', name: '상점', decor: 'shop',
+  boxes: [[0, 0, 3, 16, 10, 13, T.PLANKS]] });
 def(B.CROP, { shape: 'cross', solid: false, opaque: false, hard: 0, name: '작물' });
 def(B.FLOWER, { shape: 'cross', solid: false, opaque: false, tiles: [T.FLOWER], hard: 0, name: '클로버 꽃' });
 def(B.TALLGRASS, { shape: 'cross', solid: false, opaque: false, tiles: [T.TALLGRASS], hard: 0, name: '풀숲' });
@@ -70,7 +74,9 @@ def(B.WATER, { shape: 'water', solid: false, opaque: false, tiles: [T.WATER, T.W
 // 상자: 물건을 넣어 두는 곳
 def(B.CHEST, { tiles: [T.CHEST_TOP, T.CHEST_SIDE, T.CHEST_TOP], hard: 0.9, drop: 'chest', name: '상자' });
 // 게시판: 주문과 품평회
-def(B.BOARD, { tiles: [T.PLANKS, T.BOARD, T.PLANKS], hard: 1.2, drop: 'board', name: '게시판' });
+// 0.20: 기둥 두 개에 판이 달린 게시판 (판·지붕은 decor.js)
+def(B.BOARD, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'board', name: '게시판', decor: 'board',
+  boxes: [[1, 0, 7, 3, 16, 9, T.LOG_SIDE], [13, 0, 7, 15, 16, 9, T.LOG_SIDE]] });
 // 사과나무 잎: 과수원섬에 있다. 가끔 사과가 떨어지고, 캐면 사과가 잘 나온다
 def(B.APPLE_LEAVES, { tiles: [T.LEAVES_APPLE, T.LEAVES_APPLE, T.LEAVES_APPLE], opaque: false, hard: 0.2, drop: null, name: '사과나무 잎' });
 
@@ -128,6 +134,18 @@ def(B.FISH_FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 1
   boxes: [[0, 0, 0, 16, 6, 2, T.STONE], [0, 0, 14, 16, 6, 16, T.STONE], [0, 0, 2, 2, 6, 14, T.STONE], [14, 0, 2, 16, 6, 14, T.STONE], [2, 0, 2, 14, 2, 14, T.STONE]] });
 def(B.STAR_STAGE, { shape: 'model', solid: true, opaque: false, height: 4 / 16, hard: 1.2, drop: 'star_stage', name: '별빛 무대', decor: 'stage',
   boxes: [[0, 0, 0, 16, 4, 16, T.PLANKS]] });
+// 0.20: 경매장 섬 — 경매대(탭하면 경매 창), 구름 문(탭하면 집으로)
+def(B.AUCTION_DESK, { shape: 'model', solid: true, opaque: false, hard: 9999, name: '경매대', decor: 'podium',
+  boxes: [[1, 0, 1, 15, 12, 15, T.PLANKS]] });
+def(B.CLOUD_GATE, { shape: 'model', solid: false, opaque: false, hard: 9999, name: '구름 문', decor: 'gate', boxes: [] });
+// 0.20: 계절 장식 (그 계절에만 상점에서 판다)
+const TRUNK = [[6, 0, 6, 10, 16, 10, T.LOG_SIDE]];
+def(B.CHERRY_TREE, { shape: 'model', solid: true, opaque: false, hard: 1, drop: 'cherry_tree', name: '벚꽃나무', decor: 'cherry', boxes: TRUNK });
+def(B.PARASOL, { shape: 'model', solid: false, opaque: false, hard: 0.5, drop: 'parasol', name: '비치 파라솔', decor: 'parasol', boxes: [] });
+def(B.PUMPKIN_LANTERN, { shape: 'model', solid: true, opaque: false, height: 12 / 16, hard: 0.5, drop: 'pumpkin_lantern', name: '호박 등불', decor: 'jack', boxes: [] });
+def(B.MAPLE_TREE, { shape: 'model', solid: true, opaque: false, hard: 1, drop: 'maple_tree', name: '단풍나무', decor: 'maple', boxes: TRUNK });
+def(B.SNOWMAN, { shape: 'model', solid: true, opaque: false, hard: 0.5, drop: 'snowman', name: '눈사람', decor: 'snowman', boxes: [] });
+def(B.XMAS_TREE, { shape: 'model', solid: true, opaque: false, hard: 1, drop: 'xmas_tree', name: '크리스마스 트리', decor: 'xmas', boxes: [[6, 0, 6, 10, 4, 10, T.LOG_SIDE]] });
 // 조리대: 탭하면 요리 창 (낚시·요리)
 def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, drop: 'kitchen', name: '조리대' });
 

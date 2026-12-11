@@ -339,6 +339,8 @@ export class World {
   xyz(i) { const x = i % SX, z = ((i / SX) | 0) % SZ, y = (i / (SX * SZ)) | 0; return [x - OX, y, z - OZ]; }
 
   // 작물 자라기, 밭 마르기. 바뀐 것이 있으면 true
+  // 위쪽 몇 칸 안에 막는 블록이 있는가 (지붕·온실)
+  roofed(x, y, z) { for (let yy = y + 1; yy < Math.min(SY, y + 12); yy++) { const b = this.get(x, yy, z); if (b !== B.AIR && BLOCKS[b].solid) return true; } return false; }
   tick(dt, now) {
     let changed = this.spreadGrass(dt) > 0;
     if (this.sprinklers.size && this.sprinkle(now)) changed = true;
@@ -354,7 +356,10 @@ export class World {
     for (const [i, c] of this.crops) {
       if (c.stage >= 3) continue;
       if (this.blocks[i - SX * SZ] !== B.FARM_WET) continue;
-      c.t += dt;
+      // 0.20 계절: 하늘이 뚫린 밭만 계절을 탄다 (지붕·온실 아래는 그대로)
+      const mul = this.cropMul;
+      if (mul && mul !== 1) { const [x, y, z] = this.xyz(i); c.t += dt * (this.roofed(x, y, z) ? 1 : mul); }
+      else c.t += dt;
       if (c.t >= CROP[c.kind].stage) {
         c.t = 0; c.stage++;
         const [x, y, z] = this.xyz(i);

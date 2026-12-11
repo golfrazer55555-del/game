@@ -78,8 +78,8 @@ test('기운: 더하면 긴 쪽, 시간이 지나면 사라진다', () => {
   tickBuffs(b, 100);
   assert.deepEqual(b, {});
   assert.equal(tickBuffs(undefined, 1), undefined);
-  assert.equal(buffTime(125.2), '2:06');
-  assert.equal(buffTime(-3), '0:00');
+  assert.equal(buffTime(125.2), '5시간'); // 0.20: 게임 속 시간 (하루 600초 = 24시간)
+  assert.equal(buffTime(-3), '1분');
   assert.ok(BUFFS.speed.mul > 1);
 });
 

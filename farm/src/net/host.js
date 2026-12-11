@@ -354,6 +354,7 @@ export class NetHost {
       auction: () => g.auction.toJSON(),
       village: () => g.village,
       weather: () => ({ rain: !!g.weather.rain }),
+      cal: () => g.cal0,
       extraIslands: () => g.extraIslands,
       stats: () => g.stats,
       players: () => g.playerList(),

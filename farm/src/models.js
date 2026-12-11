@@ -256,16 +256,42 @@ export function buildAnimal(a) {
   for (const g of parts) g.dispose();
   far.visible = false;
   inner.add(far);
-  let glow = null;
-  if (ph.mutant) {
-    // 희귀 개체: 은은하게 빛나는 둘레 (전설·신화는 더 밝게)
-    const m = MUTANT[ph.color];
-    const gc = (m && m.glow) || 0xffe066;
-    glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: ph.crare >= 5 ? 0.26 : ph.crare >= 4 ? 0.2 : 0.12, depthWrite: false }));
-    glow.position.y = 0.6;
-    inner.add(glow);
-  }
+  // 0.20: 돌연변이는 공 모양 빛 대신 몸 테두리를 따라 반투명한 빛 테두리 (몸·머리·다리마다 붙어 같이 움직인다)
+  const glow = ph.mutant ? addAura([body, head, ...legs], ph) : null;
   return { root, inner, head, body, legs, far, glow, isFar: false, headBase: head.position.clone() };
+}
+
+// 빛 테두리: 부분마다 같은 모양을 조금 크게(사방으로 t칸) 뒤집어 그린다 — 안쪽은 몸에 가려 테두리만 보인다
+function addAura(parts, ph) {
+  const m = MUTANT[ph.color];
+  const gc = (m && m.glow) || 0xffe066;
+  const rare = ph.crare | 0;
+  const mat = new THREE.MeshBasicMaterial({ color: gc, transparent: true, opacity: 0.5, side: THREE.BackSide, depthWrite: false, fog: true });
+  const t = rare >= 5 ? 0.075 : rare >= 4 ? 0.06 : 0.045;
+  for (const p of parts) {
+    p.geometry.computeBoundingBox();
+    const b = p.geometry.boundingBox, c = new THREE.Vector3(), sz = new THREE.Vector3();
+    b.getCenter(c); b.getSize(sz);
+    const h = new THREE.Mesh(p.geometry, mat);
+    h.scale.set((sz.x + 2 * t) / Math.max(0.01, sz.x), (sz.y + 2 * t) / Math.max(0.01, sz.y), (sz.z + 2 * t) / Math.max(0.01, sz.z));
+    h.position.set(c.x * (1 - h.scale.x), c.y * (1 - h.scale.y), c.z * (1 - h.scale.z));
+    h.renderOrder = 1;
+    h.userData.aura = true;
+    p.add(h);
+  }
+  // 무지개·은하수는 색이 천천히 바뀐다
+  const cols = m && m.v === 'rainbow' ? RAINBOW : m && m.cols && m.v === 'galaxy' ? m.cols.slice(1) : null;
+  return { material: mat, base: rare >= 4 ? 0.55 : 0.42, cols: cols ? cols.map((x) => new THREE.Color(x)) : null, base0: new THREE.Color(gc) };
+}
+
+// 빛 테두리 숨쉬기 (t: 초)
+export function auraTick(g, t, phase = 0) {
+  if (!g) return;
+  g.material.opacity = g.base + Math.sin(t * 2.2 + phase) * 0.12;
+  if (g.cols) {
+    const n = g.cols.length, f = ((t * 0.35 + phase) % n + n) % n, i = Math.floor(f);
+    g.material.color.copy(g.cols[i]).lerp(g.cols[(i + 1) % n], f - i);
+  }
 }
 
 export function disposeAnimal(m) {
@@ -279,5 +305,4 @@ export function setFar(m, far) {
   m.far.visible = far;
   m.body.visible = m.head.visible = !far;
   for (const l of m.legs) l.visible = !far;
-  if (m.glow) m.glow.visible = !far;
 }

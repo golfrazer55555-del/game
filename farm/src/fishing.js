@@ -1,4 +1,5 @@
 // 낚시와 요리: 물고기 표, 낚는 운, 조리대 요리, 먹으면 생기는 기운
+import { gameDur } from './season.js';
 // (그림 없이 숫자만 다루므로 단위 시험에서 바로 부를 수 있다)
 
 // w: 낚일 무게(가능성). night: 밤에만, rain: 비 올 때만, rare: 귀한 것 (낚시 기운을 받으면 더 잘 낚인다), junk: 쓰레기
@@ -74,10 +75,9 @@ export const DISHES = [
 export const DISH_BY = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 
 // 기운 남은 시간 → '2:05'
-export function buffTime(s) {
-  s = Math.max(0, Math.ceil(s));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
+// 0.20: 현실 초가 아니라 게임 속 시간으로 (하루 = 24시간)
+export function buffTime(s) { return gameDur(s); }
+for (const d of DISHES) d.desc = d.desc.replace(/(\d+)분 동안/, (_, m) => `게임 시간 ${gameDur(m * 60)} 동안`);
 // 기운 더하기: 같은 기운은 더 긴 쪽으로
 export function addBuffs(buffs, add) {
   const out = { ...(buffs || {}) };

@@ -49,6 +49,13 @@ export const ITEMS = {
   dex_trophy:    { name: '도감 황금 트로피', kind: 'block', block: B.DEX_TROPHY, stack: 1, unique: true, desc: '품종 도감을 모두 채운 목장만 받는 황금 트로피. 돈으로 살 수 없어요.' },
   fish_fountain: { name: '황금 잉어 분수', kind: 'block', block: B.FISH_FOUNTAIN, stack: 1, unique: true, desc: '물고기 도감을 모두 채우면 받는 분수. 황금 잉어가 물을 뿜어요. 돈으로 살 수 없어요.' },
   star_stage:    { name: '별빛 무대', kind: 'block', block: B.STAR_STAGE, stack: 1, unique: true, desc: '꾸미기 대회의 모든 주제에서 1등을 하면 받는 무대. 별이 돌고 조명이 반짝여요. 돈으로 살 수 없어요.' },
+  // 0.20: 계절 장식 (그 계절에만 상점에서 팔고, 행사 날 선물로도 받는다)
+  cherry_tree:     { name: '벚꽃나무', kind: 'block', block: B.CHERRY_TREE, stack: 1, season: 'spring', desc: '봄 한정. 분홍 꽃잎이 살랑살랑 떨어지는 벚꽃나무.' },
+  parasol:         { name: '비치 파라솔', kind: 'block', block: B.PARASOL, stack: 1, season: 'summer', desc: '여름 한정. 줄무늬 파라솔과 비치 의자.' },
+  pumpkin_lantern: { name: '호박 등불', kind: 'block', block: B.PUMPKIN_LANTERN, stack: 1, season: 'autumn', desc: '가을 한정. 밤이면 눈과 입이 빛나는 호박 등불.' },
+  maple_tree:      { name: '단풍나무', kind: 'block', block: B.MAPLE_TREE, stack: 1, season: 'autumn', desc: '가을 한정. 빨갛고 노랗게 물든 단풍나무.' },
+  snowman:         { name: '눈사람', kind: 'block', block: B.SNOWMAN, stack: 1, season: 'winter', desc: '겨울 한정. 당근 코에 목도리를 두른 눈사람.' },
+  xmas_tree:       { name: '크리스마스 트리', kind: 'block', block: B.XMAS_TREE, stack: 1, season: 'winter', desc: '겨울 한정. 꼬마전구가 반짝이는 트리. 꼭대기에 별이 빛나요.' },
   crystal:    { name: '은하수 수정탑', kind: 'block', block: B.CRYSTAL, stack: 1, desc: '밤에도 빛나며 떠서 도는 은하수 수정. 가장 귀한 장식.' },
   dog_collie: { name: '보더콜리', kind: 'dog', stack: 1, desc: '똑똑한 양치기개. 둘레 32칸의 길들인 동물을 몰아와요. 땅을 탭하면 나와요.' },
   dog_corgi:  { name: '웰시코기', kind: 'dog', stack: 1, desc: '짧은 다리로 열심히 뛰는 목장개. 땅을 탭하면 나와요.' },
@@ -59,13 +66,13 @@ export const ITEMS = {
   combine:    { name: '콤바인', kind: 'tool', stack: 1, area: 3, desc: '올라타서 운전해요. 지나가는 자리 7×7칸을 갈고·물 주고·씨 뿌리고·거둬요. 앞의 얼레가 빙빙 돌아요.' },
   skyfarmer:  { name: '구름 농사선', kind: 'tool', stack: 1, area: 4, desc: '하늘을 나는 꿈의 농기계. 섬과 섬 사이를 날아 건너고, 지나가는 자리 9×9칸을 갈고, 물 주고, 심고, 거둬요.' },
   // 마을 건물 (0.14): 캐서 옮길 수 있다. 하나뿐이라 팔 수 없다
-  shipbox:    { name: '출하 상자', kind: 'block', block: B.SHIPBOX, stack: 1, desc: '물건을 팔고 사는 출하 상자. 원하는 곳에 놓아 옮겨요.' },
+  shipbox:    { name: '상점', kind: 'block', block: B.SHIPBOX, stack: 1, desc: '상점 주인 하나가 물건을 사고팔아요. 원하는 곳에 놓아 옮겨요.' },
   board:      { name: '게시판', kind: 'block', block: B.BOARD, stack: 1, desc: '주문·품평회·꾸미기 대회·마을이 있는 게시판. 원하는 곳에 놓아 옮겨요.' },
   auction_hall: { name: '경매장', kind: 'block', block: B.AUCTION, stack: 1, desc: '동물을 사고파는 경매장. 원하는 곳에 놓아 옮겨요.' },
-  mill_house: { name: '방앗간', kind: 'block', block: B.MILL, stack: 1, desc: '사료와 케이크를 만드는 방앗간. 원하는 곳에 놓아 옮겨요.' },
-  // 방앗간에서 만드는 먹이
-  feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
-  cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '방앗간에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
+  mill_house: { name: '방앗간', kind: 'block', block: B.MILL, stack: 1, desc: '0.20에서 없어진 방앗간이에요.' },
+  // 가방 → 만들기에서 만드는 먹이
+  feed:       { name: '사료', kind: 'food', food: true, sell: true, desc: '가방 → 만들기에서 만들어요. 모든 동물이 먹고, 여물통에도 넣을 수 있어요.' },
+  cake:       { name: '케이크', kind: 'food', food: true, sell: true, desc: '가방 → 만들기에서 만들어요. 새끼는 바로 다 자라고, 어른은 바로 다시 번식할 수 있어요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true, desc: '밭에 심으면 밀이 자라요. 닭은 이걸로 길들이고, 오리도 좋아해요.' },
   seed_clover:{ name: '클로버 씨앗', kind: 'seed', crop: 'clover', desc: '밭에 심으면 클로버가 자라요. 양을 길들이는 먹이예요.' },
@@ -119,7 +126,7 @@ ITEMS.cake.treat = true;
 const WOOL_NAME = { w: '흰', k: '검은', b: '갈색', p: '분홍', ...Object.fromEntries(MUTANTS.map((m) => [m.k.toLowerCase(), m.n])) };
 for (const [c, n] of Object.entries(WOOL_NAME)) ITEMS['woolblock_' + c] = { name: `${n} 양털 블록`, kind: 'block', block: B['WOOL_' + c.toUpperCase()], desc: `${n} 양털 2개로 만들어요. 집과 장식에 써요.` };
 // 동물 옷·장식: 들고 길들인 동물을 탭하면 입혀요
-for (const [k, w] of Object.entries(WEAR)) ITEMS[k] = { name: w.name, kind: 'wear', slot: w.slot, stack: 16, sell: !w.unique, unique: !!w.unique, desc: `${w.desc} 들고 길들인 동물을 탭하면 ${WEAR_SLOTS[w.slot]}에 입혀요.${w.dye ? ' 색은 도감 → 내 동물 → 꾸미기에서 골라요.' : ''}${w.unique ? ' 돈으로 살 수 없는 귀한 장식이에요.' : ''}` };
+for (const [k, w] of Object.entries(WEAR)) ITEMS[k] = { name: w.name, kind: 'wear', slot: w.slot, stack: 16, sell: !w.unique, unique: !!w.unique, season: w.season, desc: `${w.desc} 들고 길들인 동물을 탭하면 ${WEAR_SLOTS[w.slot]}에 입혀요.${w.dye ? ' 색은 도감 → 내 동물 → 꾸미기에서 골라요.' : ''}${w.unique ? ' 돈으로 살 수 없는 귀한 장식이에요.' : ''}` };
 for (const k in ITEMS) {
   const it = ITEMS[k];
   it.id = k;

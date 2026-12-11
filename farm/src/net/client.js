@@ -172,6 +172,7 @@ export class NetClient {
     if (s.auction) g.auction = Auction.from(s.auction);
     if (s.village) g.village = s.village;
     if (s.weather) g.weather.rain = !!s.weather.rain;
+    if (Number.isInteger(s.cal)) g.cal0 = s.cal;
     if (s.extraIslands) {
       g.extraIslands = s.extraIslands;
       setExtraIslands(g.extraIslands); setExtraWild(g.extraIslands);

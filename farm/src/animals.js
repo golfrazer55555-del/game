@@ -5,7 +5,7 @@ import { SPECIES, TREATS, CLOVER4, UNIVERSAL, PRODUCE, productOf, breed, phenoty
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
-import { buildAnimal, disposeAnimal, setFar } from './models.js';
+import { buildAnimal, disposeAnimal, setFar, auraTick } from './models.js';
 import { j } from './util.js';
 import { B } from './blocks.js';
 
@@ -126,7 +126,7 @@ export class Animals {
     const ctx = this.ctx;
     if (!this.likes(a, item)) return { ok: false, msg: `${j(sp.name, '은/는')} ${j(ITEMS[item].name, '을/를')} 먹지 않아요. 좋아하는 것: ${sp.likes.map((k) => ITEMS[k].name).join(', ')}` };
     if (!a.tamed) {
-      if (this.tamedCount() >= this.limit()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${this.limit()}마리). 출하 상자에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.` };
+      if (this.tamedCount() >= this.limit()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${this.limit()}마리). 상점에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.` };
       if (item !== sp.tame) return { ok: false, msg: `야생 ${j(sp.name, '은/는')} 경계하고 있어요. ${j(ITEMS[sp.tame].name, '으로/로')} 길들일 수 있어요.` };
       a.affection += 14 + a.genes.temper * 34 + ctx.r() * 10;
       ctx.fx.hearts(a, 2);
@@ -523,7 +523,7 @@ export class Animals {
     const ctx = this.ctx;
     a.love = b.love = 0;
     a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN;
-    if (this.tamedCount() >= this.limit()) { ctx.toast(`목장이 가득 찼어요 (최대 ${this.limit()}마리). 출하 상자에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.`); return; }
+    if (this.tamedCount() >= this.limit()) { ctx.toast(`목장이 가득 찼어요 (최대 ${this.limit()}마리). 상점에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.`); return; }
     const opts = {};
     // 희귀 동물끼리 짝지으면 돌연변이가 더 잘, 더 희귀한 쪽으로 생긴다
     if (a.ph.mutant && b.ph.mutant) { opts.mutation = 1.5; opts.rareBoost = true; }
@@ -567,8 +567,8 @@ export class Animals {
     const sw = Math.sin(a.walk) * Math.min(0.7, (a.speedNow || 0) * 0.5);
     // 토끼는 깡충깡충
     if (a.species === 'rabbit') m.inner.position.y = (a.speedNow || 0) > 0.2 ? Math.abs(Math.sin(a.walk * 0.8)) * 0.22 : 0;
-    // 전설·신화 동물은 가끔 반짝인다
-    if (a.ph.crare >= 4 && Math.random() < dt * (a.ph.crare >= 5 ? 1.6 : 0.9)) (this.ctx.fxLocal ? this.ctx.fxLocal() : this.ctx.fx).sparkle(a.pos[0], a.pos[1] + a.body.h * 0.6, a.pos[2], 1);
+    // 돌연변이: 빛 테두리가 천천히 숨쉰다 (0.20: 반짝이 가루는 없앰 — 너무 어지러웠다)
+    if (m.glow) auraTick(m.glow, this.ctx.now(), a.id * 0.7);
     m.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i >> 1) % 2 ? 1 : -1) * sw; });
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;

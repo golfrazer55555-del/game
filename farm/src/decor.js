@@ -1,7 +1,7 @@
 // 장식물의 위쪽 모양 (블록 메시 위에 따로 그린다): 허수아비 · 꽃 아치 · 분수 · 풍차 · 황금/무지개 동상 · 은하수 수정탑
 // 청크를 다시 그릴 때 그 청크의 장식 목록을 받아 늘리고 줄인다
 import * as THREE from 'three';
-import { buildAnimal, disposeAnimal } from './models.js';
+import { buildAnimal, disposeAnimal, auraTick } from './models.js';
 import { allPhenotypes } from './genetics.js';
 
 function statueAnimal(species, color, scale) {
@@ -105,7 +105,7 @@ export function decorModel(kind, rot) {
     a.root.position.y = 0.5;
     root.add(a.root);
     o.animal = a;
-    o.anim = (t) => { a.root.rotation.y = Math.sin(t * 0.3) * 0.25; if (a.glow) a.glow.material.opacity = 0.18 + Math.sin(t * 2) * 0.06; };
+    o.anim = (t) => { a.root.rotation.y = Math.sin(t * 0.3) * 0.25; auraTick(a.glow, t); };
   } else if (kind === 'crystal') {
     const cr = mat(0xb48cff, true, { transparent: true, opacity: 0.9 }), core = mat(0xf0e6ff, true), star = mat(0xfff0a0, true);
     const halo = mat(0x8060ff, true, { transparent: true, opacity: 0.18, depthWrite: false });
@@ -208,10 +208,165 @@ export function decorModel(kind, rot) {
       glowM.opacity = 0.12 + Math.sin(t * 2.4) * 0.05;
       sparks.forEach((s, i) => { const a = t * 0.8 + (i / 8) * Math.PI * 2, u = (t * 0.5 + i / 8) % 1; s.position.set(Math.cos(a) * 0.4, 0.3 + u * 1.6, Math.sin(a) * 0.3); });
     };
+  } else if (kind === 'shop') {
+    // 0.20 상점: 계산대 + 줄무늬 차양 + 상점 주인 하나 (가까이 오면 손을 흔든다)
+    const wood = mat(0x8a6034), top = mat(0xd8b078), red = mat(0xd84a4a), white = mat(0xf6f0e4), sign = mat(0xf2e2b8), gold = mat(0xf2c230);
+    box(root, 1.08, 0.06, 0.72, top, 0, 0.655, 0);
+    for (const sx of [-1, 1]) { box(root, 0.08, 1.35, 0.08, wood, sx * 0.48, 1.36, -0.32); box(root, 0.08, 2.03, 0.08, wood, sx * 0.48, 1.015, 1.0); }
+    for (let i = 0; i < 6; i++) {
+      const x = -0.54 + 0.09 + i * 0.18, m = i % 2 ? white : red;
+      box(root, 0.18, 0.06, 1.5, m, x, 2.06, 0.25);
+      box(root, 0.18, 0.08, 0.04, m, x, 1.99, -0.48);
+    }
+    box(root, 0.6, 0.16, 0.04, sign, 0, 2.2, -0.5);
+    box(root, 0.12, 0.1, 0.02, gold, 0, 2.2, -0.53);
+    // 계산대 위 물건
+    const crate = mat(0xa0703a), apple = mat(0xd8382c), carrot = mat(0xf08a30), egg = mat(0xf6eedc);
+    box(root, 0.3, 0.12, 0.24, crate, -0.28, 0.745, -0.05);
+    for (const [x, z] of [[-0.36, -0.1], [-0.27, 0.0], [-0.19, -0.11]]) box(root, 0.08, 0.08, 0.08, apple, x, 0.845, z);
+    box(root, 0.26, 0.1, 0.2, crate, 0.3, 0.735, -0.04);
+    for (const x of [0.22, 0.3, 0.38]) box(root, 0.05, 0.05, 0.16, carrot, x, 0.81, -0.04 + (x - 0.3) * 0.2);
+    box(root, 0.09, 0.11, 0.07, egg, 0.05, 0.74, 0.12);
+    const n = npc(root, mat, box, { shirt: 0x5a9a48, pants: 0x4a3a2a, apron: 0xf2e6c8, hair: 0x5a3a20, hat: 0xe0b450 }, 0.62);
+    o.anim = (t, dt, near) => npcAnim(n, root, t, near);
+  } else if (kind === 'board') {
+    // 0.20 게시판: 기둥 두 개 + 코르크 판에 붙은 쪽지 + 작은 지붕
+    const wood = mat(0x6a4e30), cork = mat(0xc89a5a), frame = mat(0x5a3a20), roofM = mat(0xa04030), roof2 = mat(0x7a2e24), plank = mat(0xe8c890), ink = mat(0x5a5a6a), pin = mat(0xd83a3a);
+    for (const sx of [-1, 1]) box(root, 0.125, 1.1, 0.125, wood, sx * 0.375, 1.55, 0);
+    box(root, 1.0, 0.72, 0.06, cork, 0, 1.42, 0);
+    box(root, 1.08, 0.06, 0.1, frame, 0, 1.81, 0); box(root, 1.08, 0.06, 0.1, frame, 0, 1.05, 0);
+    for (const sx of [-1, 1]) box(root, 0.06, 0.84, 0.1, frame, sx * 0.53, 1.42, 0);
+    const papers = [[-0.28, 1.5, 0.26, 0.3, 0xffffff], [0.02, 1.55, 0.24, 0.22, 0xfff0a0], [0.27, 1.42, 0.2, 0.3, 0xffc8d8], [-0.05, 1.24, 0.3, 0.16, 0xd0e8ff], [0.3, 1.16, 0.12, 0.12, 0xe0ffd0]];
+    for (const [x, y, w, h, c] of papers) {
+      box(root, w, h, 0.01, mat(c), x, y, -0.035);
+      for (let k = 0; k < Math.floor(h / 0.08); k++) box(root, w * 0.7, 0.02, 0.005, ink, x, y + h / 2 - 0.07 - k * 0.06, -0.0425);
+      box(root, 0.04, 0.04, 0.02, pin, x, y + h / 2 - 0.03, -0.05);
+    }
+    box(root, 1.3, 0.06, 0.4, roofM, 0, 2.13, 0);
+    box(root, 1.34, 0.08, 0.14, roof2, 0, 2.2, 0);
+    box(root, 0.5, 0.12, 0.03, plank, 0, 1.92, -0.03);
+    box(root, 0.06, 0.06, 0.01, pin, 0, 1.92, -0.05);
+  } else if (kind === 'podium') {
+    // 0.20 경매장 섬의 경매대 + 경매사 두리
+    const wood2 = mat(0x7a4a28), red = mat(0xb02a3a), gold = mat(0xf2c230), wood = mat(0x9a6a3a);
+    box(root, 0.96, 0.05, 0.96, wood2, 0, 0.775, 0);
+    box(root, 0.7, 0.4, 0.02, red, 0, 0.45, -0.445);
+    box(root, 0.74, 0.04, 0.025, gold, 0, 0.67, -0.4475);
+    box(root, 0.04, 0.04, 0.2, wood, 0.22, 0.82, 0.02);
+    box(root, 0.07, 0.07, 0.13, wood2, 0.22, 0.84, -0.12);
+    box(root, 0.1, 0.06, 0.1, gold, -0.25, 0.83, -0.1);
+    const n = npc(root, mat, box, { shirt: 0x2a2a36, pants: 0x2a2a36, apron: 0xf2f2f2, hair: 0x2a2018, hat: 0x1a1a22, tall: true }, 0.75);
+    o.anim = (t, dt, near) => npcAnim(n, root, t, near);
+  } else if (kind === 'gate') {
+    // 0.20 구름 문: 지나가면(탭하면) 집으로
+    const cloud = mat(0xffffff), cloud2 = mat(0xe4eef8), glowM = mat(0x9fd8ff, true, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const puff = (r, m, x, y, z) => { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), m); b.position.set(x, y, z); root.add(b); return b; };
+    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) puff(0.26 - i * 0.015, i % 2 ? cloud2 : cloud, sx * 0.66, 0.2 + i * 0.5, 0);
+    for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); puff(0.28, i % 2 ? cloud : cloud2, -Math.cos(a) * 0.66, 2.3 + Math.sin(a) * 0.4, 0); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), glowM);
+    disc.position.set(0, 1.35, 0); root.add(disc);
+    const swirl = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.5, 24, 1, 0, Math.PI * 1.2), mat(0xffffff, true, { transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    swirl.position.set(0, 1.35, -0.01); root.add(swirl);
+    o.anim = (t) => { swirl.rotation.z = -t * 2; glowM.opacity = 0.45 + Math.sin(t * 2) * 0.12; };
+  } else if (kind === 'cherry' || kind === 'maple') {
+    // 0.20 계절 나무: 벚꽃(봄) · 단풍(가을). 꽃잎·잎이 살랑살랑 떨어진다
+    const bark = mat(0x6a4a30);
+    const cols = kind === 'cherry' ? [0xf6b0c8, 0xfad0de, 0xee98b6] : [0xd8502c, 0xf09a30, 0xc8382c, 0xf2c240];
+    box(root, 0.25, 1.1, 0.25, bark, 0, 1.55, 0);
+    box(root, 0.5, 0.1, 0.1, bark, 0.2, 1.8, 0);
+    const blobs = [[0, 2.5, 0, 0.75], [0.5, 2.2, 0.2, 0.5], [-0.45, 2.25, -0.15, 0.55], [0.1, 2.3, -0.5, 0.5], [-0.15, 2.35, 0.5, 0.5], [0.2, 2.95, 0.1, 0.45]];
+    blobs.forEach(([x, y, z, r], i) => { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat(cols[i % cols.length])); b.position.set(x, y, z); root.add(b); });
+    const petals = [];
+    const pm = mat(cols[0], false, { side: THREE.DoubleSide });
+    for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.08), pm); root.add(p); petals.push(p); }
+    o.anim = (t) => petals.forEach((p, i) => {
+      const u = (t * 0.18 + i / 8) % 1, a = i * 2.4;
+      p.position.set(Math.cos(a) * (0.5 + 0.3 * Math.sin(i)) + Math.sin(t + i) * 0.2, 2.2 - u * 2.2, Math.sin(a) * 0.6);
+      p.rotation.set(t * 2 + i, t * 1.3 + i, 0);
+    });
+  } else if (kind === 'parasol') {
+    // 0.20 여름: 줄무늬 파라솔 + 비치 의자
+    const pole = mat(0xf2f2f2), red = mat(0xe85a4a, false, { side: THREE.DoubleSide }), white = mat(0xfaf6ee, false, { side: THREE.DoubleSide }), chair = mat(0x6ab8ff), frameM = mat(0xe8e0d0);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 6), pole); p.position.set(0, 1.05, 0); root.add(p);
+    for (let i = 0; i < 8; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.4, 1, 1, true, (i / 8) * Math.PI * 2, Math.PI / 4), i % 2 ? white : red); c.position.y = 2.1; root.add(c); }
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), pole); tip.position.y = 2.32; root.add(tip);
+    box(root, 0.36, 0.05, 0.62, chair, 0.5, 0.25, 0.15);
+    const back = box(root, 0.36, 0.05, 0.45, chair, 0.5, 0.42, -0.28); back.rotation.x = -0.9;
+    for (const [x, z] of [[0.34, 0.42], [0.66, 0.42], [0.34, -0.12], [0.66, -0.12]]) box(root, 0.04, 0.22, 0.04, frameM, x, 0.11, z);
+  } else if (kind === 'jack') {
+    // 0.20 가을: 호박 등불 (밤에 눈·입이 빛난다)
+    const orange = mat(0xe8781e), orange2 = mat(0xd0641a), stem = mat(0x4a6a2a), face = mat(0xffd040, true);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), orange); body.scale.set(1.1, 0.85, 1.1); body.position.y = 0.34; root.add(body);
+    for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), orange2); r.scale.set(0.9, 1.45, 0.9); const a = (i / 4) * Math.PI * 2 + Math.PI / 4; r.position.set(Math.cos(a) * 0.26, 0.34, Math.sin(a) * 0.26); root.add(r); }
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.16, 6), stem); st.position.y = 0.7; st.rotation.z = 0.2; root.add(st);
+    for (const sx of [-1, 1]) { box(root, 0.1, 0.08, 0.03, face, sx * 0.13, 0.44, -0.415); box(root, 0.05, 0.04, 0.03, face, sx * 0.13, 0.5, -0.41); }
+    box(root, 0.08, 0.06, 0.03, face, 0, 0.35, -0.43);
+    box(root, 0.3, 0.06, 0.03, face, 0, 0.24, -0.42); box(root, 0.06, 0.04, 0.03, face, -0.08, 0.2, -0.425); box(root, 0.06, 0.04, 0.03, face, 0.08, 0.2, -0.425);
+    o.anim = (t) => { face.color.setHex(0xffd040).multiplyScalar(0.85 + Math.sin(t * 7) * 0.08 + Math.sin(t * 13) * 0.05); };
+  } else if (kind === 'snowman') {
+    // 0.20 겨울: 눈사람
+    const snow = mat(0xf6f8fc), coal = mat(0x2a2a30), carrot = mat(0xf08a30), scarf = mat(0xd83a3a), hat = mat(0x2a2a36), twig = mat(0x6a4a30);
+    for (const [r, y] of [[0.42, 0.4], [0.32, 1.0], [0.24, 1.48]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), snow); b.position.y = y; root.add(b); }
+    for (const sx of [-1, 1]) box(root, 0.05, 0.05, 0.03, coal, sx * 0.08, 1.54, -0.225);
+    for (const y of [0.9, 1.04, 1.18]) box(root, 0.05, 0.05, 0.03, coal, 0, y, y > 1.1 ? -0.235 : -0.31);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 6), carrot); nose.rotation.x = -Math.PI / 2; nose.position.set(0, 1.47, -0.33); root.add(nose);
+    const sc = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 6, 16), scarf); sc.rotation.x = Math.PI / 2; sc.position.y = 1.27; root.add(sc);
+    box(root, 0.08, 0.3, 0.04, scarf, 0.14, 1.1, -0.2);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 12), hat); brim.position.y = 1.68; root.add(brim);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.26, 12), hat); crown.position.y = 1.83; root.add(crown);
+    for (const sx of [-1, 1]) { const arm = box(root, 0.5, 0.04, 0.04, twig, sx * 0.5, 1.12, 0); arm.rotation.z = sx * 0.5; }
+  } else if (kind === 'xmas') {
+    // 0.20 겨울: 크리스마스 트리 (꼬마전구가 깜빡이고 별이 돈다)
+    const green = mat(0x2a7a3a), green2 = mat(0x3a8a4a), bark = mat(0x6a4a30), starM = mat(0xffe066, true);
+    for (const [r, h, y, m] of [[0.75, 0.9, 0.7, green], [0.6, 0.8, 1.25, green2], [0.42, 0.7, 1.75, green]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), m); c.position.y = y; root.add(c); }
+    const lights = [];
+    const lc = [0xff5a5a, 0xffe066, 0x6ab8ff, 0x8fe07a, 0xf47eaa];
+    for (let i = 0; i < 18; i++) {
+      const y = 0.4 + (i / 18) * 1.6, r = 0.7 * (1 - (y - 0.3) / 1.9) + 0.06, a = i * 2.3;
+      const m = mat(lc[i % lc.length], true);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), m); b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); root.add(b); lights.push(b);
+    }
+    const star = new THREE.Mesh(starGeo(0.16), starM); star.position.y = 2.22; root.add(star);
+    const gift = (w, h, c, rb, x, z) => { box(root, w, h, w, mat(c), x, h / 2, z); box(root, 0.06, h + 0.005, w + 0.01, mat(rb), x, 0.005 + (h + 0.005) / 2, z); };
+    gift(0.26, 0.2, 0xd83a3a, 0xf2c230, -0.42, -0.36);
+    gift(0.22, 0.16, 0x3a6ae0, 0xf2f2f2, 0.42, -0.3);
+    o.anim = (t) => { star.rotation.y = t * 1.2; lights.forEach((b, i) => { b.visible = Math.sin(t * 2.5 + i * 1.3) > -0.4; }); };
+    void bark;
   } else return null;
   root.rotation.y = ((rot | 0) & 3) * (Math.PI / 2); // 놓을 때 고른 쪽으로 (90도씩)
   return o;
 }
+// 0.20 마을 사람 (상점 주인·경매사): 계산대 뒤 z에 선다. c: 옷 색
+function npc(root, mat, box, c, z) {
+  const skin = mat(0xf0c8a0), dark = mat(0x2a2020), shirt = mat(c.shirt), pants = mat(c.pants);
+  for (const sx of [-1, 1]) box(root, 0.12, 0.5, 0.14, pants, sx * 0.08, 0.25, z);
+  box(root, 0.36, 0.42, 0.22, shirt, 0, 0.71, z);
+  box(root, 0.3, 0.36, 0.02, mat(c.apron), 0, 0.68, z - 0.12);
+  const head = new THREE.Group(); head.position.set(0, 0.92, z); root.add(head);
+  box(head, 0.3, 0.3, 0.28, skin, 0, 0.15, 0);
+  for (const sx of [-1, 1]) box(head, 0.05, 0.05, 0.02, dark, sx * 0.07, 0.17, -0.15);
+  box(head, 0.1, 0.03, 0.02, mat(0xc0504a), 0, 0.07, -0.15);
+  box(head, 0.32, 0.08, 0.3, mat(c.hair), 0, 0.32, 0.02);
+  const hat = mat(c.hat);
+  if (c.tall) { box(head, 0.4, 0.03, 0.38, hat, 0, 0.375, 0.02); box(head, 0.26, 0.24, 0.26, hat, 0, 0.51, 0.02); box(head, 0.27, 0.05, 0.27, mat(0xb02a3a), 0, 0.43, 0.02); }
+  else { box(head, 0.46, 0.03, 0.44, hat, 0, 0.375, 0.02); box(head, 0.3, 0.1, 0.28, hat, 0, 0.44, 0.02); }
+  const arms = [-1, 1].map((sx) => {
+    const g = new THREE.Group(); g.position.set(sx * 0.23, 0.9, z); root.add(g);
+    box(g, 0.1, 0.36, 0.12, shirt, 0, -0.16, 0); box(g, 0.08, 0.08, 0.1, skin, 0, -0.38, 0);
+    return g;
+  });
+  return { head, arms };
+}
+// 가까이(5칸) 오면 오른손을 흔들고 고개를 끄덕인다
+function npcAnim(n, root, t, near) {
+  let close = false;
+  if (near) { const p = root.position; close = Math.hypot(near[0] - p.x, near[2] - p.z) < 5 && Math.abs(near[1] - p.y) < 4; }
+  const arm = n.arms[1];
+  arm.rotation.z = close ? 2.5 + Math.sin(t * 9) * 0.35 : arm.rotation.z * 0.9;
+  n.head.rotation.x = close ? Math.sin(t * 3) * 0.08 : Math.sin(t * 0.8) * 0.03;
+  n.head.rotation.y = Math.sin(t * 0.5) * 0.15;
+}
+
 // 장식의 앞(얼굴)이 r=0일 때 바라보는 쪽: 대부분 -z, 동상(동물)은 +z라서 반 바퀴 더 돈다
 export const DECOR_FRONT = { gold: 2, rainbow: 2 };
 // 놓는 사람을 바라보게 하는 방향 (yaw: 그 사람이 보는 쪽)
@@ -260,7 +415,7 @@ export class DecorView {
     this.t += dt;
     const dl = Math.max(0.3, daylight);
     for (const m of this.chunks.values()) for (const o of m.values()) {
-      if (o.anim) o.anim(this.t, dt);
+      if (o.anim) o.anim(this.t, dt, this.near);
       for (const [mt, hex, glow] of o.mats) if (!glow) mt.color.setHex(hex).multiplyScalar(dl);
     }
   }

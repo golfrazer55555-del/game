@@ -2,6 +2,7 @@
 import { MUTANTS } from './mutants.js';
 import { WEAR } from './wear.js';
 import { FISH, DISHES } from './fishing.js';
+import { GAME_DAY } from './season.js';
 // 세계 크기 (0.19: 128×128 → 512×512). OX·OZ: 원래 세계(0~127)가 가운데에 오도록 밀어 둔 칸 수.
 // 바깥에서 쓰는 좌표는 그대로이고 -OX ~ SX-OX-1 까지 쓸 수 있다 (고향섬 64,64에서 사방으로 250칸쯤)
 export const WORLD = { SX: 512, SY: 64, SZ: 512, CHUNK: 16, OX: 192, OZ: 192 };
@@ -9,7 +10,7 @@ export const WORLD = { SX: 512, SY: 64, SZ: 512, CHUNK: 16, OX: 192, OZ: 192 };
 export const OLD_WORLD = { SX: 128, SY: 64, SZ: 128, OX: 0, OZ: 0 };
 
 export const TIME = {
-  DAY: 600,            // 하루 길이(초)
+  DAY: GAME_DAY,       // 하루 길이(초) = 600
   START: 0.3,          // 첫날 시작 시각 (0=자정, 0.25=아침, 0.5=정오)
 };
 
@@ -86,7 +87,7 @@ export const SHOP = [
   { id: 'kitchen', n: 1, price: 300 },
 ];
 
-// 목장개 (출하 상자 → 개)
+// 목장개 (상점 → 개)
 export const SHOP_PET = [
   { id: 'dog_collie', n: 1, price: 1200 },
   { id: 'dog_corgi', n: 1, price: 800 },
@@ -94,7 +95,7 @@ export const SHOP_PET = [
   { id: 'dog_golden', n: 1, price: 1000 },
 ];
 
-// 장식 (출하 상자 → 장식): 돈이 많을 때 목장을 꾸미는 큰 장식물
+// 장식 (상점 → 장식): 돈이 많을 때 목장을 꾸미는 큰 장식물
 export const SHOP_DECOR = [
   { id: 'scarecrow', n: 1, price: 600 },
   { id: 'arch', n: 1, price: 2500 },
@@ -105,10 +106,10 @@ export const SHOP_DECOR = [
   { id: 'crystal', n: 1, price: 500000 },
 ];
 
-// 동물 옷·장식 (출하 상자 → 꾸미기, 0.13)
-export const SHOP_WEAR = Object.keys(WEAR).filter((id) => !WEAR[id].unique).map((id) => ({ id, n: 1, price: WEAR[id].price }));
+// 동물 옷·장식 (상점 → 꾸미기, 0.13)
+export const SHOP_WEAR = Object.keys(WEAR).filter((id) => !WEAR[id].unique && !WEAR[id].season).map((id) => ({ id, n: 1, price: WEAR[id].price }));
 
-// 건축·장식 (출하 상자 → 건축)
+// 건축·장식 (상점 → 건축)
 export const SHOP_BUILD = [
   { id: 'glass', n: 8, price: 30 },
   { id: 'door', n: 1, price: 25 },
@@ -119,7 +120,7 @@ export const SHOP_BUILD = [
   { id: 'pot', n: 2, price: 18 },
   { id: 'sand', n: 16, price: 10 },
 ];
-// 시설 (출하 상자 → 시설). bag: 가방 9칸 늘리기 (단계별 값)
+// 시설 (상점 → 시설). bag: 가방 9칸 늘리기 (단계별 값)
 export const SHOP_FACILITY = [
   { id: 'sprinkler', n: 1, price: 250 },
   { id: 'feeder', n: 1, price: 600 },
@@ -127,7 +128,7 @@ export const SHOP_FACILITY = [
   { id: 'collector', n: 1, price: 1800 },
   { id: 'harvester', n: 1, price: 12000 },
 ];
-// 농기계 (출하 상자 → 농기계). 한 번 탭으로 넓은 밭을 갈고·물 주고·심고·거둔다
+// 농기계 (상점 → 농기계). 한 번 탭으로 넓은 밭을 갈고·물 주고·심고·거둔다
 export const SHOP_MACHINE = [
   { id: 'tiller', n: 1, price: 3000 },
   { id: 'tractor', n: 1, price: 20000 },
@@ -174,8 +175,8 @@ export const RECIPES = [
   { out: 'kitchen', n: 1, need: { planks: 6, stone: 3 } },
   ...WOOL_COLORS.map((c) => ({ out: 'woolblock_' + c, n: 1, need: { ['wool_' + c]: 2 } })),
   // 방앗간을 지어야 만들 수 있다
-  { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 }, req: 'mill' },
-  { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 }, req: 'mill' },
+  { out: 'feed', n: 6, need: { wheat: 2, carrot: 1 } }, // 0.20: 방앗간을 없애고 가방 → 만들기에서
+  { out: 'cake', n: 1, need: { wheat: 3, egg: 2, milk: 1 } },
   // 조리대 곁에서 만든다 (fish: 아무 물고기)
   ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
   // 클로버 교환 (가방 → 클로버 교환): 팔아도 클로버값보다 싸게 (클로버 3코인)
@@ -204,7 +205,6 @@ export const CONTEST_TIERS = [
 // 구름마을 발전: 코인을 기부해 건물을 짓는다
 export const VILLAGE = [
   { id: 'auction', name: '경매장', cost: 1200, desc: '마을 사람들과 동물을 사고팔아요. 원하는 동물을 의뢰할 수도 있어요.' },
-  { id: 'mill', name: '방앗간', cost: 5000, desc: '사료(모든 동물이 먹음)와 케이크(새끼는 바로 자람, 어른은 바로 번식)를 만들 수 있어요.' },
 ];
 
 // 경매장

@@ -8,7 +8,7 @@ export function faces(root) {
   const p = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
   const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color();
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.aura) return; // 돌연변이 빛 테두리: 안쪽 면만 그려서 몸과 겹치지 않는다
     const g = o.geometry, pos = g.attributes.position, idx = g.index, col = g.attributes.color;
     if (g.type && g.type !== 'BoxGeometry' && g.type !== 'BufferGeometry') return; // 원통 등은 건너뛴다
     const count = idx ? idx.count : pos.count;
