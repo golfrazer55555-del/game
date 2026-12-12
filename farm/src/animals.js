@@ -7,6 +7,7 @@ import { moveBody, findPath, standable, collides, hasSupport } from './physics.j
 import { ISLANDS, randomSpot } from './terrain.js';
 import { buildAnimal, disposeAnimal, setFar, auraTick, fxAnimate } from './models.js';
 import { j } from './util.js';
+import { babyGen } from './lineage.js';
 import { B } from './blocks.js';
 
 const B_WATER = B.WATER;
@@ -46,7 +47,7 @@ export function setExtraWild(list) {
 }
 
 // 방장이 참가자에게 보내는 동물 정보 (위치 말고)
-const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye', 'lucky', 'fx', 'line'];
+const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye', 'lucky', 'fx', 'line', 'gen'];
 
 export class Animals {
   constructor(scene, ctx) {
@@ -550,7 +551,7 @@ export class Animals {
     const pos = [(a.pos[0] + b.pos[0]) / 2, Math.max(a.pos[1], b.pos[1]) + 0.2, (a.pos[2] + b.pos[2]) / 2];
     // 0.26 명가 혈통: 부모 가운데 혈통이 있으면 새끼에게 이어진다 (둘 다 있으면 먼저 짝을 찾은 쪽)
     const line = a.line || b.line || undefined;
-    const baby = this.create({ species: a.species, genes, tamed: true, affection: 80, hunger: 100, age: 0, name: randomName(ctx.r), home: 'home', pos, parents: [a.name, b.name], line });
+    const baby = this.create({ species: a.species, genes, tamed: true, affection: 80, hunger: 100, age: 0, name: randomName(ctx.r), home: 'home', pos, parents: [a.name, b.name], line, gen: line ? babyGen(a, b, line) : undefined });
     ctx.fx.hearts(baby, 10);
     ctx.event('birth', { baby, mutated, parents: [a, b] });
   }
@@ -610,7 +611,7 @@ export class Animals {
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
       trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined, wear: a.wear || undefined, dye: a.dye || undefined,
-      lucky: a.lucky | 0, fx: a.fx || undefined, line: a.line || undefined,
+      lucky: a.lucky | 0, fx: a.fx || undefined, line: a.line || undefined, gen: a.gen || undefined,
     };
   }
 

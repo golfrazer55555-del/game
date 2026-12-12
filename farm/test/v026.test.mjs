@@ -198,9 +198,55 @@ test('0.26 동물 전시장: 점수·등급, 울타리 늘리기, 섬 짓기, �
 });
 
 test('0.26 같이하기: 새 부탁과 판 번호', () => {
-  assert.equal(PROTO, 21);
+  assert.ok(PROTO >= 21);
   for (const k of ['buyExotic', 'expoPut', 'expoTake', 'expoBuyPen', 'expoBuyDeco', 'setAnimalFx', 'registerLine']) assert.ok(RPC[k], k);
   const g = { animals: { list: [{ id: 7 }] } };
   assert.deepEqual(decodeArgs(g, RPC.expoPut, [2, 7]), [2, g.animals.list[0]]);
   assert.equal(decodeArgs(g, RPC.expoPut, [2, 99]), null);
+});
+
+test('0.27 무역상의 배: 고향섬 옆 빈 하늘에, 모형은 깜빡이지 않는다', async () => {
+  const { shipSpot, shipModel, ShipView } = await import('../src/ship.js');
+  const { ISLANDS } = await import('../src/terrain.js');
+  const H = ISLANDS.find((i) => i.id === 'home');
+  const w = new World();
+  const sp = shipSpot(w);
+  const d = Math.hypot(sp.pos[0] - H.cx, sp.pos[2] - H.cz);
+  assert.ok(d > H.r + 3 && d < H.r + 22, `${d}`);
+  // 그 자리를 막으면 다른 자리
+  for (let x = -3; x <= 3; x++) w.set(Math.floor(sp.pos[0]) + x, H.top, Math.floor(sp.pos[2]), B.STONE);
+  const sp2 = shipSpot(w);
+  assert.notDeepEqual(sp2.pos, sp.pos);
+  const m = shipModel();
+  assert.deepEqual(describe(zfights(m.root)), []);
+  const scene = { children: [], add(o) { this.children.push(o); }, remove(o) { this.children = this.children.filter((c) => c !== o); } };
+  const v = new ShipView(scene);
+  v.update(0.1, true, w); assert.equal(scene.children.length, 1);
+  v.update(0.1, false, w); assert.equal(scene.children.length, 0);
+});
+
+test('0.27 명가 혈통 가계도: 대수가 이어지고, 기록은 남는다', async () => {
+  const { babyGen, addToLine, cleanLines, lineGens, LINEAGE } = await import('../src/lineage.js');
+  const lines = { 구름: { species: 'pig', founder: '몽이', day: 2, tree: [] } };
+  const f = { id: 1, name: '몽이', species: 'pig', genes: G({ color: ['P', 'P'] }), line: '구름', gen: 1 };
+  addToLine(lines, f, 2);
+  const mate = { id: 2, name: '돌이', species: 'pig', genes: G({ color: ['P', 'P'] }) };
+  assert.equal(babyGen(f, mate, '구름'), 2);
+  const c = { id: 3, name: '꼬마', species: 'pig', genes: G({ color: ['P', 'P'] }), line: '구름', gen: 2, parents: ['몽이', '돌이'] };
+  addToLine(lines, c, 5);
+  assert.equal(babyGen(c, f, '구름'), 3);
+  // 이름을 바꿔도 같은 줄, 태어난 날은 그대로
+  addToLine(lines, { ...c, name: '왕꼬마' }, 9);
+  const gens = lineGens(lines.구름);
+  assert.deepEqual(gens.map((x) => [x.gen, x.list.map((e) => e.name)]), [[1, ['몽이']], [2, ['왕꼬마']]]);
+  assert.equal(gens[1].list[0].day, 5);
+  assert.equal(addToLine(lines, { id: 9, name: 'x', species: 'pig', genes: G({ color: ['P', 'P'] }), line: '없음' }, 1), null);
+  // 기록 수 제한: 창시자는 남는다
+  for (let i = 0; i < LINEAGE.MAX + 20; i++) addToLine(lines, { id: 100 + i, name: 'n' + i, species: 'pig', genes: G({ color: ['P', 'P'] }), line: '구름', gen: 3 }, 10);
+  assert.equal(lines.구름.tree.length, LINEAGE.MAX);
+  assert.ok(lines.구름.tree.some((e) => e.gen === 1));
+  // 0.26 저장 (기록 없음): 살아 있는 혈통 동물로 채운다
+  const old = cleanLines({ 별: { species: 'pig', founder: '별님', day: 1 } }, [{ id: 5, name: '별님', species: 'pig', genes: G({ color: ['P', 'P'] }), line: '별' }, { id: 6, name: '아기', species: 'pig', genes: G({ color: ['P', 'P'] }), line: '별' }]);
+  assert.deepEqual(old.별.tree.map((e) => [e.name, e.gen]), [['별님', 1], ['아기', 2]]);
+  assert.deepEqual(cleanLines(null), {});
 });

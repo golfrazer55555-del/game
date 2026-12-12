@@ -25,6 +25,7 @@ import { FLY, VEHICLE } from './vehicles.js';
 import { AWARDS, AWARD } from './awards.js';
 import { skyText } from './delivery.js';
 import { TRADER, traderNext, traderLeft } from './trader.js';
+import { lineGens } from './lineage.js';
 import { expoScore, expoRank, penPrice, animalPts } from './expo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -156,6 +157,7 @@ const QUICK_HELP = {
   'menu/backup': '목장 전체를 파일 하나로 만들어 두었다가 다시 불러와요. 폰을 바꾸거나 앱을 지우기 전에 만들어 두세요. 불러오기는 혼자 하기에서만 돼요.',
   'board/contest': '기념일에는 맨 위에 <b>기념 대회</b>(어떤 동물이든, 참가비 없음)가 열려요. 1등은 <b>🏆 기념 트로피</b>를 받고, 맨 아래 <b>기념 대회 기록</b>에 남아요. <b>품평회</b>: 주제에 맞는 동물을 내보내 등수를 받아요. 1등을 하면 다음 단계가 열려요. <b>꾸미기 대회</b>는 며칠마다 열리고, 주제에 어울리게 입힐수록 점수가 높아요.',
   'board/medal': '대회(품평회·꾸미기·기념 대회)에서 받은 <b>🏅 명예 메달</b>을 돈으로 살 수 없는 것과 바꿔요. <b>별가루</b>는 들고 다 자란 동물을 탭해 뿌리면 그 동물의 다음 새끼에게 돌연변이가 잘 생겨요 (은하수 별가루는 반드시).',
+  'dex/lines': '등록한 가문의 가계도예요. 혈통 동물이 새끼를 낳을 때마다 한 줄씩 이어지고, 떠난 동물은 흐리게 남아요.',
   'dex/income': '동물 한 마리·밭 한 칸이 하루에 버는 돈과 내 목장의 하루 예상 수입이에요.',
   'board/village': '코인을 기부해 마을 건물(경매장·꽃집·카페·옷 가게·전시장·등대·축제 광장)을 지어요. 조금씩 나눠 내도 돼요. 다 지으면 <b>경매장 문</b>이 생겨요. 걸어서 지나가면 경매장 섬으로 가요.',
   'auction/lots': '마을 사람들이 내놓은 동물에 값을 불러요. 마감 때 가장 높게 부른 사람이 가져가요. 섬의 울타리에서 동물을 직접 보고 탭해도 열려요.',
@@ -634,7 +636,7 @@ export class UI {
       bag: { title: '가방', tabs: this.g.mode === 'single' ? [['items', '물건'], ['craft', '만들기']] : [['items', '물건'], ['craft', '만들기'], ['gift', '주기']] },
       shop: { title: '상점', tabs: [['sell', '팔기'], ['animals', '동물 팔기'], ['buy', '사기'], ...(this.g.trader && this.g.trader.here(this.g.boardDay()) ? [['trader', '🚢 무역상']] : [])] },
       dog: { title: '개', tabs: [['dog', '개']] },
-      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['income', '수입'], ['fishlog', '물고기'], ['guide', '유전 안내'], ['album', '사진첩']] },
+      dex: { title: '도감', tabs: [['dex', '품종 도감'], ['mine', '내 동물'], ['lines', '📜 혈통'], ['income', '수입'], ['fishlog', '물고기'], ['guide', '유전 안내'], ['album', '사진첩']] },
       menu: { title: '메뉴', tabs: this.g.dev ? [['menu', '설정'], ['backup', '백업'], ['dev', '개발자'], ['help', '도움말']] : this.g.mode === 'single' ? [['menu', '설정'], ['backup', '백업'], ['help', '도움말']] : this.g.mode === 'host' ? [['menu', '설정'], ['room', '같이하기'], ['backup', '백업'], ['help', '도움말']] : [['menu', '설정'], ['room', '같이하기'], ['help', '도움말']] },
       devlogin: { title: '개발자용', tabs: [['devlogin', '개발자용']] },
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
@@ -761,7 +763,7 @@ export class UI {
       name: this.renderName, items: this.renderItems, gift: this.renderGift, clover: this.renderClover, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderShop, dex: this.renderDex, mine: this.renderMine,
       menu: this.renderMenu, backup: this.renderBackup, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContests, fashion: this.renderFashion, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
       village: this.renderVillage, medal: this.renderMedal, income: this.renderIncome, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
-      trader: this.renderTrader, florist: this.renderFlorist, cafe: this.renderCafe, tailor: this.renderTailor, lighthouse: this.renderLighthouse, plaza: this.renderPlaza, expo: this.renderExpo, expodeco: this.renderExpoDeco,
+      trader: this.renderTrader, lines: this.renderLines, florist: this.renderFlorist, cafe: this.renderCafe, tailor: this.renderTailor, lighthouse: this.renderLighthouse, plaza: this.renderPlaza, expo: this.renderExpo, expodeco: this.renderExpoDeco,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
     fn.call(this, body);
@@ -984,16 +986,26 @@ export class UI {
       const per = DAY / (PRODUCE[sp].time / (0.5 + 0.5));
       const base = Object.keys(SPECIES[sp].loci.color).find((k) => !SPECIES[sp].loci.color[k].mutant && SPECIES[sp].loci.color[k].rare === 0);
       const cell = (m) => { const item = productOf(sp, m ? m.k : base); return `<td>${fmt((PRICES[item] || 0) * per)}</td>`; };
-      return `<tr><td><b>${SPECIES[sp].name}</b></td><td>${ITEMS[productOf(sp, base)].name}</td><td>${per.toFixed(1)}</td>${cols.map(cell).join('')}</tr>`;
+      return `<tr><td><b>${SPECIES[sp].exotic ? '🚢 ' : ''}${SPECIES[sp].name}</b></td><td>${ITEMS[productOf(sp, base)].name}</td><td>${per.toFixed(1)}</td>${cols.map(cell).join('')}</tr>`;
     }).join('');
     body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🐾 동물 한 마리 하루 수입 (코인)</h3><div class="dim">생산량 ★★★ 보통 동물 기준. 생산량이 좋을수록 최대 1.5배까지 빨라져요.</div><div class="inc-wrap"><table class="inc">${head}${rows}</table></div>`);
     // 동물 값 (팔 때·경매 시작가 바탕)
     const vrow = Object.keys(PRODUCE).map((sp) => {
       const base = Object.keys(SPECIES[sp].loci.color).find((k) => !SPECIES[sp].loci.color[k].mutant && SPECIES[sp].loci.color[k].rare === 0);
       const val = (c) => animalValue(sp, { color: [c, c], pattern: ['N', 'N'], size: 0.5, yld: 0.5, temper: 0.5 });
-      return `<tr><td><b>${SPECIES[sp].name}</b></td>${cols.map((m) => `<td>${fmt(val(m ? m.k : base))}</td>`).join('')}</tr>`;
+      return `<tr><td><b>${SPECIES[sp].exotic ? '🚢 ' : ''}${SPECIES[sp].name}</b></td>${cols.map((m) => `<td>${fmt(val(m ? m.k : base))}</td>`).join('')}</tr>`;
     }).join('');
     body.insertAdjacentHTML('beforeend', `<h3 class="part-h">💰 동물 값 (상점에 팔 때, 보통 능력치)</h3><div class="inc-wrap"><table class="inc"><tr><th>동물</th>${cols.map((m) => `<th>${m ? `<span class="gm gm-${m.k}">${m.n}</span>` : '보통'}</th>`).join('')}</tr>${vrow}</table></div><div class="dim">경매에서는 숨은 유전자 값과 생산물 값이 더해져 더 비싸게 팔려요.</div>`);
+    // 0.27 바다 건너 온 동물: 무역상 값과 하루 수입을 나란히
+    const ex = Object.keys(SPECIES).filter((sp) => SPECIES[sp].exotic && PRODUCE[sp]).map((sp) => {
+      const per = DAY / PRODUCE[sp].time;
+      const base = Object.keys(SPECIES[sp].loci.color).find((k) => !SPECIES[sp].loci.color[k].mutant && SPECIES[sp].loci.color[k].rare === 0);
+      const inc = (c) => (PRICES[productOf(sp, c)] || 0) * per;
+      const mine = an.list.filter((a) => a.tamed && a.species === sp).length;
+      return `<tr><td><b>🚢 ${SPECIES[sp].name}</b>${mine ? ` <span class="dim">(${mine}마리)</span>` : ''}</td><td>${fmt(TRADER.PRICE[sp])}</td><td>${ITEMS[productOf(sp, base)].name}</td><td>${fmt(inc(base))}</td><td>${fmt(inc('I'))}</td><td>${fmt(animalValue(sp, { color: [base, base], pattern: ['N', 'N'], size: 0.5, yld: 0.5, temper: 0.5 }))}</td></tr>`;
+    }).join('');
+    if (ex) body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🚢 바다 건너 온 동물</h3><div class="dim">해외 무역상에게서 사는 동물이에요. 돈벌이보다는 <b>모으고, 짝지어 새 색을 찾고, 전시하는</b> 동물이에요. 무역상 값은 크게 들지만, 한 번 사면 새끼는 얼마든지 낳을 수 있어요.</div>
+      <div class="inc-wrap"><table class="inc"><tr><th>동물</th><th>무역상 값</th><th>생산물</th><th>하루 수입 (보통)</th><th>하루 수입 (<span class="gm gm-I">은하수</span>)</th><th>팔 때 값 (보통)</th></tr>${ex}</table></div>`);
     // 작물 (밭 한 칸)
     const crows = Object.keys(CROP).filter((k) => CROP[k] && CROP[k].stage).map((k) => {
       let s = 0.5, got = 0;
@@ -1005,6 +1017,40 @@ export class UI {
     const season = g.season();
     body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🌱 밭 한 칸 하루 수입 (코인)</h3><div class="dim">젖은 밭에서 심고 거두기를 쉬지 않고 했을 때. 계절 작물은 그 계절(또는 지붕 아래)에만 자라요.</div>
       <div class="inc-wrap"><table class="inc"><tr><th>작물</th><th>자라는 시간</th><th>한 번 거두면</th><th>하루</th></tr>${crows.map((c) => { const sc = CROP[c.k].season; return `<tr${sc && sc !== season ? ' class="off"' : ''}><td><b>${ITEMS[c.k].name}</b>${sc ? ` ${SEASONS[sc].icon}` : ''}</td><td>${gameDur(c.grow)}</td><td>${c.avg.toFixed(1)}개 · ${fmt(c.avg * (PRICES[c.k] || 0))}</td><td><b>${fmt(c.per)}</b></td></tr>`; }).join('')}</table></div>`);
+  }
+  // 0.27 명가 혈통 가계도: 가문마다 대대로 태어난 동물
+  renderLines(body) {
+    const g = this.g, s = this.sheet, lines = g.village.lines || {};
+    const names = Object.keys(lines);
+    if (!names.length) { body.innerHTML = `<div class="dim">아직 등록한 가문이 없어요. <b>도감 → 내 동물 → ✨ 특별</b>에서 다 자란 동물을 <b>명가 혈통</b>(${(BLOODLINE.PRICE / 10000).toLocaleString()}만)으로 등록하면, 그 동물의 새끼와 손주가 태어날 때마다 여기에 가계도가 이어져요.</div>`; return; }
+    if (!names.includes(s.line)) s.line = names[0];
+    const L = lines[s.line];
+    // 지금 어디 있나: 목장 · 전시장 · 떠남
+    const here = new Map();
+    for (const a of g.animals.list) if (a.tamed) here.set(a.id, a.line === s.line ? '목장' : null);
+    for (const p of (g.village.expo && g.village.expo.pens) || []) if (p.a) here.set(p.a.id, '전시 중');
+    const gens = lineGens(L);
+    const alive = (L.tree || []).filter((e) => here.get(e.id)).length;
+    const top = document.createElement('div');
+    top.className = 'sticky';
+    top.innerHTML = `<div class="toolbar">${names.map((n) => `<button class="px-btn small${n === s.line ? ' primary' : ''}" data-line="${esc(n)}">📜 ${esc(n)}</button>`).join('')}</div>`;
+    body.appendChild(top);
+    top.querySelectorAll('[data-line]').forEach((b) => b.addEventListener('click', () => { s.line = b.dataset.line; this.render(); }));
+    body.insertAdjacentHTML('beforeend', `<div class="contest-head"><b>📜 ${esc(s.line)} 가문</b> · ${SPECIES[L.species] ? SPECIES[L.species].name : ''}<br><span class="dim">창시자 <b>${esc(L.founder || '?')}</b> · ${(L.day | 0) + 1}일차에 등록 · ${gens.length}대까지 · 기록 ${(L.tree || []).length}마리 · 지금 함께 ${alive}마리</span></div>`);
+    if (!gens.length) { body.insertAdjacentHTML('beforeend', '<div class="dim">아직 기록이 없어요. 새끼가 태어나면 여기에 이어져요.</div>'); return; }
+    const box = document.createElement('div');
+    box.className = 'lineage';
+    for (const { gen, list } of gens) {
+      const row = document.createElement('div');
+      row.className = 'gen-row';
+      row.innerHTML = `<div class="gen-h">${gen === 1 ? '👑 1대 (창시자)' : `${gen}대`} <span class="dim">${list.length}마리</span></div><div class="gen-list">${list.map((e) => {
+        const where = here.get(e.id);
+        return `<div class="gen-card${where ? '' : ' gone'}"><b>${esc(e.name)}</b>${e.crare >= 1 ? ` <span class="rare r${Math.min(5, e.crare)}">${RARE_NAME[e.crare] || ''}</span>` : ''}<br><span>${esc(e.look)}</span><br><span class="dim">${e.parents ? `${esc(e.parents[0])} × ${esc(e.parents[1])}` : '창시자'} · ${(e.day | 0) + 1}일차</span><br><span class="dim">${where ? (where === '전시 중' ? '🏛 전시 중' : '🏡 목장') : '떠났어요'}</span></div>`;
+      }).join('')}</div>`;
+      box.appendChild(row);
+    }
+    body.appendChild(box);
+    body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-top:6px">혈통 동물이 새끼를 낳으면 가계도에 한 줄씩 이어져요. 팔거나 보낸 동물도 기록은 남아요 (흐리게). 대수는 혈통을 가진 부모 가운데 가장 큰 대수 + 1이에요.</div>');
   }
   // 0.24: 명예 메달 교환 — 돈으로 살 수 없는 것
   renderMedal(body) {
@@ -2682,7 +2728,7 @@ export class UI {
       <b>명예 메달</b>은 <b>대회에서만</b> 받아요 (1·2·3등): 품평회 동네 ${MEDAL.contest[0].join('·')} · 지역 ${MEDAL.contest[1].join('·')} · 전국 ${MEDAL.contest[2].join('·')} · 세계 ${MEDAL.contest[3].join('·')}개, 꾸미기 대회 ${MEDAL.fashion.join('·')}개, 기념 대회 ${MEDAL.event.join('·')}개. 메달은 팔 수 없고, <b>게시판 → 메달</b>에서 <b>돈으로 살 수 없는 것</b>과 바꿔요: 색 네잎클로버(황금·무지개·별빛) · <b>행운의 별가루</b>(다음 새끼에게 돌연변이가 아주 잘) · <b>은하수 별가루</b>(다음 새끼는 반드시 돌연변이) · 명예 메달 목걸이 · 황금 월계관 · 명예 망토 · 명예의 기념비 · <b>명예의 전당</b>, 그리고 <b>계절 한정</b>(봄 벚꽃 화관 · 여름 꽃 목걸이 · 가을 도토리 모자 · 겨울 털 귀마개).<br>
       별가루는 들고 다 자란 내 동물을 탭해 뿌려요. 짝 중 하나만 뿌려도 되고, 새끼를 낳으면 사라져요. 뿌린 동물을 보면 ✨ 표시가 떠요.
       <h3>🚢 해외 무역상 · 새 동물</h3>
-      이레마다 이틀(그 주 넷째·다섯째 날) <b>${TRADER.NAME}</b>의 배가 와요. 그동안 <b>상점 → 🚢 무역상</b>에서 이 섬에 없는 동물을 사요: 알파카 ${(TRADER.PRICE.alpaca / 10000).toLocaleString()}만 · 염소 ${(TRADER.PRICE.goat / 10000).toLocaleString()}만 · 거위 ${(TRADER.PRICE.goose / 10000).toLocaleString()}만 · 공작 ${(TRADER.PRICE.peacock / 10000).toLocaleString()}만. 종마다 <b>한 쌍</b>이라 짝지어 새끼를 볼 수 있어요.<br>
+      이레마다 이틀(그 주 넷째·다섯째 날) <b>${TRADER.NAME}</b>의 배가 고향섬 옆 하늘에 와요. 그동안 <b>배를 탭하거나 상점 → 🚢 무역상</b>에서 이 섬에 없는 동물을 사요: 알파카 ${(TRADER.PRICE.alpaca / 10000).toLocaleString()}만 · 염소 ${(TRADER.PRICE.goat / 10000).toLocaleString()}만 · 거위 ${(TRADER.PRICE.goose / 10000).toLocaleString()}만 · 공작 ${(TRADER.PRICE.peacock / 10000).toLocaleString()}만. 종마다 <b>한 쌍</b>이라 짝지어 새끼를 볼 수 있어요.<br>
       생산물: 알파카 → 알파카 털(가위) · 염소 → 산양유(양동이) · 거위 → 거위알 · 공작 → 공작 깃털. 새 동물마다 품종 도감이 따로 있어요(🚢). 들판·보통 경매·의뢰에는 나오지 않아요.
       <h3>🏛 동물 전시장 섬</h3>
       마을에 전시장을 지으면 <b>전시장 문</b>이 생겨요. 걸어서 지나가면 전시장 섬으로 가요. <b>안내대</b>(큐레이터 소라)를 탭해 내 동물을 울타리에 <b>전시</b>하고, 울타리마다 팻말·하얀 울타리·꽃·조명으로 <b>꾸며요</b>. 전시한 동물은 목장 자리를 차지하지 않고 언제든 데려와요.<br>
@@ -2692,6 +2738,7 @@ export class UI {
       <h3>✨ 특수 효과 · 📜 명가 혈통 (도감 → 내 동물 → ✨ 특별)</h3>
       <b>특수 효과</b>: 한 마리에 하나, 보기만 예쁜 효과예요. ${Object.values(ANIMAL_FX).map((f) => `${f.icon} ${f.name} ${(f.price / 10000).toLocaleString()}만`).join(' · ')}. 꾸미기 대회 점수가 조금 올라요.<br>
       <b>명가 혈통</b>(${(BLOODLINE.PRICE / 10000).toLocaleString()}만): 가문 이름을 지어 등록하면 그 동물의 <b>새끼와 손주에게 이름이 이어져요</b>. 경매에서 수집가들이 더 쳐주고, 전시 점수도 올라요.
+      <b>가계도</b>(도감 → 📜 혈통): 가문마다 1대(창시자)부터 대대로 태어난 동물을 대수별로 봐요. 팔거나 보낸 동물도 기록은 흐리게 남아요.
       <h3>👑 최고급 수집가 경매</h3>
       7일마다 열리는 특별 경매 날에 수집가들이 두 마리를 더 내놓아요: <b>하트무늬</b> 동물(다른 데서는 안 나오는 아주 드문 무늬, 하트무늬끼리 짝지어야 새끼에게 드러나요)과, 겉은 수수해도 <b>전설·신화 돌연변이 색과 하트무늬를 숨긴</b> 동물. 값은 수백만~수천만 코인이에요.
       <h3>📊 수입 확인 (도감 → 수입)</h3>

@@ -63,7 +63,9 @@ import { paintSeason } from './atlas.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
 import { FishView } from './fishview.js';
 import { upgradeRefund } from './upgrades.js';
-import { Trader, TRADER, traderVisit } from './trader.js';
+import { Trader, TRADER, traderVisit, traderLeft } from './trader.js';
+import { ShipView } from './ship.js';
+import { addToLine, cleanLines } from './lineage.js';
 import { ExpoView, buildExpoIsle, expoScore, expoRank, penPrice, newExpo, cleanExpo } from './expo.js';
 import { ANIMAL_FX, BLOODLINE, EXPO, VILLAGE_BY } from './config.js';
 import { DECOR_STATE } from './decor.js';
@@ -133,6 +135,7 @@ export class Game {
     this.decor = new DecorView(this.scene);
     this.isleView = new IsleView(this.scene); // 0.20 경매장 섬 울타리 안 동물
     this.expoView = new ExpoView(this.scene); // 0.26 전시장 섬
+    this.shipView = new ShipView(this.scene); // 0.27 무역상의 배
     this.trader = new Trader(); // 0.26 해외 무역상 (참가자는 방장 것을 받는다)
     this.fishView = new FishView(this.scene);
     this.ui = new UI(this);
@@ -414,6 +417,7 @@ export class Game {
     this.ensureVillage();
     this.ensureIsle();
     this.ensureExpo();
+    this.village.lines = cleanLines(this.village.lines, [...this.animals.list, ...this.village.expo.pens.map((p) => p.a).filter(Boolean)]);
     faceVillage(w, this.spawn); // 0.20: 방향이 없는 상점·게시판은 고향 쪽을 보게
     // 저장된 자리가 블록 속이면 (새 블록이 생겼거나 끼인 채 저장됐으면) 꺼낸다
     escape(this.player.body, w);
@@ -506,7 +510,7 @@ export class Game {
   // 세계를 통째로 바꾼 뒤 블록을 다시 그린다
   rebuildChunks() {
     for (const [, c] of this.chunks) this.disposeChunk(c);
-    this.decor.clear(); this.isleView.clear(); this.expoView.clear();
+    this.decor.clear(); this.isleView.clear(); this.expoView.clear(); this.shipView.clear();
     this.chunks.clear();
     this.buildAllChunks();
   }
@@ -529,7 +533,7 @@ export class Game {
       if (!confirm('지금까지의 목장이 지워지고 처음부터 시작합니다. 괜찮을까요?')) return;
       clearSave();
       for (const [, c] of this.chunks) this.disposeChunk(c);
-    this.decor.clear(); this.isleView.clear(); this.expoView.clear();
+    this.decor.clear(); this.isleView.clear(); this.expoView.clear(); this.shipView.clear();
       this.chunks.clear();
       this.fresh();
       this.buildAllChunks();
@@ -843,7 +847,6 @@ export class Game {
         if (this.ui.isOpen && this.ui.sheet.kind === 'auction' && !this.sleeping) {
           this.time += dt;
           this.updateAuction(dt);
-      this.updateTrader();
           this.ui.auctionTick();
         }
       }
@@ -864,6 +867,7 @@ export class Game {
     this.isleView.update(dt, this.village && this.village.pos && this.village.pos.isle, this.auction, this.player && this.player.body.pos, this.sky.daylight, this.time);
     this.expoView.update(dt, this.village && this.village.pos && this.village.pos.expoIsle, this.village && this.village.expo, this.player && this.player.body.pos, this.sky.daylight);
     DECOR_STATE.festive = this.festive();
+    this.shipView.update(dt, !!(this.trader && this.trader.here(this.boardDay()) && this.trader.stock.length), this.world);
     if (this.playing && this.board) { this.skyView.sync(this.board.sky || []); this.skyView.update(dt, this.player.yaw); } else if (this.skyView.items.size) this.skyView.clear();
     if (this.ghost && this.ghost.o.anim) this.ghost.o.anim(this.decor.t, dt);
     this.flushChunks(this.playing ? 3 : 8);
@@ -912,6 +916,7 @@ export class Game {
       this.updateWeather(dt);
       this.updateBoard();
       this.updateAuction(dt);
+      this.updateTrader();
       this.dropApples(dt);
       if (this.mode === 'host') this.checkSleepers();
       this.saveT -= dt;
@@ -1691,7 +1696,8 @@ export class Game {
     if (this.animals.tamedCount() >= this.ranchMax()) return { ok: false, msg: `목장이 가득 찼어요 (최대 ${this.ranchMax()}마리).` };
     const o = p.a;
     p.a = null;
-    const { pos, id, ...rest } = o;
+    const { pos, ...rest } = o;
+    if (this.animals.list.some((x) => x.id === rest.id)) delete rest.id; // 가계도가 같은 동물로 알아보게
     const a = this.receiveAnimal({ ...rest, follow: false });
     this.toast(`${j(a.name, '이/가')} 목장으로 돌아왔어요. 경매장(상점) 앞에 있어요.`, 'good');
     return { ok: true };
@@ -1737,7 +1743,7 @@ export class Game {
     if (this.traderDay === day) return;
     this.traderDay = day;
     if (this.trader.update(day, this.r, !!this.village.built.lighthouse)) {
-      this.toast(`🚢 ${TRADER.NAME}의 배가 왔어요! 상점 → 무역상에서 바다 건너 동물을 볼 수 있어요. (이틀 머물러요)`, 'gold', 6);
+      this.toast(`🚢 ${TRADER.NAME}의 배가 고향섬 옆에 왔어요! 배를 탭하거나 상점 → 무역상에서 바다 건너 동물을 볼 수 있어요. (이틀 머물러요)`, 'gold', 6);
       this.tip('trader', '해외 무역상', '이레마다 이틀, 바다 건너에서 <b>알파카·염소·거위·공작</b>을 데려와요. 이 섬에는 없는 동물이라 아주 비싸지만, 새 품종 도감·새 색·새 생산물이 생겨요. 종마다 <b>한 쌍</b>씩 오니 짝지어 새끼를 볼 수 있어요.');
       this.ui.netRefresh();
     }
@@ -1782,8 +1788,10 @@ export class Game {
     if (lines[name]) return { ok: false, msg: '이미 있는 혈통 이름이에요.' };
     if (this.coins < BLOODLINE.PRICE) return { ok: false, msg: `${BLOODLINE.PRICE.toLocaleString()}코인이 모자라요.` };
     this.coins -= BLOODLINE.PRICE;
-    lines[name] = { species: a.species, founder: a.name, day: this.boardDay() };
+    lines[name] = { species: a.species, founder: a.name, day: this.boardDay(), tree: [] };
     a.line = name;
+    a.gen = 1;
+    addToLine(lines, a, this.boardDay());
     this.fx.hearts(a, 8);
     this.sound('quest');
     this.toast(`📜 ${a.name}의 혈통이 '${name}' 가문으로 등록되었어요! 새끼와 손주에게 이어져요.`, 'gold', 6);
@@ -2142,9 +2150,11 @@ export class Game {
     // 0.20: 경매장 섬 울타리 안 동물 (보여 주기용 모형)
     const lh = !ani && !dog && this.isleView.items.size ? this.isleView.hit(eye, dir, rayBox, hit ? hit.t : reach) : null;
     this.targetLot = lh ? lh.id : null;
+    const sh = !ani && !dog && !lh ? this.shipView.hit(eye, dir, rayBox, hit ? hit.t : reach) : null;
+    this.targetShip = !!sh;
     this.targetDog = dog;
     this.targetAnimal = ani;
-    this.targetBlock = ani || dog || lh ? null : hit;
+    this.targetBlock = ani || dog || lh || sh ? null : hit;
 
     if (this.targetBlock) {
       const h = this.targetBlock;
@@ -2194,6 +2204,10 @@ export class Game {
     if (held && ITEMS[held.id].kind === 'dish' && !this.targetAnimal && !this.targetDog && !(this.targetBlock && this.opensOnTap(this.targetBlock))) {
       const it = ITEMS[held.id];
       return `<div class="tn">${it.name}</div><div class="${it.buff ? 'act' : 'dim'}">${it.buff ? '탭: 먹기 · ' + Object.keys(it.buff).map((k) => BUFFS[k].name).join(' · ') : '상점에서 팔면 비싸게 팔려요'}</div>`;
+    }
+    if (this.targetShip) {
+      const left = this.trader.stock.filter((x) => !x.sold).length;
+      return `<div class="tn">🚢 ${TRADER.NAME}의 배</div><div class="dim">바다 건너 온 동물 ${left}마리 · ${traderLeft(this.boardDay()) > 1 ? '내일까지' : '오늘까지'} 머물러요</div><div class="act">탭: 동물 보기</div>`;
     }
     if (this.targetLot != null) {
       const l = this.auction.lots.find((x) => x.id === this.targetLot);
@@ -2324,6 +2338,7 @@ export class Game {
     if (held && held.id === 'fishing_rod' && (this.fishing || free || (t.animal && this.waterAhead()))) { this.fishTap(); return; }
     if (this.targetDog) { this.ui.open('dog', null, { id: this.targetDog.id }); return; }
     // 0.20: 경매장 섬 — 순간이동·경매대·울타리 안 동물은 이 폰에서 바로
+    if (this.targetShip && !t.animal) { this.ui.open('shop', 'trader'); return; }
     if (this.targetLot != null && !t.animal) { this.openBuilding('auction', { focus: this.targetLot }); return; }
     if (!t.animal && t.block && !t.sneak) {
       if (t.block.id === B.AUCTION) { this.toast('🎩 경매장 문은 걸어서 지나가면 경매장 섬으로 가요.'); return; }
@@ -2883,6 +2898,7 @@ export class Game {
     const old = a.name;
     a.name = name;
     a.named = true; // 이름표를 단 동물은 '모두 선택'에서 빠진다
+    if (a.line) addToLine(this.village.lines, a, this.boardDay());
     this.fx.hearts(a, 4);
     this.sound('heart');
     this.toast(`${j(old, '이가/가')} ${j(name, '이라는/라는')} 새 이름을 얻었어요.`, 'love');
@@ -3524,6 +3540,7 @@ export class Game {
       const { baby, mutated, parents } = d;
       this.sound('birth');
       const isNew = this.addDex(baby);
+      if (baby.line) addToLine(this.village.lines, baby, this.boardDay()); // 0.27 가계도
       this.toast(`${j(parents[0].name, '과/와')} ${parents[1].name} 사이에서 「${baby.name}」(${j(baby.ph.label, '이/가')}) 태어났어요!${isNew ? ' 도감에 새로 올랐어요.' : ''}`, 'love', 5);
       if (mutated) this.toast('돌연변이가 일어났어요! 유전자를 살펴보세요.', 'gold', 5);
       if (baby.ph.mutant) {
