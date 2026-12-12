@@ -10,7 +10,7 @@ import { ALL_SHOP, PROTO, RPC } from '../src/net/rpc.js';
 import { decorModel } from '../src/decor.js';
 import { auctionValue, lotValue, Auction } from '../src/auction.js';
 import { hiddenValue } from '../src/genetics.js';
-import { UPGRADES, UP, upLevel, upEff, upNext, upTotal } from '../src/upgrades.js';
+import { upgradeRefund } from '../src/upgrades.js';
 import { zfights, describe } from './zfight.mjs';
 
 test('0.25 메달은 대회에서만: 세계 품평회까지 1~3등이 메달을 받는다', () => {
@@ -66,23 +66,11 @@ test('0.25 경매: 숨은 유전자 값이 시작가에 들어간다 (수수께�
   assert.equal(a.start, Math.max(5, Math.round(auctionValue('pig', genes) * 0.45)));
 });
 
-test('0.25 목장 발전: 단계마다 비싸지고, 수천부터 백만 넘게까지', () => {
-  assert.ok(UPGRADES.length >= 7);
-  const all = UPGRADES.flatMap((u) => u.prices);
-  assert.ok(Math.min(...all) <= 5000 && Math.max(...all) >= 1000000);
-  assert.ok(all.filter((p) => p >= 20000 && p <= 300000).length >= 6, '그 사이에도 쓸 곳');
-  for (const u of UPGRADES) {
-    assert.equal(u.eff.length, u.prices.length + 1, u.id);
-    for (let i = 1; i < u.prices.length; i++) assert.ok(u.prices[i] > u.prices[i - 1]);
-  }
-  const v = { up: {} };
-  assert.equal(upEff(v, 'fee'), AUCTION.FEE);
-  assert.equal(upNext(v, 'prod'), UP.prod.prices[0]);
-  v.up.prod = 99;
-  assert.equal(upLevel(v, 'prod'), UP.prod.prices.length);
-  assert.equal(upNext(v, 'prod'), 0);
-  assert.equal(upEff(v, 'prod'), UP.prod.eff[UP.prod.eff.length - 1]);
-  assert.ok(upTotal() > 2000000);
-  assert.ok(RPC.buyUpgrade);
+test('0.26 목장 발전은 없앴고, 쓴 코인은 돌려준다', () => {
+  assert.equal(upgradeRefund({}), 0);
+  assert.equal(upgradeRefund(undefined), 0);
+  assert.equal(upgradeRefund({ prod: 2 }), 20000 + 120000);
+  assert.equal(upgradeRefund({ mutate: 99, fee: 1, nope: 3 }), 60000 + 300000 + 1500000 + 25000);
+  assert.ok(!RPC.buyUpgrade);
   assert.ok(PROTO >= 20);
 });

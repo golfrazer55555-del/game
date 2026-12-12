@@ -20,7 +20,7 @@ export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHI
 export const RPC = {
   sell: ['item', 'int'], sellAnimals: ['animals'], buy: ['shop'], buyMany: ['shop', 'int'], craft: ['recipe'],
   deliverItem: ['order'], deliverAnimal: ['order', 'animal'], discardOrder: ['order'],
-  enterContest: ['animal', 'int'], enterEvent: ['animal'], donate: ['str', 'int'], buyUpgrade: ['str'],
+  enterContest: ['animal', 'int'], enterEvent: ['animal'], donate: ['str', 'int'],
   bidLot: ['lot', 'int'], setAuto: ['lot', 'int'], requestAnimal: ['spec'], listAnimal: ['animal', 'int'],
   buyBag: [], rename: ['animal', 'str'],
   swapSlots: ['int', 'int'], chestMove: ['pos', 'str', 'int'], chestAll: ['pos', 'str'],

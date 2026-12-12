@@ -361,7 +361,7 @@ export class World {
       }
     }
     const dt0 = dt;
-    dt = dt0 * (this.upCrop || 1); // 0.25 목장 발전: 기름진 밭
+    dt = dt0;
     for (const [i, c] of this.crops) {
       if (c.stage >= 3) continue;
       if (this.blocks[i - SX * SZ] !== B.FARM_WET) continue;

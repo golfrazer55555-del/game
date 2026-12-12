@@ -57,7 +57,7 @@ import { dateOf, todayEpoch, calStartFor, SEASONS, EVENTS, SEASON_ITEMS, dateTex
 import { paintSeason } from './atlas.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
 import { FishView } from './fishview.js';
-import { UP, upLevel, upEff } from './upgrades.js';
+import { upgradeRefund } from './upgrades.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
 export const DRIVE_ZOOM = [0.4, 2.2]; // 농기계 시야 배수 범위
@@ -277,7 +277,6 @@ export class Game {
       drop: (id, pos) => this.spawnDrop(id, pos),
       event: (t, d) => this.event(t, d),
       toast: (m, c) => this.toast(m, c),
-      up: (id) => upEff(this.village, id),
     });
     this.me.body = this.player.body;
     this.actor = this.me;
@@ -328,7 +327,7 @@ export class Game {
     this.weather = { rain: false, t: 260 };
     this.worldVer = WORLD_VERSION;
     this.migrated = null;
-    this.village = { give: {}, built: {}, pos: {}, up: {} };
+    this.village = { give: {}, built: {}, pos: {} };
     this.cal0 = todayEpoch(); // 0.20: 새 목장은 실제 오늘 날짜에서 시작
     this.auction = new Auction();
     this.bagLevel = 0;
@@ -373,7 +372,9 @@ export class Game {
     this.unlockReady = false; this.unlockNew = {};
     this.news03 = !s.village; // 0.2까지의 저장 파일: 새로 생긴 것을 한 번 알려 준다
     const v = s.village || {};
-    this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {}, up: v.up || {} };
+    this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {} };
+    this.upRefund = upgradeRefund(v.up); // 0.26: 없앤 목장 발전에 쓴 코인을 돌려준다
+    this.coins += this.upRefund;
     this.stationGone = removeStation(w, this.village);
     if (this.stationGone) this.coins += this.stationGone;
     this.millGone = removeMill(w, this.village);
@@ -697,6 +698,7 @@ export class Game {
       if (this.mode === 'client') this.tip('mp_join2', '같이하기', `${mpText} 세계는 방장 폰에 저장돼요.`);
       if (this.stationGone != null) { this.tip('nostation', '구름 정류장이 없어졌어요', `이제 섬은 <b>흙</b>을 놓아 스스로 넓혀요. 섬 가장자리 옆면에 흙을 붙여 놓으면 땅이 넓어지고, 풀 옆의 흙은 시간이 지나면 풀이 돼요. 흙은 <b>상점 → 건축</b>에서 사요. 전에 띄운 섬은 그대로 있어요.${this.stationGone ? ` 정류장에 기부한 <b>${this.stationGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.stationGone = null; }
       if (this.removedRefund) { this.tip('removed21', '작물이 계절 작물로 바뀌었어요', `감자·토마토·딸기·호박과 그 요리, 사료·케이크가 없어졌어요. 가방·상자·여물통에 있던 것은 <b>${this.removedRefund.toLocaleString()}코인</b>으로 돌려드렸어요. 이제 상점에서 <b>계절 작물</b> 씨앗을 팔아요.`); this.removedRefund = 0; }
+      if (this.upRefund) { this.tip('noupgrade26', '목장 발전이 없어졌어요', `목장 발전은 키우고 교배하는 재미를 흐려서 없앴어요. 쓴 <b>${this.upRefund.toLocaleString()}코인</b>을 돌려드렸어요.`); this.upRefund = 0; }
       if (this.millGone != null) { this.tip('nomill', '방앗간이 없어졌어요', `방앗간은 0.20에서 없어졌어요.${this.millGone ? ` 방앗간에 기부한 <b>${this.millGone.toLocaleString()}코인</b>을 돌려드렸어요.` : ''}`); this.millGone = null; }
       if (this.migrated && this.migrated.length) this.tip('newisle', '새 섬이 생겼어요!', `<b>과수원섬</b>(북동쪽, 돼지), <b>연못섬</b>(남쪽, 오리), <b>언덕섬</b>(서쪽, 토끼)이 떠올랐어요. 상점 옆에는 주문과 품평회가 열리는 <b>게시판</b>이 생겼어요.`);
     }, 800);
@@ -886,7 +888,7 @@ export class Game {
       this.time += dt;
       for (const P of this.players.values()) tickBuffs(P.buffs, dt);
       this.worldTickT += dt;
-      if (this.worldTickT >= 0.5) { this.world.upCrop = upEff(this.village, 'crop'); this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
+      if (this.worldTickT >= 0.5) { this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
       this.animals.update(dt);
       this.dogs.update(dt, this.dogCtx());
       this.updateDrops(dt);
@@ -1583,21 +1585,6 @@ export class Game {
     if (this.village.give[id] >= v.cost) this.buildVillage(id);
     return amount;
   }
-  // 0.25 목장 발전: 다음 단계를 산다 (목장 전체에 적용)
-  buyUpgrade(id) {
-    const u = UP[id];
-    if (!u) return { ok: false, msg: '없는 발전이에요.' };
-    const lv = upLevel(this.village, id), price = u.prices[lv];
-    if (!price) return { ok: false, msg: `${u.name}은 끝까지 올렸어요.` };
-    if (this.coins < price) return { ok: false, msg: `${price.toLocaleString()}코인이 있어야 해요.` };
-    this.coins -= price;
-    if (!this.village.up) this.village.up = {};
-    this.village.up[id] = lv + 1;
-    this.sound('quest');
-    this.toast(`${u.icon} ${u.name} ${lv + 1}단계! ${u.fmt(u.eff[lv + 1])}`, 'gold', 5);
-    this.ui.netRefresh();
-    return { ok: true, lv: lv + 1 };
-  }
   buildVillage(id) {
     const v = VILLAGE.find((x) => x.id === id);
     this.village.built[id] = true;
@@ -1689,7 +1676,6 @@ export class Game {
     this.auctionT -= dt;
     if (this.auctionT > 0 && !force) return;
     this.auctionT = 0.5;
-    this.auction.fee = upEff(this.village, 'fee');
     const evs = this.auction.update(this.time, this.boardDay(), this.r);
     for (const e of evs) this.auctionEvent(e);
     if (evs.length) this.ui.netRefresh();

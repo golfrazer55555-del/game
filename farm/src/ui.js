@@ -10,7 +10,6 @@ import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { WEAR, WEAR_SLOTS, PALETTE } from './wear.js';
 import { THEMES as FASHION_THEMES, THEME_IDS, FASHION, fashionRound, daysToFashion, fashionScore, themeHint } from './fashion.js';
 import { minBid, step as bidStep, requestQuote, lotValue, auctionValue } from './auction.js';
-import { UPGRADES, upLevel, upNext, upEff } from './upgrades.js';
 import { ISLANDS } from './terrain.js';
 import { j } from './util.js';
 import { lan } from './net/lan.js';
@@ -155,8 +154,8 @@ const QUICK_HELP = {
   'menu/backup': '목장 전체를 파일 하나로 만들어 두었다가 다시 불러와요. 폰을 바꾸거나 앱을 지우기 전에 만들어 두세요. 불러오기는 혼자 하기에서만 돼요.',
   'board/contest': '기념일에는 맨 위에 <b>기념 대회</b>(어떤 동물이든, 참가비 없음)가 열려요. 1등은 <b>🏆 기념 트로피</b>를 받고, 맨 아래 <b>기념 대회 기록</b>에 남아요. <b>품평회</b>: 주제에 맞는 동물을 내보내 등수를 받아요. 1등을 하면 다음 단계가 열려요. <b>꾸미기 대회</b>는 며칠마다 열리고, 주제에 어울리게 입힐수록 점수가 높아요.',
   'board/medal': '대회(품평회·꾸미기·기념 대회)에서 받은 <b>🏅 명예 메달</b>을 돈으로 살 수 없는 것과 바꿔요. <b>별가루</b>는 들고 다 자란 동물을 탭해 뿌리면 그 동물의 다음 새끼에게 돌연변이가 잘 생겨요 (은하수 별가루는 반드시).',
-  'dex/income': '동물 한 마리·밭 한 칸이 하루에 버는 돈과 내 목장의 하루 예상 수입이에요. 목장 발전을 하면 숫자가 바뀌어요.',
-  'board/village': '아래 <b>🏗 목장 발전</b>에서 코인으로 목장을 영구히 좋게 만들어요 (생산·성장·번식·돌연변이·경매 수수료…). 코인을 기부해 마을 건물(경매장)을 지어요. 조금씩 나눠 내도 돼요. 다 지으면 <b>경매장 문</b>이 생겨요. 걸어서 지나가면 경매장 섬으로 가요.',
+  'dex/income': '동물 한 마리·밭 한 칸이 하루에 버는 돈과 내 목장의 하루 예상 수입이에요.',
+  'board/village': '코인을 기부해 마을 건물(경매장)을 지어요. 조금씩 나눠 내도 돼요. 다 지으면 <b>경매장 문</b>이 생겨요. 걸어서 지나가면 경매장 섬으로 가요.',
   'auction/lots': '마을 사람들이 내놓은 동물에 값을 불러요. 마감 때 가장 높게 부른 사람이 가져가요. 섬의 울타리에서 동물을 직접 보고 탭해도 열려요.',
   'auction/request': '원하는 동물을 의뢰하면 며칠 뒤 경매에 올라와요.',
   'auction/listing': '내 동물을 경매에 올려요. 마감 때 팔리면 코인이 들어와요.',
@@ -950,9 +949,8 @@ export class UI {
   }
   // 0.25 수입 확인: 동물·작물이 하루(${TIME.DAY}초)에 버는 돈, 내 목장 하루 예상 수입
   renderIncome(body) {
-    const g = this.g, an = g.animals, DAY = TIME.DAY, v = g.village;
+    const g = this.g, an = g.animals, DAY = TIME.DAY;
     const fmt = (n) => Math.round(n).toLocaleString();
-    const prodMul = upEff(v, 'prod');
     // 내 목장
     let total = 0, n = 0;
     const bySp = {};
@@ -968,12 +966,12 @@ export class UI {
     const cols = [null, ...MUTANTS];
     const head = `<tr><th>동물</th><th>생산물</th><th>하루 횟수</th>${cols.map((m) => `<th>${m ? `<span class="gm gm-${m.k}">${m.n}</span>` : '보통'}</th>`).join('')}</tr>`;
     const rows = Object.keys(PRODUCE).map((sp) => {
-      const per = (DAY / (PRODUCE[sp].time / (0.5 + 0.5))) * prodMul;
+      const per = DAY / (PRODUCE[sp].time / (0.5 + 0.5));
       const base = Object.keys(SPECIES[sp].loci.color).find((k) => !SPECIES[sp].loci.color[k].mutant && SPECIES[sp].loci.color[k].rare === 0);
       const cell = (m) => { const item = productOf(sp, m ? m.k : base); return `<td>${fmt((PRICES[item] || 0) * per)}</td>`; };
       return `<tr><td><b>${SPECIES[sp].name}</b></td><td>${ITEMS[productOf(sp, base)].name}</td><td>${per.toFixed(1)}</td>${cols.map(cell).join('')}</tr>`;
     }).join('');
-    body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🐾 동물 한 마리 하루 수입 (코인)</h3><div class="dim">생산량 ★★★ 보통 동물 기준. 생산량이 좋을수록 최대 1.5배까지 빨라져요.${prodMul > 1 ? ` 목장 발전 「부지런한 목장」 ×${prodMul} 포함.` : ''}</div><div class="inc-wrap"><table class="inc">${head}${rows}</table></div>`);
+    body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🐾 동물 한 마리 하루 수입 (코인)</h3><div class="dim">생산량 ★★★ 보통 동물 기준. 생산량이 좋을수록 최대 1.5배까지 빨라져요.</div><div class="inc-wrap"><table class="inc">${head}${rows}</table></div>`);
     // 동물 값 (팔 때·경매 시작가 바탕)
     const vrow = Object.keys(PRODUCE).map((sp) => {
       const base = Object.keys(SPECIES[sp].loci.color).find((k) => !SPECIES[sp].loci.color[k].mutant && SPECIES[sp].loci.color[k].rare === 0);
@@ -982,20 +980,16 @@ export class UI {
     }).join('');
     body.insertAdjacentHTML('beforeend', `<h3 class="part-h">💰 동물 값 (상점에 팔 때, 보통 능력치)</h3><div class="inc-wrap"><table class="inc"><tr><th>동물</th>${cols.map((m) => `<th>${m ? `<span class="gm gm-${m.k}">${m.n}</span>` : '보통'}</th>`).join('')}</tr>${vrow}</table></div><div class="dim">경매에서는 숨은 유전자 값과 생산물 값이 더해져 더 비싸게 팔려요.</div>`);
     // 작물 (밭 한 칸)
-    const cropMul = upEff(v, 'crop');
     const crows = Object.keys(CROP).filter((k) => CROP[k] && CROP[k].stage).map((k) => {
       let s = 0.5, got = 0;
       const r = () => (s = (s + 0.6180339887) % 1);
       for (let i = 0; i < 200; i++) for (const [id, c] of cropYield(k, r)) if (id === k) got += c;
-      const avg = got / 200, grow = (CROP[k].stage * 3) / cropMul, per = avg * (PRICES[k] || 0) * (DAY / grow);
+      const avg = got / 200, grow = CROP[k].stage * 3, per = avg * (PRICES[k] || 0) * (DAY / grow);
       return { k, avg, grow, per };
     }).sort((a, b) => b.per - a.per);
     const season = g.season();
-    body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🌱 밭 한 칸 하루 수입 (코인)</h3><div class="dim">젖은 밭에서 심고 거두기를 쉬지 않고 했을 때. 계절 작물은 그 계절(또는 지붕 아래)에만 자라요.${cropMul > 1 ? ` 「기름진 밭」 ×${cropMul} 포함.` : ''}</div>
+    body.insertAdjacentHTML('beforeend', `<h3 class="part-h">🌱 밭 한 칸 하루 수입 (코인)</h3><div class="dim">젖은 밭에서 심고 거두기를 쉬지 않고 했을 때. 계절 작물은 그 계절(또는 지붕 아래)에만 자라요.</div>
       <div class="inc-wrap"><table class="inc"><tr><th>작물</th><th>자라는 시간</th><th>한 번 거두면</th><th>하루</th></tr>${crows.map((c) => { const sc = CROP[c.k].season; return `<tr${sc && sc !== season ? ' class="off"' : ''}><td><b>${ITEMS[c.k].name}</b>${sc ? ` ${SEASONS[sc].icon}` : ''}</td><td>${gameDur(c.grow)}</td><td>${c.avg.toFixed(1)}개 · ${fmt(c.avg * (PRICES[c.k] || 0))}</td><td><b>${fmt(c.per)}</b></td></tr>`; }).join('')}</table></div>`);
-    // 목장 발전
-    const ups = UPGRADES.map((u) => `${u.icon} ${u.name} ${upLevel(v, u.id)}/${u.prices.length}`).join(' · ');
-    body.insertAdjacentHTML('beforeend', `<div class="dim" style="margin-top:8px">목장 발전 (게시판 → 마을): ${ups}</div>`);
   }
   // 0.24: 명예 메달 교환 — 돈으로 살 수 없는 것
   renderMedal(body) {
@@ -1866,36 +1860,6 @@ export class UI {
       list.appendChild(row);
     }
     body.appendChild(list);
-    this.renderUpgrades(body);
-  }
-  // 0.25 목장 발전: 코인으로 사는 영구 강화
-  renderUpgrades(body) {
-    const g = this.g, v = g.village;
-    body.insertAdjacentHTML('beforeend', '<h3 class="part-h">🏗 목장 발전</h3><div class="dim">코인으로 목장을 영구히 좋게 만들어요. 목장 전체에 적용되고, 같이하기에서는 모두가 함께 누려요. 수입이 어떻게 바뀌는지는 <b>도감 → 수입</b>에서 봐요.</div>');
-    const list = document.createElement('div');
-    list.className = 'list two';
-    list.style.marginTop = '6px';
-    for (const u of UPGRADES) {
-      const lv = upLevel(v, u.id), max = u.prices.length, price = upNext(v, u.id);
-      const row = document.createElement('div');
-      row.className = 'row';
-      const dots = Array.from({ length: max }, (_, i) => (i < lv ? '●' : '○')).join('');
-      row.innerHTML = `<span class="grow"><b>${u.icon} ${esc(u.name)}</b> <span class="dim">${dots}</span><br><span class="dim">지금: ${u.fmt(u.eff[lv])}${price ? ` → 다음: <b>${u.fmt(u.eff[lv + 1])}</b>` : ' · <b>끝까지 올렸어요</b>'}</span></span>`;
-      const b = document.createElement('button');
-      b.className = 'px-btn small primary';
-      b.innerHTML = price ? `<span class="coin"></span>${price.toLocaleString()}` : '완성';
-      b.disabled = !price || g.coins < price;
-      b.dataset.up = u.id;
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        const r = await g.buyUpgrade(u.id);
-        if (r && !r.ok) this.toast(r.msg);
-        this.refresh();
-      });
-      row.appendChild(b);
-      list.appendChild(row);
-    }
-    body.appendChild(list);
   }
 
   // ───── 경매장 ─────
@@ -2091,7 +2055,7 @@ export class UI {
   renderListing(body) {
     const g = this.g, au = g.auction, s = this.sheet, an = g.animals;
     const hours = Math.round(AUCTION.LIST_TIME * 24);
-    body.insertAdjacentHTML('beforeend', `<div class="dim">내 동물을 경매에 올려요. <b>${hours}시간 뒤</b>에 마감하고, 팔리면 수수료 ${Math.round(upEff(g.village, 'fee') * 100)}%를 떼고 받아요. 아무도 최저가 이상을 부르지 않으면 돌아와요. 황금 이상 동물은 상점보다 훨씬 비싸게 팔려요. (한 번에 ${AUCTION.MAX_LIST}마리)</div>`);
+    body.insertAdjacentHTML('beforeend', `<div class="dim">내 동물을 경매에 올려요. <b>${hours}시간 뒤</b>에 마감하고, 팔리면 수수료 ${Math.round(AUCTION.FEE * 100)}%를 떼고 받아요. 아무도 최저가 이상을 부르지 않으면 돌아와요. 황금 이상 동물은 상점보다 훨씬 비싸게 팔려요. (한 번에 ${AUCTION.MAX_LIST}마리)</div>`);
     const mine = au.lots.filter((l) => l.src === 'mine');
     if (mine.length && g.mode !== 'single') body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-top:4px">우리 목장이 올린 동물이에요. 팔린 돈은 올린 사람이 받아요.</div>');
     if (mine.length) {
@@ -2490,8 +2454,7 @@ export class UI {
       <h3>🏅 명예 메달 (게시판 → 메달)</h3>
       <b>명예 메달</b>은 <b>대회에서만</b> 받아요 (1·2·3등): 품평회 동네 ${MEDAL.contest[0].join('·')} · 지역 ${MEDAL.contest[1].join('·')} · 전국 ${MEDAL.contest[2].join('·')} · 세계 ${MEDAL.contest[3].join('·')}개, 꾸미기 대회 ${MEDAL.fashion.join('·')}개, 기념 대회 ${MEDAL.event.join('·')}개. 메달은 팔 수 없고, <b>게시판 → 메달</b>에서 <b>돈으로 살 수 없는 것</b>과 바꿔요: 색 네잎클로버(황금·무지개·별빛) · <b>행운의 별가루</b>(다음 새끼에게 돌연변이가 아주 잘) · <b>은하수 별가루</b>(다음 새끼는 반드시 돌연변이) · 명예 메달 목걸이 · 황금 월계관 · 명예 망토 · 명예의 기념비 · <b>명예의 전당</b>, 그리고 <b>계절 한정</b>(봄 벚꽃 화관 · 여름 꽃 목걸이 · 가을 도토리 모자 · 겨울 털 귀마개).<br>
       별가루는 들고 다 자란 내 동물을 탭해 뿌려요. 짝 중 하나만 뿌려도 되고, 새끼를 낳으면 사라져요. 뿌린 동물을 보면 ✨ 표시가 떠요.
-      <h3>🏗 목장 발전 (게시판 → 마을)</h3>
-      코인으로 목장을 영구히 좋게 만들어요. 목장 전체에 적용되고 같이하기에서는 모두가 함께 누려요: ${UPGRADES.map((u) => `${u.icon} ${u.name}(${u.fmt(u.eff[u.eff.length - 1])}까지, ${u.prices.map((p) => p.toLocaleString()).join(' → ')}코인)`).join(' · ')}.<br>
+      <h3>📊 수입 확인 (도감 → 수입)</h3>
       <b>도감 → 수입</b>에서 동물 한 마리·밭 한 칸이 하루에 버는 돈과 <b>내 목장 하루 예상 수입</b>을 봐요.
       <h3>건축 · 시설</h3>
       상점 → 사기 → <b>건축</b>에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
@@ -2532,7 +2495,7 @@ export class UI {
       코인을 기부해 마을 건물을 지어요. 다 지으면 상점 옆에 생기고, 탭해서 열어요.<br>
       <b>경매장 섬</b>: <b>경매장 문</b>을 걸어서 지나가면 경매장 섬으로 순간 이동해요 (탭해서는 가지 않아요). 문 위 간판에 경매 중인 동물 수와 다음 마감까지 남은 시간이 떠요. 울타리 안에 오늘 경매에 나온 동물이 있고, 머리 위에 이름과 지금 값이 떠요. 동물을 탭하면 그 동물의 경매가 열려요. 가운데 <b>경매대</b>(경매사 두리)를 탭하면 의뢰·출품, 뒤쪽 <b>구름 문</b>을 걸어서 지나가면 집(경매장 문 앞)으로 돌아와요. 섬에는 값을 부르는 마을 사람 7명이 돌아다녀요. 누가 값을 부르면 그 동물 울타리 앞으로 가서 손을 들고 외쳐요.<br>
       <b>경매장</b>: 매일 아침 6시에 동물이 올라오고 정해진 시각에 마감해요. 가장 높은 값을 부른 사람이 가져가요. 다른 사람이 더 부르면 맡긴 돈은 돌려받아요. <b>자동 입찰</b>을 정해 두면 그 값까지 알아서 불러요. 숨은 유전자를 알 수 없는 '수수께끼' 동물도 있어요. ${AUCTION.SPECIAL_DAYS}일마다 황금 이상만 나오는 특별 경매가 열려요.<br>
-      · <b>의뢰</b>: 원하는 겉모습(과 능력)의 동물을 의뢰비를 내고 맡기면 며칠 뒤 경매에 올라와요. · <b>출품</b>: 내 동물을 최저가를 정해 올려요. 팔리면 수수료(처음 ${Math.round(AUCTION.FEE * 100)}%, 목장 발전 「경매장 단골」로 줄어요)를 떼요. 시작가와 마을 사람들이 부르는 값에는 <b>숨은 유전자</b>의 값도 들어가요(수수께끼 동물은 빼고).<br>
+      · <b>의뢰</b>: 원하는 겉모습(과 능력)의 동물을 의뢰비를 내고 맡기면 며칠 뒤 경매에 올라와요. · <b>출품</b>: 내 동물을 최저가를 정해 올려요. 팔리면 수수료(${Math.round(AUCTION.FEE * 100)}%)를 떼요. 시작가와 마을 사람들이 부르는 값에는 <b>숨은 유전자</b>의 값도 들어가요(수수께끼 동물은 빼고).<br>
       <b>섬 넓히기</b>: 섬 가장자리 옆면에 <b>흙</b>을 붙여 놓으면 땅이 넓어져요. 풀 옆에 놓은 흙은 시간이 지나면 풀이 돼요. 흙은 상점 → 건축에서 16개씩 사요. 세계는 고향섬에서 사방으로 약 250칸까지 넓힐 수 있어요.<br>
       <b>방앗간</b>은 0.20에서, <b>사료 · 케이크</b>는 0.21에서 없어졌어요.<br>
       <h3>유전과 품종 개량</h3>
