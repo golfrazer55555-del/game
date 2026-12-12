@@ -1,6 +1,6 @@
 {
   "name": "cloud-isle-ranch",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "description": "구름섬 목장: 하늘섬 개척 + 품종 개량 1인칭 복셀 목장 게임",
   "type": "module",

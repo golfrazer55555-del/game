@@ -2,7 +2,7 @@
 import { ITEMS, HOTBAR } from './items.js';
 import { THEMES, orderText, fits, contestScore, EVENT_PRIZE } from './board.js';
 import { itemIcon } from './atlas.js';
-import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST } from './config.js';
+import { PRICES, SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, BAG, RECIPES, TIME, ANIMAL, BOARD, CONTEST_TIERS, VILLAGE, AUCTION, CLOVER_COST, MEDAL } from './config.js';
 import { SPECIES, TRAITS, allPhenotypes, stars, carriers, LOCI, RARE_NAME, phenotype, expressed, CLOVER4, mutOdds, cloverChance, babyMutChance } from './genetics.js';
 import { MUTANTS, MUTANT, swatchCSS, css } from './mutants.js';
 import { WEAR, WEAR_SLOTS, PALETTE } from './wear.js';
@@ -151,6 +151,7 @@ const QUICK_HELP = {
   'board/orders': '마을 사람들의 주문이에요. 작물·생산물을 모아 건네면 코인을 받아요. 기념일에는 <b>기념일 주문</b>이 맨 위에 붙어요. 아래 <b>하늘 배달</b>은 구름 농사선을 타고 하늘의 작은 배달 섬에 내려앉으면 건네져요.',
   'menu/backup': '목장 전체를 파일 하나로 만들어 두었다가 다시 불러와요. 폰을 바꾸거나 앱을 지우기 전에 만들어 두세요. 불러오기는 혼자 하기에서만 돼요.',
   'board/contest': '기념일에는 맨 위에 <b>기념 대회</b>(어떤 동물이든, 참가비 없음)가 열려요. 1등은 <b>🏆 기념 트로피</b>를 받고, 맨 아래 <b>기념 대회 기록</b>에 남아요. <b>품평회</b>: 주제에 맞는 동물을 내보내 등수를 받아요. 1등을 하면 다음 단계가 열려요. <b>꾸미기 대회</b>는 며칠마다 열리고, 주제에 어울리게 입힐수록 점수가 높아요.',
+  'board/medal': '주문·하늘 배달·대회에서 받은 <b>🏅 명예 메달</b>을 돈으로 살 수 없는 것과 바꿔요. <b>별가루</b>는 들고 다 자란 동물을 탭해 뿌리면 그 동물의 다음 새끼에게 돌연변이가 잘 생겨요 (은하수 별가루는 반드시).',
   'board/village': '코인을 기부해 마을 건물(경매장)을 지어요. 조금씩 나눠 내도 돼요. 다 지으면 <b>경매장 문</b>이 생겨요. 걸어서 지나가면 경매장 섬으로 가요.',
   'auction/lots': '마을 사람들이 내놓은 동물에 값을 불러요. 마감 때 가장 높게 부른 사람이 가져가요. 섬의 울타리에서 동물을 직접 보고 탭해도 열려요.',
   'auction/request': '원하는 동물을 의뢰하면 며칠 뒤 경매에 올라와요.',
@@ -628,7 +629,7 @@ export class UI {
       lan: { title: '같이하기', tabs: [['lan', '같이하기']] },
       help: { title: '도움말', tabs: [['help', '도움말']] },
       name: { title: '이름표', tabs: [['name', '이름 짓기']] },
-      board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '대회'], ['village', '마을']] },
+      board: { title: '게시판', tabs: [['orders', '주문'], ['contest', '대회'], ['medal', '🏅 메달'], ['village', '마을']] },
       chest: { title: '상자', tabs: [['chest', '상자']] },
       auction: { title: '경매장', tabs: [['lots', '경매'], ['request', '의뢰'], ['listing', '출품']] },
       kitchen: { title: '조리대', tabs: [['kitchen', '요리']] },
@@ -742,7 +743,7 @@ export class UI {
     const fn = {
       name: this.renderName, items: this.renderItems, gift: this.renderGift, clover: this.renderClover, craft: this.renderCraft, sell: this.renderSell, animals: this.renderAnimals, buy: this.renderShop, dex: this.renderDex, mine: this.renderMine,
       menu: this.renderMenu, backup: this.renderBackup, help: this.renderHelp, orders: this.renderOrders, contest: this.renderContests, fashion: this.renderFashion, chest: this.renderChest, build: this.renderBuild, facility: this.renderFacility, machine: this.renderMachine, pet: this.renderPet, decor: this.renderDecor, wear: this.renderWear, dog: this.renderDog,
-      village: this.renderVillage, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
+      village: this.renderVillage, medal: this.renderMedal, lots: this.renderLots, request: this.renderRequest, listing: this.renderListing, kitchen: this.renderKitchen, fishlog: this.renderFishLog, guide: this.renderGuide, album: this.renderAlbum,
       lan: this.renderLan, room: this.renderRoom, devlogin: this.renderDevLogin, dev: this.renderDev,
     }[s.tab];
     fn.call(this, body);
@@ -893,7 +894,7 @@ export class UI {
       const it = ITEMS[p.id];
       const price = PRICES[p.id];
       const w = WEAR[p.id];
-      const tags = w ? `<div class="bag-tags"><span>입는 자리: <b>${WEAR_SLOTS[w.slot]}</b></span><span>${w.dye ? '물들이기 <b>가능</b> (12색)' : '물들이기 안 돼요'}</span>${w.unique ? '<span class="gm-uniq">★ 꾸미기 대회 상품 · 돈으로 살 수 없어요</span>' : ''}</div>` : '';
+      const tags = w ? `<div class="bag-tags"><span>입는 자리: <b>${WEAR_SLOTS[w.slot]}</b></span><span>${w.dye ? '물들이기 <b>가능</b> (12색)' : '물들이기 안 돼요'}</span>${w.unique ? `<span class="gm-uniq">★ ${w.medal ? '명예 메달 교환품' : '꾸미기 대회 상품'} · 돈으로 살 수 없어요</span>` : ''}</div>` : '';
       right.innerHTML = `<div class="row"><span class="grow"><b>${esc(it.name)}</b> × ${p.n}<br><span class="dim">${esc(it.desc || describe(p.id))}</span>${tags}${price ? `<br><span class="coin"></span>${price}코인에 팔려요` : (w && w.unique) || it.unique ? `${it.unique && !w ? '<div class="bag-tags"><span class="gm-uniq">★ 보상 장식 · 돈으로 살 수 없어요</span></div>' : ''}<span class="dim">팔 수 없어요</span>` : ''}</span></div>`;
       right.querySelector('.row').prepend(iconCanvas(p.id));
     } else right.innerHTML = '<div class="dim">빈 칸</div>';
@@ -907,14 +908,15 @@ export class UI {
     const recipes = RECIPES.filter((r) => (only ? r.req === only : !r.req));
     let made = 0;
     for (const r of recipes) {
-      const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n) && (!r.req || r.req === 'kitchen' || r.req === 'clover' || this.g.village.built[r.req]);
+      const ok = Object.entries(r.need).every(([k, n]) => this.g.countNeed(k) >= n) && (!r.req || r.req === 'kitchen' || r.req === 'clover' || r.req === 'medal' || this.g.village.built[r.req]);
       const row = document.createElement('div');
       row.className = 'row';
       row.appendChild(iconCanvas(r.out));
       const need = () => Object.entries(r.need).map(([k, n]) => `${k === 'wool' ? '양털(아무 색)' : k === 'fish' ? '물고기(아무거나)' : ITEMS[k].name} ${n}개 (가진 것 ${this.g.countNeed(k)})`).join(', ');
       row.insertAdjacentHTML('beforeend', `<span class="grow"><b>${ITEMS[r.out].name} ${r.n}개</b><br><span class="dim need">${need()}</span>${only && !brief ? `<br><span class="dim">${esc(ITEMS[r.out].desc || '')}</span>` : ''}</span>`);
       const b = document.createElement('button');
-      b.className = 'px-btn small green'; b.textContent = '만들기'; b.disabled = !ok;
+      const verb = only === 'medal' ? '바꾸기' : '만들기';
+      b.className = 'px-btn small green'; b.textContent = verb; b.disabled = !ok;
       b.title = '꾹 누르고 있으면 계속 만들어요';
       b.dataset.out = r.out;
       // 꾹 누르면 재료가 떨어질 때까지 계속 만든다 (손을 떼면 멈춤). 누르는 동안에는 창을 다시 그리지 않고 글자만 고친다
@@ -923,7 +925,7 @@ export class UI {
         const res = await this.g.craft(r);
         if (!res) return false;
         made++;
-        b.textContent = `만들기 ×${made}`;
+        b.textContent = `${verb} ×${made}`;
         row.querySelector('.need').textContent = need();
         return true;
       }, () => { made = 0; this.refresh(); });
@@ -941,8 +943,17 @@ export class UI {
     else body.insertAdjacentHTML('beforeend', `<div class="dim" style="margin-bottom:6px">밭에서 기른 <b>클로버</b> ${CLOVER_COST}개를 <b>네잎클로버</b> 1개로 바꿔요. 네잎클로버를 먹이고 짝지으면 새끼에게 돌연변이가 잘 생겨요. <b>황금 네잎클로버</b> 같은 색 네잎클로버는 바꿀 수 없고, 그 색 <b>토끼</b>만 찾아 와요. 가진 클로버: <b>${have}개</b></div>`);
     this.renderCraft(body, 'clover', brief);
   }
+  // 0.24: 명예 메달 교환 — 돈으로 살 수 없는 것
+  renderMedal(body) {
+    const have = this.g.inv.count('medal');
+    const c = MEDAL.contest;
+    body.insertAdjacentHTML('beforeend', `<div class="dim" style="margin-bottom:6px">가진 명예 메달: <b style="color:#ffe066">🏅 ${have}개</b><br>
+      주문 ${MEDAL.order}개 (기념일 주문 ${MEDAL.eventOrder}개) · 하늘 배달 ${MEDAL.sky}개 · 품평회 1등 동네 ${c[0][0]} / 지역 ${c[1][0]} / 전국 ${c[2][0]}개 · 꾸미기 대회 1등 ${MEDAL.fashion[0]}개 · 기념 대회 1등 ${MEDAL.event[0]}개.<br>
+      메달로는 <b>돈으로 살 수 없는 것</b>을 받아요. 별가루를 동물에게 뿌리면 다음 새끼에게 돌연변이가 잘 생겨요.</div>`);
+    this.renderCraft(body, 'medal');
+  }
   renderKitchen(body) {
-    body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-bottom:6px">낚은 물고기와 목장의 달걀·우유·당근으로 요리해요. 요리를 들고 탭하면 <b>먹어요</b>: 잠깐 <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚여요)이나 <b>빠른 걸음</b>이 생겨요. 팔면 재료보다 훨씬 비싸요.</div>');
+    body.insertAdjacentHTML('beforeend', '<div class="dim" style="margin-bottom:6px">낚은 물고기와 목장의 달걀·우유·당근으로 요리해요. 요리를 들고 탭하면 <b>먹어요</b>: 잠깐 <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚여요)이나 <b>빠른 걸음</b>이 생겨요. 팔면 재료보다 조금 비싸요.</div>');
     this.renderCraft(body, 'kitchen');
   }
   // 유전 안내: 그림으로 보는 유전 규칙 (닭을 예로)
@@ -1614,7 +1625,7 @@ export class UI {
         if (!confirm(`${j(a.name, '을/를')} ${c.name} 기념 대회에 내보낼까요? (${sc}점, 예상 ${place}등)\n한 번만 나갈 수 있어요.`)) return;
         b.disabled = true;
         const res = await g.enterEvent(a);
-        if (res) this.toast(`${c.icon} ${c.name} 기념 대회: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · 상금 ${res.reward.coins.toLocaleString()}코인${res.reward.items.clover4 ? ` + 네잎클로버 ${res.reward.items.clover4}` : ''}${Object.keys(res.reward.items).filter((k) => k === 'event_trophy' || k.startsWith('trophy_')).map((k) => ` + 🏆 ${ITEMS[k].name} (가방에 넣었어요)`).join('')}`, res.place === 1 ? 'gold' : 'good', 6);
+        if (res) this.toast(`${c.icon} ${c.name} 기념 대회: ${res.place <= 3 ? ['🥇 1등!', '🥈 2등!', '🥉 3등!'][res.place - 1] : res.place + '등'} ${res.score}점 · 상금 ${res.reward.coins.toLocaleString()}코인${res.reward.items.clover4 ? ` + 네잎클로버 ${res.reward.items.clover4}` : ''}${res.reward.items.medal ? ` + 🏅 메달 ${res.reward.items.medal}` : ''}${Object.keys(res.reward.items).filter((k) => k === 'event_trophy' || k.startsWith('trophy_')).map((k) => ` + 🏆 ${ITEMS[k].name} (가방에 넣었어요)`).join('')}`, res.place === 1 ? 'gold' : 'good', 6);
         if (this.sheet) this.refresh();
       });
       row.appendChild(b);
@@ -2367,7 +2378,7 @@ export class UI {
       괭이로 풀밭을 갈고 → 씨앗을 심고 → 물뿌리개로 물을 줍니다. <b>젖은 밭에서만</b> 자라고, 하루가 지나면 말라요.<br>
       다 자란 작물(밀은 노랗게, 당근은 주황 뿌리, 클로버는 꽃)을 탭하면 거둡니다.<br>
       <b>계절 작물</b>(상점 → 사기 → 씨앗·도구 맨 위, 그 계절에만 팔아요): 🌸봄 <b>완두콩 · 양배추</b> · ☀️여름 <b>수박 · 옥수수</b> · 🍁가을 <b>고구마 · 배추</b> · ❄️겨울 <b>시금치 · 무</b>. 하늘이 뚫린 밭에서는 <b>그 계절에만</b> 자라고, 계절이 지나면 멈춰요. 블록 지붕 아래(온실)에서는 언제나 자라요. 밀·당근·클로버는 사계절 내내 자라요.<br>
-      계절 작물로 조리대에서 완두콩밥·양배추 샐러드·수박화채·버터 옥수수·고구마 맛탕·김치(배추+무)·시금치나물·뭇국을 만들어요. 거둔 작물은 오래 두어도 상하지 않으니 철이 지나도 요리할 수 있어요.
+      계절 작물로 조리대에서 양배추 샐러드·수박화채·버터 옥수수·김치(배추+무)·시금치나물·뭇국을 만들어요. 거둔 작물은 오래 두어도 상하지 않으니 철이 지나도 요리할 수 있어요.
       <h3>동물</h3>
       야생 동물은 좋아하는 먹이로 길들여요: <b>닭 → 밀 씨앗 · 양 → 클로버 · 소 → 당근 · 돼지 → 사과 · 토끼 → 당근 · 오리 → 빵</b>.<br>
       사과는 나뭇잎(특히 과수원섬의 사과나무)을 캐면 나오고, 사과나무 아래에 가끔 떨어져요. 빵은 밀 3개로 만들어요.<br>
@@ -2385,9 +2396,12 @@ export class UI {
       <b>동물 찾기</b>: 도감 → 내 동물에서 '찾기'를 누르면 나침반에 ♥로 표시돼요.
       <h3>게시판 (주문 · 대회)</h3>
       상점 옆 게시판에는 마을 사람들의 <b>주문</b>이 3개씩 걸려요. 작물·생산물을 모아 건네면 보상을 받아요 (그 계절 작물도 주문해요). 들어준 자리에는 다음 날 아침에 새 주문이 와요.<br>
-      <b>기념일</b>에는 사흘 동안 <b>기념일 주문</b>(보상이 크고 네잎클로버도)과 <b>기념 대회</b>(어떤 동물이든 한 마리, 참가비 없음, 1등 3,000코인)가 열려요.<br>
+      <b>기념일</b>에는 사흘 동안 <b>기념일 주문</b>(보상이 크고 네잎클로버도)과 <b>기념 대회</b>(어떤 동물이든 한 마리, 참가비 없음, 1등 ${EVENT_PRIZE[0][0].toLocaleString()}코인 + 행사 트로피)가 열려요.<br>
       <b>품평회</b>는 사흘마다 주제(크기·생산량·온순함·아름다움)와 동물이 바뀌어요. 한 번 내보낼 수 있고, 동물은 그대로 남아요. 이길수록 다른 목장도 강해져요.<br>
       품평회는 <b>동네 → 지역 → 전국</b> 세 등급이에요. 아래 등급에서 1등을 하면 다음 등급이 열려요. 지역(참가비 ${CONTEST_TIERS[1].fee})·전국(참가비 ${CONTEST_TIERS[2].fee}) 품평회는 상대가 강한 대신 상금이 커요.
+      <h3>🏅 명예 메달 (게시판 → 메달)</h3>
+      주문 ${MEDAL.order}개(기념일 주문 ${MEDAL.eventOrder}개) · 하늘 배달 ${MEDAL.sky}개 · 품평회 1등(동네 ${MEDAL.contest[0][0]} · 지역 ${MEDAL.contest[1][0]} · 전국 ${MEDAL.contest[2][0]}개) · 꾸미기 대회 1등 ${MEDAL.fashion[0]}개 · 기념 대회 1등 ${MEDAL.event[0]}개의 <b>명예 메달</b>을 받아요. 메달은 팔 수 없고, <b>게시판 → 메달</b>에서 <b>돈으로 살 수 없는 것</b>과 바꿔요: 황금 네잎클로버 · <b>행운의 별가루</b>(다음 새끼에게 돌연변이가 아주 잘) · 명예 메달 목걸이 · 황금 월계관 · <b>은하수 별가루</b>(다음 새끼는 반드시 돌연변이) · 명예의 기념비.<br>
+      별가루는 들고 다 자란 내 동물을 탭해 뿌려요. 짝 중 하나만 뿌려도 되고, 새끼를 낳으면 사라져요. 뿌린 동물을 보면 ✨ 표시가 떠요.
       <h3>건축 · 시설</h3>
       상점 → 사기 → <b>건축</b>에서 유리·문·반 블록·랜턴·화분을 살 수 있어요(문·반 블록·유리는 만들 수도 있어요). <b>문</b>은 탭하면 열리고 닫혀요. 닫힌 문은 동물이 못 지나가요. 랜턴은 밤에도 밝아요. 양털 2개로 <b>양털 블록</b>을 만들어요.<br>
       <b>시설</b> 탭: <b>스프링클러</b>(둘레 5×5 밭이 늘 젖음) · <b>자동 급식기</b>(먹이를 넣어 두면 둘레 ${8}칸 여물통을 채움) · <b>육아방</b>(둘레 새끼가 두 배 빨리 자람) · <b>생산물 수거함</b>(둘레 바닥에 떨어진 생산물을 모음) · <b>자동 수확기</b>(둘레 9×9칸 다 자란 작물을 거두어 모으고 다시 심음) · <b>가방 늘리기</b>(${BAG.STEP}칸씩, ${BAG.PRICES.length}단계).<br>
@@ -2414,7 +2428,7 @@ export class UI {
       <h3>낚시 · 요리</h3>
       <b>낚싯대</b>(상점)를 들고 물을 탭하면 찌를 던져요. 찌가 잠기고 <b>!</b>가 뜨면 얼른 탭! 메기·별빛 물고기는 <b>밤</b>에만, 무지개송어는 <b>비</b> 올 때만, 황금잉어는 아주 드물게 낚여요. <b>계절 물고기</b>: 봄 쏘가리·벚꽃 송어 · 여름 은어·장어(밤) · 가을 연어·단풍 잉어 · 겨울 빙어·얼음 송어. 도감 → 물고기에서 낚은 것을 봐요.<br>
       <b>얼음낚시</b>(겨울): 연못이 얼어 위를 걸을 수 있어요. 낚싯대로 얼음을 탭하면 <b>구멍</b>을 뚫고, 한 번 더 탭하면 구멍으로 찌를 내려요. 겨울 물고기가 더 잘 물고, 얼음낚시로만 <b>산천어</b>가 낚여요. 구멍은 하루 뒤 다시 얼어요.<br>
-      <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
+      <b>조리대</b>(상점, 또는 판자 6 + 돌 3)를 놓고 탭하면 요리해요. 요리는 재료보다 조금 비싸게 팔리고, 들고 탭하면 먹어요: <b>낚시 기운</b>(입질이 빠르고 귀한 물고기가 잘 낚임 — 생선구이·매운탕) · <b>빠른 걸음</b>(당근 수프·오믈렛). 남은 시간은 왼쪽 위에 보여요.
       <h3>감정 표현</h3>
       오른쪽 위 <b>표현</b>(PC: V 다음 1~9 · 0 · - · =)에서 손 흔들기·박수·하트·춤·웃음·놀람·궁금·잘 자와 포즈(브이·만세·인사·앉기)를 골라요. 같이하기에서는 모두에게 보이고, 가까운 길들인 동물이 반가워해요.<br>
       <b>기념사진</b>: 표현 창에서 <b>기념사진</b>을 누르고(PC: V 다음 P) 표현이나 포즈를 고르면(PC: N은 표현 없이), 사진기가 앞에서 나를 비추고 셋·둘·하나 뒤 그 모습을 찍어요. 찍은 사진에 <b>테두리</b>(띠·없음·나무·구름·꽃·즉석 사진)와 <b>날짜 도장</b>을 고를 수 있어요. <b>폰에 저장</b>을 누르면 휴대폰은 사진 앱의 「구름섬 목장」 폴더에, PC는 내려받기 폴더에 저장돼요.<br>

@@ -1,6 +1,6 @@
 // 게시판: 마을 사람들의 주문과 품평회 (그래픽과 무관한 순수 로직)
 import { SPECIES, TRAITS, PRODUCE, productOf, allPhenotypes, stars, VARIANT } from './genetics.js';
-import { PRICES, ANIMAL, BOARD, CONTEST_TIERS } from './config.js';
+import { PRICES, ANIMAL, BOARD, CONTEST_TIERS, MEDAL } from './config.js';
 import { ITEMS } from './items.js';
 import { pick, clamp } from './util.js';
 import { SEASON_CROPS, SEASONS, EVENT_DAYS } from './season.js';
@@ -61,7 +61,7 @@ export function makeEventOrder(ev, key, day, id) {
     reward: Math.round((PRICES[item] || 5) * n * 3 + 200), extra: { clover4: 2 } };
 }
 // 0.21: 기념일 대회 — 아무 종이나 한 마리, 참가비 없음
-export const EVENT_PRIZE = [[3000, 3], [1500, 1], [700, 0]];
+export const EVENT_PRIZE = [[1500, 3], [700, 1], [300, 0]]; // 0.24: 줄였다 (1등은 행사 트로피가 큰 상)
 export const EVENT_LOG_MAX = 40; // 0.22: 남겨 두는 기념 대회 기록 수
 export function makeEventContest(ev, key, day, r) {
   const theme = pick(r, Object.keys(THEMES));
@@ -124,7 +124,14 @@ export function makeContest(period, info, r, level, tier = 0) {
   return { period, species: sp, theme, rivals, entered: null, tier };
 }
 
+// 0.24: 품평회 상에 명예 메달을 더한다
 export function contestReward(place, level, tier = 0) {
+  const rw = contestPrize(place, level, tier);
+  const md = (MEDAL.contest[tier] || [])[place - 1];
+  if (md) rw.items.medal = md;
+  return rw;
+}
+function contestPrize(place, level, tier) {
   const prize = CONTEST_TIERS[tier].prize;
   if (prize) {
     const p = prize[place - 1];
@@ -221,6 +228,7 @@ export class Board {
     const reward = p ? { coins: p[0], items: p[1] ? { clover4: p[1] } : {} } : { coins: 100, items: {} };
     c.entered = { id: a.id, name: a.name, label: a.ph.label, score, place, species: a.species };
     // 0.22: 기념 대회 기록 (1등이면 기념 트로피)
+    if (MEDAL.event[place - 1]) reward.items.medal = MEDAL.event[place - 1];
     if (place === 1) reward.items[ITEMS['trophy_' + c.ev] ? 'trophy_' + c.ev : 'event_trophy'] = 1; // 0.23: 행사마다 다른 모양
     this.evWins.unshift({ key: c.key, ev: c.ev, name: c.name, icon: c.icon, theme: c.theme, place, animal: a.name, label: a.ph.label, species: a.species, score });
     if (this.evWins.length > EVENT_LOG_MAX) this.evWins.length = EVENT_LOG_MAX;

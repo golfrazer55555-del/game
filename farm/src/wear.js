@@ -28,6 +28,9 @@ export const WEAR = {
   balloons: { slot: 'back', name: '풍선 다발', unique: true, c: 8, desc: '생일 잔치 꾸미기 대회 우승 상품. 등에 매단 알록달록 풍선.' },
   butterfly_wings: { slot: 'back', name: '나비 날개', unique: true, c: 7, desc: '봄 소풍 꾸미기 대회 우승 상품. 보랏빛 나비 날개.' },
   snow_cape: { slot: 'back', name: '눈꽃 망토', unique: true, c: 5, desc: '겨울 눈꽃 꾸미기 대회 우승 상품. 눈송이가 반짝이는 망토.' },
+  // ── 0.24: 명예 메달로 바꾸는 것 (돈으로 살 수 없어요) ──
+  laurel: { slot: 'head', name: '황금 월계관', unique: true, medal: true, c: 4, desc: '명예 메달로 받는 월계관. 초록 잎 사이로 금빛 열매가 반짝여요.' },
+  medal_ribbon: { slot: 'neck', name: '명예 메달 목걸이', unique: true, medal: true, c: 2, desc: '명예 메달로 받는 목걸이. 빨강·파랑 리본에 커다란 금메달.' },
   gold_boots: { slot: 'feet', name: '황금 장화', unique: true, c: 2, desc: '목장 일꾼 꾸미기 대회 우승 상품. 번쩍이는 황금 장화.' },
 };
 export const WEAR_SLOTS = { head: '머리', neck: '목', back: '등', feet: '발' };
@@ -120,6 +123,15 @@ export function wearHead(id, species, box, dye) {
     for (const k of [-0.3, 0, 0.3]) box(0.03, 0.082, w * 0.91, k * w, t + 0.09, z, 0x2c7a34);
     box(w * 0.76, 0.03, w * 0.76, 0, t + 0.145, z, 0xe84a5a);
     for (const [px, pz] of [[-0.2, -0.15], [0.15, -0.2], [0.05, 0.15], [-0.15, 0.2], [0.22, 0.1]]) box(0.025, 0.012, 0.035, px * w, t + 0.165, z + pz * w, 0x222222);
+  } else if (id === 'laurel') {
+    // 0.24 황금 월계관: 초록 잎 고리 + 금빛 열매, 앞에 작은 금 매듭
+    const r = Math.max(0.1, w * 0.46), y = t + 0.04, leaf = 0x3f9a4a, leafL = 0x6cc45a, berry = 0xf2c230;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, px = Math.cos(a) * r, pz = Math.sin(a) * r;
+      box(0.06, 0.05, 0.06, px, y + (i % 2) * 0.02, z + pz, i % 2 ? leafL : leaf);
+      if (i % 3 === 0) box(0.035, 0.035, 0.035, px * 1.08, y + 0.05, z + pz * 1.08, berry);
+    }
+    box(0.08, 0.05, 0.03, 0, y + 0.01, z + r + 0.02, GOLD);
   } else if (id === 'halo') {
     const r = Math.max(0.1, w * 0.42), y = t + 0.16, th = 0.035;
     box(r * 2, th, th, 0, y, z - r, 0xffe680); box(r * 2, th, th, 0, y, z + r, 0xffe680);
@@ -145,6 +157,15 @@ export function wearNeck(id, species, sheared, box, dye) {
     box(s * 0.26, s * 0.26, 0.05, 0, y, z + 0.06, shade(c, 0.75));
     box(s * 0.42, s * 0.42, 0.04, -s * 0.32, y, z + 0.055, c);
     box(s * 0.42, s * 0.42, 0.04, s * 0.32, y, z + 0.055, c);
+  } else if (id === 'medal_ribbon') {
+    // 0.24 명예 메달 목걸이: 빨강·파랑 리본 + 큰 금메달
+    band(0xd83a3a);
+    const s = Math.max(0.09, w * 0.32);
+    box(s * 0.32, s * 0.7, 0.03, -s * 0.2, y - s * 0.35, z + 0.06, 0x3a6ae0);
+    box(s * 0.32, s * 0.7, 0.03, s * 0.2, y - s * 0.35, z + 0.06, 0xd83a3a);
+    box(s, s, 0.04, 0, y - s * 0.95, z + 0.07, GOLD);
+    box(s * 0.6, s * 0.6, 0.042, 0, y - s * 0.95, z + 0.075, GOLD_D);
+    box(s * 0.25, s * 0.25, 0.044, 0, y - s * 0.95, z + 0.08, 0xfff0a0);
   } else if (id === 'bell') {
     band(m ?? 0x8a5a34);
     const s = Math.max(0.07, w * 0.26);

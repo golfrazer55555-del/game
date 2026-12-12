@@ -37,7 +37,7 @@ export function makeSky(r, id, home = [64, 64], season = null) {
   x = Math.max(-WORLD.OX + 8, Math.min(WORLD.SX - WORLD.OX - 9, x)); z = Math.max(-WORLD.OZ + 8, Math.min(WORLD.SZ - WORLD.OZ - 9, z));
   const y = SKY.Y[0] + Math.floor(r() * (SKY.Y[1] - SKY.Y[0] + 1));
   const dist = Math.hypot(x - home[0], z - home[1]);
-  const reward = Math.round((PRICES[item] * n * 2.5 + 150 + dist * 4) / 10) * 10;
+  const reward = Math.round((PRICES[item] * n * 3.5 + 250 + dist * 6) / 10) * 10;
   const extra = r() < 0.3 ? { clover4: 1 } : {};
   return { id, place: PLACES[k], who: WHO[k], item, n, pos: [x + 0.5, y + 0.5, z + 0.5], reward, extra, done: false };
 }

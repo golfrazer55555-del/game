@@ -276,6 +276,24 @@ export function decorModel(kind, rot) {
     const top = new THREE.Group(); top.position.y = 1.14; root.add(top);
     S.top(top, mat, box);
     o.anim = (t) => { top.rotation.y = t * (S.spin ?? 1.2); top.position.y = 1.14 + Math.sin(t * 2) * 0.03; };
+  } else if (kind === 'honor') {
+    // 0.24 명예의 기념비: 돌 받침 위 대리석 기둥, 빨강·파랑 리본에 매달린 큰 금메달이 천천히 돈다
+    const marble = mat(0xe8e6e0), marbleD = mat(0xbfbcb4), gold = mat(0xf2c33a), goldD = mat(0xb8860b), shine = mat(0xfff2b0, true);
+    box(root, 0.86, 0.06, 0.86, marbleD, 0, 0.4, 0);
+    box(root, 0.3, 0.5, 0.3, marble, 0, 0.68, 0);
+    box(root, 0.42, 0.06, 0.42, marbleD, 0, 0.95, 0);
+    const md = new THREE.Group(); md.position.y = 1.55; root.add(md);
+    box(md, 0.12, 0.4, 0.04, mat(0x3a6ae0), -0.08, 0.24, 0);
+    box(md, 0.12, 0.4, 0.04, mat(0xd83a3a), 0.08, 0.24, 0);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 20), gold);
+    disc.rotation.x = Math.PI / 2; md.add(disc);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.035, 6, 20), goldD); md.add(rim);
+    for (const s of [-1, 1]) { const st = new THREE.Mesh(starGeo(0.17, 0.04), shine); st.position.z = s * 0.05; md.add(st); }
+    const sp = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), shine); root.add(m); return m; });
+    o.anim = (t) => {
+      md.rotation.y = t * 0.7; md.position.y = 1.55 + Math.sin(t * 1.5) * 0.05;
+      sp.forEach((m, i) => { const a = t * 1.1 + (i / 4) * Math.PI * 2; m.position.set(Math.cos(a) * 0.55, 1.4 + Math.sin(t * 2 + i) * 0.15, Math.sin(a) * 0.55); m.rotation.y = t * 3; });
+    };
   } else if (kind === 'trophy') {
     // 도감 황금 트로피: 받침 위 큰 황금 컵, 손잡이 둘, 위에서 도는 별, 둘레를 도는 동물 색 구슬
     const gold = mat(0xf2c33a), goldD = mat(0xc89418), shine = mat(0xfff2b0, true), star = mat(0xfff0a0, true);

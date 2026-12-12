@@ -73,5 +73,5 @@ test('클로버 교환: 클로버 → 네잎클로버만 (0.12), 팔아서 남�
   assert.equal(ex[0].out, 'clover4');
   assert.deepEqual(ex[0].need, { clover: CLOVER_COST });
   assert.ok(CLOVER_COST * PRICES.clover >= PRICES.clover4);
-  for (const m of MUTANTS) assert.ok(!RECIPES.some((r) => r.out === `clover4_${m.v}`), m.v);
+  for (const m of MUTANTS) assert.ok(!RECIPES.some((r) => r.out === `clover4_${m.v}` && r.req !== 'medal'), m.v); // 0.24: 메달 교환은 따로
 });

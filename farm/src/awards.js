@@ -5,7 +5,7 @@ import { THEME_IDS, THEMES as FASHION_THEMES } from './fashion.js';
 
 // 돈으로 살 수 없는 보상 장식 (떨어뜨려 섬 밖으로 빠져도 되돌아온다)
 import { EV_TROPHY } from './blocks.js';
-export const AWARD_DECOR = ['dex_trophy', 'fish_fountain', 'star_stage', 'event_trophy', ...EV_TROPHY.map((e) => 'trophy_' + e)];
+export const AWARD_DECOR = ['honor_monument', 'dex_trophy', 'fish_fountain', 'star_stage', 'event_trophy', ...EV_TROPHY.map((e) => 'trophy_' + e)];
 
 // key: stats.awards에 적는 이름 · prog(g) → [모은 수, 모두] · reward: { coins, items }
 export const AWARDS = [

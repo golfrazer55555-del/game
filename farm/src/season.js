@@ -39,13 +39,13 @@ export const EVENT_DAYS = 3;
 // pack: 상점 [개수, 값], yield: [기본 개수, 하나 더 나올 확률, 씨앗 개수]
 export const SEASON_CROPS = {
   pea: { season: 'spring', n: '완두콩', stage: 45, price: 6, seed: 'seed_pea', seedN: '완두콩 씨앗', pack: [5, 20], yield: [3, 0.4, 1], col: 0x78c050, desc: '봄에 자라는 동글동글 완두콩.' },
-  cabbage: { season: 'spring', n: '양배추', stage: 60, price: 16, seed: 'seed_cabbage', seedN: '양배추 씨앗', pack: [5, 40], yield: [1, 0.3, 1], col: 0xa8d878, desc: '봄 양배추. 아삭하고 달아요.' },
-  watermelon: { season: 'summer', n: '수박', stage: 80, price: 24, seed: 'seed_watermelon', seedN: '수박씨', pack: [3, 45], yield: [1, 0, 2], col: 0x2e8a3a, desc: '여름의 맛, 커다란 수박. 오래 자라는 만큼 비싸요.' },
+  cabbage: { season: 'spring', n: '양배추', stage: 60, price: 18, seed: 'seed_cabbage', seedN: '양배추 씨앗', pack: [5, 40], yield: [1, 0.3, 1], col: 0xa8d878, desc: '봄 양배추. 아삭하고 달아요.' },
+  watermelon: { season: 'summer', n: '수박', stage: 80, price: 32, seed: 'seed_watermelon', seedN: '수박씨', pack: [3, 45], yield: [1, 0, 2], col: 0x2e8a3a, desc: '여름의 맛, 커다란 수박. 오래 자라는 만큼 비싸요.' },
   corn: { season: 'summer', n: '옥수수', stage: 50, price: 7, seed: 'seed_corn', seedN: '옥수수 씨앗', pack: [5, 24], yield: [2, 0.5, 1], col: 0xf0c840, desc: '키 큰 여름 옥수수.' },
   sweetpotato: { season: 'autumn', n: '고구마', stage: 55, price: 7, seed: null, pack: [3, 18], yield: [2, 0.6, 0], col: 0xa0405a, desc: '가을 고구마. 그대로 심으면 다시 자라요.' },
   napa: { season: 'autumn', n: '배추', stage: 65, price: 18, seed: 'seed_napa', seedN: '배추 씨앗', pack: [5, 45], yield: [1, 0.2, 1], col: 0xd8e8a0, desc: '김장철 배추. 김치를 담가요.' },
   spinach: { season: 'winter', n: '시금치', stage: 40, price: 5, seed: 'seed_spinach', seedN: '시금치 씨앗', pack: [5, 16], yield: [3, 0.3, 1], col: 0x2e7a34, desc: '추위에 강한 겨울 시금치.' },
-  radish: { season: 'winter', n: '무', stage: 55, price: 9, seed: 'seed_radish', seedN: '무 씨앗', pack: [5, 28], yield: [1, 0.5, 1], col: 0xf2f2ea, desc: '겨울 무. 시원한 국물 맛을 내요.' },
+  radish: { season: 'winter', n: '무', stage: 55, price: 12, seed: 'seed_radish', seedN: '무 씨앗', pack: [5, 28], yield: [1, 0.5, 1], col: 0xf2f2ea, desc: '겨울 무. 시원한 국물 맛을 내요.' },
 };
 export const seedOfCrop = (k) => SEASON_CROPS[k].seed || k;
 // 계절 씨앗 상점 목록

@@ -11,11 +11,11 @@
 export const RAINBOW = [0xf05454, 0xfaa63c, 0xf6e04e, 0x5cc86e, 0x5a96f0, 0xaa6ee6];
 
 export const MUTANTS = [
-  { k: 'G', n: '황금', rare: 2, mut: 10, v: 'gold', mul: 16, wool: 110, hex: 0xf0c02a, look: 'shine', glow: 0xffe066, text: '#ffd23c' },
-  { k: 'R', n: '무지개', rare: 3, mut: 3, v: 'rainbow', mul: 30, wool: 160, hex: 0xff6fb0, look: 'stripes', cols: RAINBOW, glow: 0xff9ad0,
+  { k: 'G', n: '황금', rare: 2, mut: 10, v: 'gold', mul: 16, wool: 220, hex: 0xf0c02a, look: 'shine', glow: 0xffe066, text: '#ffd23c' },
+  { k: 'R', n: '무지개', rare: 3, mut: 3, v: 'rainbow', mul: 30, wool: 450, hex: 0xff6fb0, look: 'stripes', cols: RAINBOW, glow: 0xff9ad0,
     text: 'linear-gradient(90deg,#ff6b6b,#ffb347,#ffe96b,#6fdc7f,#6fa8ff,#c08bff)' },
-  { k: 'X', n: '별빛', rare: 4, mut: 1, v: 'star', mul: 80, wool: 420, hex: 0x1d2350, look: 'stars', glow: 0x9fb4ff, text: '#d0dbff', shadow: '#6f80ff' },
-  { k: 'I', n: '은하수', rare: 5, mut: 0, boost: 1, v: 'galaxy', mul: 220, wool: 1100, hex: 0x2a1858, look: 'galaxy', cols: [0x2a1858, 0x6a2c9a, 0xd06ac8, 0x4a6ee0], glow: 0xd8a8ff,
+  { k: 'X', n: '별빛', rare: 4, mut: 1, v: 'star', mul: 80, wool: 1200, hex: 0x1d2350, look: 'stars', glow: 0x9fb4ff, text: '#d0dbff', shadow: '#6f80ff' },
+  { k: 'I', n: '은하수', rare: 5, mut: 0, boost: 1, v: 'galaxy', mul: 220, wool: 3000, hex: 0x2a1858, look: 'galaxy', cols: [0x2a1858, 0x6a2c9a, 0xd06ac8, 0x4a6ee0], glow: 0xd8a8ff,
     text: 'linear-gradient(90deg,#a98bff,#ff8be0,#8cbcff,#f0dcff)', shadow: '#b070ff' },
 ];
 // 0.13에서 없앤 색 → 같은 희귀도의 남은 색 (예전 저장 파일을 고칠 때)

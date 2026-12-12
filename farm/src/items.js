@@ -50,6 +50,11 @@ export const ITEMS = {
   statue_gold:    { name: '황금 동상', kind: 'block', block: B.STATUE_GOLD, stack: 1, desc: '번쩍이는 황금 양 동상. 부자 목장의 자랑!' },
   statue_rainbow: { name: '무지개 동상', kind: 'block', block: B.STATUE_RAINBOW, stack: 1, desc: '빛깔이 흐르는 무지개 소 동상.' },
   event_trophy:  { name: '기념 트로피', kind: 'block', block: B.EVENT_TROPHY, stack: 1, unique: true, desc: '기념일 대회에서 1등을 하면 받는 트로피. 받침에 행사 리본이 달려 있어요. 돈으로 살 수 없어요.' },
+  // 0.24: 명예 메달 (주문·하늘 배달·대회에서 받아 게시판 → 메달에서 돈으로 못 사는 것과 바꾼다)
+  medal:         { name: '명예 메달', kind: 'token', stack: 999, desc: '주문·하늘 배달·대회에서 받는 메달. 게시판 → 메달에서 돈으로 살 수 없는 물건과 바꿔요. 팔 수 없어요.' },
+  star_dust:     { name: '행운의 별가루', kind: 'dust', luck: 1, stack: 16, desc: '들고 다 자란 내 동물을 탭해 뿌려요. 그 동물이 다음에 낳는 새끼에게 돌연변이가 아주 잘 생기고, 더 희귀한 색이 잘 나와요. (한 번 쓰면 사라져요)' },
+  galaxy_dust:   { name: '은하수 별가루', kind: 'dust', luck: 2, stack: 16, desc: '들고 다 자란 내 동물을 탭해 뿌려요. 그 동물이 다음에 낳는 새끼는 반드시 돌연변이 색으로 태어나요 (드물게 은하수도!).' },
+  honor_monument:{ name: '명예의 기념비', kind: 'block', block: B.HONOR, stack: 1, unique: true, desc: '명예 메달 60개로 받는 황금 메달 기념비. 돈으로 살 수 없어요.' },
   dex_trophy:    { name: '도감 황금 트로피', kind: 'block', block: B.DEX_TROPHY, stack: 1, unique: true, desc: '품종 도감을 모두 채운 목장만 받는 황금 트로피. 돈으로 살 수 없어요.' },
   fish_fountain: { name: '황금 잉어 분수', kind: 'block', block: B.FISH_FOUNTAIN, stack: 1, unique: true, desc: '물고기 도감을 모두 채우면 받는 분수. 황금 잉어가 물을 뿜어요. 돈으로 살 수 없어요.' },
   star_stage:    { name: '별빛 무대', kind: 'block', block: B.STAR_STAGE, stack: 1, unique: true, desc: '꾸미기 대회의 모든 주제에서 1등을 하면 받는 무대. 별이 돌고 조명이 반짝여요. 돈으로 살 수 없어요.' },
@@ -91,11 +96,12 @@ export const ITEMS = {
 // 0.21 계절 작물: 씨앗(그 계절에만 상점에서 팔아요)과 거둔 것
 for (const [k, c] of Object.entries(SEASON_CROPS)) {
   const sn = SEASONS[c.season].n;
+  const cook = DISHES.some((d) => d.need[k]) ? ' 요리 재료예요.' : ' 팔거나 주문에 내요.';
   if (c.seed) {
     ITEMS[c.seed] = { name: c.seedN, kind: 'seed', crop: k, season: c.season, desc: `${sn}에만 상점에서 팔아요. 밭에 심으면 ${j(c.n, '이/가')} 자라요. 하늘이 뚫린 밭에서는 ${sn}에만 자라고, 지붕 아래(온실)에서는 언제나 자라요.` };
-    ITEMS[k] = { name: c.n, kind: 'food', sell: true, stack: c.price >= 15 ? 32 : undefined, desc: `${c.desc} 요리 재료예요.` };
+    ITEMS[k] = { name: c.n, kind: 'food', sell: true, stack: c.price >= 15 ? 32 : undefined, desc: `${c.desc}${cook}` };
   } else {
-    ITEMS[k] = { name: c.n, kind: 'seed', crop: k, sell: true, season: c.season, desc: `${c.desc} 요리 재료예요. ${sn}에만 상점에서 팔고, 하늘이 뚫린 밭에서는 ${sn}에만 자라요 (지붕 아래는 언제나).` };
+    ITEMS[k] = { name: c.n, kind: 'seed', crop: k, sell: true, season: c.season, desc: `${c.desc}${cook} ${sn}에만 상점에서 팔고, 하늘이 뚫린 밭에서는 ${sn}에만 자라요 (지붕 아래는 언제나).` };
   }
   ITEMS[k].seasonCrop = c.season;
 }

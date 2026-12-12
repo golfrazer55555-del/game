@@ -43,15 +43,14 @@ export const ANIMAL = {
   MUTATION: 0.02,          // 유전자 하나가 돌연변이를 일으킬 확률
   // 동물 값의 바탕 (종류별), 희귀도(0~4)별 배수
   PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40 },
-  RARE_MUL: [1, 1.8, 6, 9, 20, 55],
+  RARE_MUL: [1, 1.8, 15, 35, 120, 400], // 0.24: 돌연변이는 하루 생산보다 비싸게
 };
 
 // 생산물의 바탕값. 돌연변이 색(황금·무지개·별빛…)의 생산물은 배수만큼 비싸다 (mutants.js)
-export const PRODUCT_PRICE = { egg: 5, duck_egg: 7, truffle: 22, clover4: 14, milk: 12 };
+export const PRODUCT_PRICE = { egg: 6, duck_egg: 7, truffle: 18, clover4: 14, milk: 12 };
 export const VARIANT_MUL = Object.fromEntries(MUTANTS.map((m) => [m.v, m.mul]));
 export const PRICES = {
-  egg_gold: 90, milk_gold: 120,
-  wool_w: 8, wool_k: 12, wool_b: 12, wool_p: 22,
+  wool_w: 12, wool_k: 12, wool_b: 12, wool_p: 22,
   // 씨앗 (0.16.2): 산 값의 절반쯤 (되팔아 남지 않게)
   seed_wheat: 1, seed_clover: 1,
   wheat: 3, carrot: 4, clover: 3, apple: 4, bread: 12,
@@ -64,6 +63,8 @@ for (const [k, c] of Object.entries(SEASON_CROPS)) {
 export const REMOVED_ITEMS = {
   potato: 5, seed_tomato: 2, tomato: 6, seed_strawberry: 2, strawberry: 8, seed_pumpkin: 6, pumpkin: 18,
   feed: 1, cake: 30, dish_hashbrown: 40, dish_tomatostew: 72, dish_strawmilk: 52, dish_porridge: 70,
+  // 0.24: 팔기만 하던 요리 (먹어도 기운이 없던 것)
+  dish_pie: 64, dish_risotto: 120, dish_peasrice: 40, dish_matang: 46,
 };
 export { seedOfCrop };
 for (const m of MUTANTS) PRICES['wool_' + m.k.toLowerCase()] = m.wool;
@@ -88,7 +89,7 @@ export const SHOP = [
   { id: 'trough', n: 1, price: 15 },
   { id: 'bed', n: 1, price: 40 },
   { id: 'fishing_rod', n: 1, price: 120 },
-  { id: 'kitchen', n: 1, price: 300 },
+  { id: 'kitchen', n: 1, price: 120 },
 ];
 
 // 목장개 (상점 → 개)
@@ -137,7 +138,7 @@ export const SHOP_MACHINE = [
   { id: 'tiller', n: 1, price: 3000 },
   { id: 'tractor', n: 1, price: 20000 },
   { id: 'combine', n: 1, price: 80000 },
-  { id: 'skyfarmer', n: 1, price: 300000 },
+  { id: 'skyfarmer', n: 1, price: 150000 },
 ];
 export const BAG = { STEP: 9, PRICES: [500, 1500, 5000, 15000] };
 export const FACILITY = {
@@ -182,7 +183,18 @@ export const RECIPES = [
   ...DISHES.map((d) => ({ out: d.id, n: 1, need: d.need, req: 'kitchen' })),
   // 클로버 교환 (가방 → 클로버 교환): 팔아도 클로버값보다 싸게 (클로버 3코인)
   { out: 'clover4', n: 1, need: { clover: CLOVER_COST }, req: 'clover' },
+  // 0.24: 메달 교환 (게시판 → 메달). 돈으로 살 수 없는 것
+  { out: 'clover4_gold', n: 1, need: { medal: 3 }, req: 'medal' },
+  { out: 'star_dust', n: 1, need: { medal: 8 }, req: 'medal' },
+  { out: 'medal_ribbon', n: 1, need: { medal: 15 }, req: 'medal' },
+  { out: 'laurel', n: 1, need: { medal: 25 }, req: 'medal' },
+  { out: 'galaxy_dust', n: 1, need: { medal: 40 }, req: 'medal' },
+  { out: 'honor_monument', n: 1, need: { medal: 60 }, req: 'medal' },
 ];
+
+// 0.24: 명예 메달 — 돈이 많아져도 주문·대회를 할 까닭
+// contest: 품평회 [동네, 지역, 전국]의 1~3등 · fashion·event: 1~3등
+export const MEDAL = { order: 1, eventOrder: 3, sky: 2, contest: [[1, 0, 0], [3, 1, 0], [6, 3, 1]], fashion: [3, 1, 0], event: [8, 4, 2] };
 
 export const WEATHER = {
   RAIN_CHANCE: 0.35,          // 맑음이 끝날 때 비가 올 확률
@@ -200,7 +212,7 @@ export const BOARD = {
 export const CONTEST_TIERS = [
   { name: '동네', fee: 0, top: [42, 5, 94] },
   { name: '지역', fee: 200, top: [66, 3, 96], prize: [[700, 3], [320, 1], [120, 0]] },
-  { name: '전국', fee: 1000, top: [82, 2, 99], prize: [[3500, 6], [1500, 2], [500, 0]] },
+  { name: '전국', fee: 1000, top: [82, 2, 99], prize: [[5000, 6], [2000, 2], [700, 0]] },
 ];
 
 // 구름마을 발전: 코인을 기부해 건물을 짓는다

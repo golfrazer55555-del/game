@@ -42,7 +42,7 @@ export function setExtraWild(list) {
 }
 
 // 방장이 참가자에게 보내는 동물 정보 (위치 말고)
-const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye'];
+const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye', 'lucky'];
 
 export class Animals {
   constructor(scene, ctx) {
@@ -534,6 +534,11 @@ export class Animals {
       if (f === 'carrot') opts.size = (opts.size || 0) + 0.025;
       if (f === 'wheat' || f === 'seed_wheat') opts.yld = (opts.yld || 0) + 0.02;
     }
+    // 0.24: 별가루 (1 행운의 별가루: 돌연변이 아주 잘 · 희귀한 쪽으로, 2 은하수 별가루: 반드시 돌연변이)
+    const luck = Math.max(a.lucky | 0, b.lucky | 0);
+    if (luck === 1) { opts.mutation = (opts.mutation || 1) + 8; opts.rareBoost = true; }
+    if (luck >= 2) { opts.mutation = 100; opts.rareBoost = true; }
+    a.lucky = b.lucky = 0;
     const genes = breed(a.species, a.genes, b.genes, ctx.r, opts);
     const mutated = genes.mutated; delete genes.mutated;
     const pos = [(a.pos[0] + b.pos[0]) / 2, Math.max(a.pos[1], b.pos[1]) + 0.2, (a.pos[2] + b.pos[2]) / 2];
@@ -581,6 +586,7 @@ export class Animals {
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
       trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined, wear: a.wear || undefined, dye: a.dye || undefined,
+      lucky: a.lucky | 0,
     };
   }
 

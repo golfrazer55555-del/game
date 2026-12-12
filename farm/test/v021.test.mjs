@@ -31,7 +31,8 @@ test('0.21 감자·토마토·딸기·호박과 사료·케이크는 없고, 계
       assert.equal(ITEMS[SEED_OF[k]].season, s);
       assert.ok(MACHINE_SEEDS.includes(SEED_OF[k]));
       assert.ok(cropYield(k, () => 0.1).some(([id]) => id === k));
-      assert.ok(DISHES.some((d) => d.need[k]), '요리 재료: ' + k);
+      // 0.24: 팔기만 하던 요리(완두콩밥·맛탕)를 없애 완두콩·고구마는 요리 재료가 아니다
+      if (!['pea', 'sweetpotato'].includes(k)) assert.ok(DISHES.some((d) => d.need[k]), '요리 재료: ' + k);
     }
   }
 });
@@ -87,7 +88,7 @@ test('0.21 주문은 작물·생산물만, 기념일 주문과 대회는 사흘'
   const a = { id: 1, name: '음매', tamed: true, age: 1, species: 'cow', genes: { size: 0.99, yld: 0.99, temper: 0.99 }, ph: { crare: 4, pattern: 'T', label: '별빛 소' } };
   b.evContest.rivals = [{ name: 'x', score: 10 }, { name: 'y', score: 9 }, { name: 'z', score: 8 }];
   const res = b.enterEvent(a);
-  assert.equal(res.place, 1); assert.equal(res.reward.coins, 3000);
+  assert.equal(res.place, 1); assert.equal(res.reward.coins, 1500); // 0.24
   assert.equal(b.enterEvent(a), null);
   // 같은 해에 다시 열리지 않고, 저장해도 남는다
   b.update(1, { ...info, event: ae.ev, eventKey: ae.key, eventDay: 0 }, r);

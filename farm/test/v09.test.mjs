@@ -40,7 +40,7 @@ test('새 작물: 씨앗·수확물·값·상점·이름·그림 칸이 모두 �
 });
 
 test('새 작물 요리: 조리대에서, 새 작물이 들어간다', () => {
-  for (const id of ['dish_peasrice', 'dish_salad', 'dish_hwachae', 'dish_corn', 'dish_matang', 'dish_kimchi', 'dish_namul', 'dish_radishsoup']) {
+  for (const id of ['dish_salad', 'dish_hwachae', 'dish_corn', 'dish_kimchi', 'dish_namul', 'dish_radishsoup']) {
     const d = DISHES.find((x) => x.id === id);
     assert.ok(d && ITEMS[id] && PRICES[id] > 0, id);
     assert.ok(Object.keys(d.need).some((k) => NEW.includes(k)), id);

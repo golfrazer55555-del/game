@@ -1,6 +1,6 @@
 // 게임 본체: 렌더링, 상호작용, 저장
 import * as THREE from 'three';
-import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
+import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY, MEDAL } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor, setIce } from './blocks.js';
 import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable, moveItems } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF, CROP_NAME, CROP_COL } from './world.js';
@@ -1395,7 +1395,9 @@ export class Game {
     this.board.done++;
     this.coins += o.reward;
     for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
-    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
+    const md = o.kind === 'event' ? MEDAL.eventOrder : MEDAL.order;
+    this.give('medal', md);
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('') + ` + 🏅 메달 ${md}`;
     this.toast(`${o.who}: 고마워요! (${orderText(o)}) 보상 ${o.reward}코인${extra}`, 'good', 4.5);
     this.sound('quest');
     this.questEvent('order');
@@ -1411,7 +1413,8 @@ export class Game {
     this.board.skyDone = (this.board.skyDone | 0) + 1;
     this.coins += o.reward;
     for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
-    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
+    this.give('medal', MEDAL.sky);
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('') + ` + 🏅 메달 ${MEDAL.sky}`;
     this.toast(`☁ ${o.who}: 하늘 배달 고마워요! (${skyText(o)}) 보상 ${o.reward.toLocaleString()}코인${extra}`, 'gold', 5);
     this.fx.sparkle(o.pos[0], o.pos[1], o.pos[2], 24);
     this.sound('quest');
@@ -2050,7 +2053,8 @@ export class Game {
       else if (a.tamed && a.age >= 1 && a.cooldown > 0) status = `다시 번식까지 ${gameDur(a.cooldown)}`;
       else if (a.tamed && a.age < 1) status = `<span style="color:#8fe07a">다 자라기까지 ${gameDur(((1 - a.age) * ANIMAL.GROW_TIME) / Math.max(1, a.nurMul || 1))}</span>`;
       const act = this.actionHint(a);
-      return `<div class="tn">${name}</div><div>${traits}</div><div class="dim">${geneHTML(a)}</div>${hid ? `<div>${hid}</div>` : ''}${bars}${status ? `<div style="color:#ff8fb3">${status}</div>` : ''}${act ? `<div class="act">${act}</div>` : ''}`;
+      const luck = a.lucky ? `<div style="color:#ffe066">✨ ${a.lucky > 1 ? '은하수 별가루: 다음 새끼는 반드시 돌연변이' : '행운의 별가루: 다음 새끼에게 돌연변이가 잘'}</div>` : '';
+      return `<div class="tn">${name}</div><div>${traits}</div><div class="dim">${geneHTML(a)}</div>${hid ? `<div>${hid}</div>` : ''}${bars}${luck}${status ? `<div style="color:#ff8fb3">${status}</div>` : ''}${act ? `<div class="act">${act}</div>` : ''}`;
     }
     const h = this.targetBlock;
     const mh = this.inv.held && ITEMS[this.inv.held.id];
@@ -2131,6 +2135,7 @@ export class Game {
     if (held === 'shears' && a.species === 'sheep') return '탭: 털 깎기';
     if (held === 'bucket' && a.species === 'cow') return '탭: 젖 짜기';
     if (held === 'nametag') return a.tamed ? '탭: 이름 짓기' : '길들인 동물에게만 이름을 지어 줄 수 있어요';
+    if (held && ITEMS[held] && ITEMS[held].kind === 'dust') return a.tamed && a.age >= 1 ? ((a.lucky | 0) >= ITEMS[held].luck ? '이미 별가루가 묻어 있어요' : `탭: ${ITEMS[held].name} 뿌리기`) : '다 자란 내 동물에게만 뿌릴 수 있어요';
     if (!a.tamed) return `${j(ITEMS[sp.tame].name, '을/를')} 들면 따라와요`;
     return `탭: ${a.follow ? '기다리게 하기' : '따라오게 하기'} · 먹이: ${sp.likes.map((k) => ITEMS[k].name).join('/')}/사료`;
   }
@@ -2289,6 +2294,7 @@ export class Game {
         return;
       }
       if (it && it.kind === 'wear') { this.dress(a, hid); this.swing(); return; }
+      if (it && it.kind === 'dust') { this.sprinkle(a, hid); this.swing(); return; }
       if (hid && (it.food || it.kind === 'seed') && this.animals.likes(a, hid)) {
         res = this.animals.feed(a, hid);
         if (res.ok) { this.inv.useHeld(); this.sound('heart'); }
@@ -2477,6 +2483,21 @@ export class Game {
     this.toast(`${a.name || '동물'}에게 ${j(ITEMS[id].name, '을/를')} 입혔어요!`, 'love');
     this.sound('heart');
     this.questEvent('dress');
+    return true;
+  }
+  // 0.24: 별가루 뿌리기 — 그 동물이 다음에 낳는 새끼에게 돌연변이가 잘 (은하수 별가루는 반드시)
+  sprinkle(a, id) {
+    const it = ITEMS[id];
+    if (!it || it.kind !== 'dust' || !a || !this.animals.list.includes(a)) return false;
+    if (!a.tamed || a.age < 1) { this.toast('다 자란 내 동물에게만 뿌릴 수 있어요.'); this.sound('deny'); return false; }
+    if ((a.lucky | 0) >= it.luck) { this.toast(`${a.name || '이 동물'}에게는 이미 별가루가 묻어 있어요. 새끼를 낳으면 사라져요.`); this.sound('deny'); return false; }
+    if (!this.inv.held || this.inv.held.id !== id) return false;
+    this.inv.useHeld();
+    a.lucky = it.luck;
+    this.fx.sparkle(a.pos[0], a.pos[1] + a.body.h, a.pos[2], it.luck > 1 ? 30 : 16);
+    this.toast(`✨ ${j(a.name || '동물', '이가/가')} 반짝반짝! 다음에 낳는 새끼는 ${it.luck > 1 ? '반드시 돌연변이로 태어나요' : '돌연변이가 아주 잘 생겨요'}.`, 'gold', 5);
+    this.sound('quest');
+    this.ui.netRefresh();
     return true;
   }
   // 벗기기: slot이 없으면 모두
@@ -3134,7 +3155,7 @@ export class Game {
       this.sound('sizzle');
       this.stats.cook = (this.stats.cook | 0) + 1;
       this.toast(`${j(ITEMS[r.out].name, '을/를')} 만들었어요!`, 'good');
-    } else this.sound('place');
+    } else if (r.req === 'medal') { this.sound('quest'); this.toast(`🏅 메달로 ${j(ITEMS[r.out].name, '을/를')} 받았어요!`, 'gold'); } else this.sound('place');
     return true;
   }
   // 둘레 R칸 안에 그 블록이 있는가

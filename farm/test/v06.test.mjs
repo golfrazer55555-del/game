@@ -126,7 +126,7 @@ test('섬 넓히기: 빈 하늘에만 평평한 땅을 더하고, 지은 것은 
   const E = ISLAND_SHOP.EXPAND;
   for (let i = 1; i < E.length; i++) assert.ok(E[i].r > E[i - 1].r && E[i].price > E[i - 1].price);
   assert.ok(E[E.length - 1].price >= 200000);
-  assert.ok(SHOP_MACHINE[SHOP_MACHINE.length - 1].price >= 200000);
+  assert.ok(SHOP_MACHINE[SHOP_MACHINE.length - 1].price >= 100000); // 0.24: 하늘 농부 15만
   assert.ok(BAG.PRICES.length >= 4);
 });
 

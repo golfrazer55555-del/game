@@ -7,6 +7,7 @@ export const FASHION = {
   EVERY: 5,        // 며칠마다 열리나
   DAYS: 3,         // 열려 있는 날 수
   PRIZE: [[600, 0], [300, 1], [150, 0]], // 1~3등: [코인, 네잎클로버] (1등은 주제 상품도)
+  MEDAL: [3, 1, 0], // 0.24: 명예 메달
 };
 
 // items: 어울리는 옷과 어울림 (3 아주 · 2 잘 · 1 조금) · colors: 어울리는 물감 번호 · animal: 어울리는 동물 색 글자(겉모습)
@@ -73,6 +74,7 @@ export function fashionReward(themeId, place) {
   const items = {};
   if (p[1]) items.clover4 = p[1];
   if (place === 1) items[THEMES[themeId].prize] = 1;
+  if (FASHION.MEDAL[place - 1]) items.medal = FASHION.MEDAL[place - 1]; // 0.24
   return { coins: p[0], items };
 }
 
