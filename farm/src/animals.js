@@ -209,7 +209,9 @@ export class Animals {
   score(a) { return stars(a.genes.size) + stars(a.genes.yld) + stars(a.genes.temper); }
 
   prodPct(a) { return Math.min(1, a.prod / this.prodTime(a)); }
-  prodTime(a) { return PRODUCE[a.species].time / (0.5 + a.genes.yld); }
+  prodTime(a) { return PRODUCE[a.species].time / (0.5 + a.genes.yld) / this.upm('prod'); }
+  // 0.25 목장 발전 효과 (없으면 1)
+  upm(id) { return this.ctx && this.ctx.up ? this.ctx.up(id) : 1; }
 
   // ───── 매 프레임 ─────
   // 가장 가까운 사람 (같이하기에서는 여러 명). players: [{ id, pos, held }]
@@ -256,9 +258,9 @@ export class Animals {
   step(a, dt, ppos, held, night) {
     const ctx = this.ctx;
     // 상태 수치
-    if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
+    if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * this.upm('feed') * dt);
     if (a.age < 1) {
-      a.age = Math.min(1, a.age + (dt * this.growMul(a, dt)) / ANIMAL.GROW_TIME);
+      a.age = Math.min(1, a.age + (dt * this.growMul(a, dt) * this.upm('grow')) / ANIMAL.GROW_TIME);
       this.applyDims(a);
       if (a.age >= 1) ctx.event('grown', a);
     }
@@ -483,12 +485,12 @@ export class Animals {
       a.love = 0; a.path = []; a.target = null;
       for (let left = sec; left > 0; left -= 5) {
         const dt = Math.min(5, left);
-        if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * dt);
+        if (a.tamed) a.hunger = Math.max(0, a.hunger - ANIMAL.HUNGER_DECAY * this.upm('feed') * dt);
         if (a.tamed && a.hunger < TROUGH.HUNGRY) {
           const tr = this.findTrough(a);
           if (tr && this.world.troughTake(tr.i, this.eats(a))) a.hunger = 100;
         }
-        if (a.age < 1) a.age = Math.min(1, a.age + (dt * this.growMul(a, 99)) / ANIMAL.GROW_TIME);
+        if (a.age < 1) a.age = Math.min(1, a.age + (dt * this.growMul(a, 99) * this.upm('grow')) / ANIMAL.GROW_TIME);
         a.cooldown = Math.max(0, a.cooldown - dt);
         if (a.tamed && a.age >= 1 && a.hunger > 0) this.produce(a, dt);
       }
@@ -519,7 +521,7 @@ export class Animals {
   birth(a, b) {
     const ctx = this.ctx;
     a.love = b.love = 0;
-    a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN;
+    a.cooldown = b.cooldown = ANIMAL.BREED_COOLDOWN * this.upm('breed');
     if (this.tamedCount() >= this.limit()) { ctx.toast(`목장이 가득 찼어요 (최대 ${this.limit()}마리). 상점에서 동물을 팔거나, 메뉴 → 설정에서 최대 수를 늘릴 수 있어요.`); return; }
     const opts = {};
     // 희귀 동물끼리 짝지으면 돌연변이가 더 잘, 더 희귀한 쪽으로 생긴다
@@ -539,6 +541,7 @@ export class Animals {
     if (luck === 1) { opts.mutation = (opts.mutation || 1) + 8; opts.rareBoost = true; }
     if (luck >= 2) { opts.mutation = 100; opts.rareBoost = true; }
     a.lucky = b.lucky = 0;
+    opts.mutation = (opts.mutation ?? 1) * this.upm('mutate'); // 0.25 돌연변이 연구
     const genes = breed(a.species, a.genes, b.genes, ctx.r, opts);
     const mutated = genes.mutated; delete genes.mutated;
     const pos = [(a.pos[0] + b.pos[0]) / 2, Math.max(a.pos[1], b.pos[1]) + 0.2, (a.pos[2] + b.pos[2]) / 2];

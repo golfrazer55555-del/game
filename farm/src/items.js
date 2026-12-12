@@ -55,6 +55,7 @@ export const ITEMS = {
   star_dust:     { name: '행운의 별가루', kind: 'dust', luck: 1, stack: 16, desc: '들고 다 자란 내 동물을 탭해 뿌려요. 그 동물이 다음에 낳는 새끼에게 돌연변이가 아주 잘 생기고, 더 희귀한 색이 잘 나와요. (한 번 쓰면 사라져요)' },
   galaxy_dust:   { name: '은하수 별가루', kind: 'dust', luck: 2, stack: 16, desc: '들고 다 자란 내 동물을 탭해 뿌려요. 그 동물이 다음에 낳는 새끼는 반드시 돌연변이 색으로 태어나요 (드물게 은하수도!).' },
   honor_monument:{ name: '명예의 기념비', kind: 'block', block: B.HONOR, stack: 1, unique: true, desc: '명예 메달 60개로 받는 황금 메달 기념비. 돈으로 살 수 없어요.' },
+  hall_of_fame:  { name: '명예의 전당', kind: 'block', block: B.HALL_OF_FAME, stack: 1, unique: true, desc: '명예 메달 150개로 받는 작은 신전. 금빛 지붕 아래 트로피가 빛나요. 돈으로 살 수 없어요.' },
   dex_trophy:    { name: '도감 황금 트로피', kind: 'block', block: B.DEX_TROPHY, stack: 1, unique: true, desc: '품종 도감을 모두 채운 목장만 받는 황금 트로피. 돈으로 살 수 없어요.' },
   fish_fountain: { name: '황금 잉어 분수', kind: 'block', block: B.FISH_FOUNTAIN, stack: 1, unique: true, desc: '물고기 도감을 모두 채우면 받는 분수. 황금 잉어가 물을 뿜어요. 돈으로 살 수 없어요.' },
   star_stage:    { name: '별빛 무대', kind: 'block', block: B.STAR_STAGE, stack: 1, unique: true, desc: '꾸미기 대회의 모든 주제에서 1등을 하면 받는 무대. 별이 돌고 조명이 반짝여요. 돈으로 살 수 없어요.' },

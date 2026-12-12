@@ -294,6 +294,26 @@ export function decorModel(kind, rot) {
       md.rotation.y = t * 0.7; md.position.y = 1.55 + Math.sin(t * 1.5) * 0.05;
       sp.forEach((m, i) => { const a = t * 1.1 + (i / 4) * Math.PI * 2; m.position.set(Math.cos(a) * 0.55, 1.4 + Math.sin(t * 2 + i) * 0.15, Math.sin(a) * 0.55); m.rotation.y = t * 3; });
     };
+  } else if (kind === 'hall') {
+    // 0.25 명예의 전당: 계단 받침, 하얀 기둥 넷, 금빛 지붕, 안에서 빛나며 도는 황금 트로피
+    const marble = mat(0xecebe6), marbleD = mat(0xc4c1b8), gold = mat(0xf2c33a), goldD = mat(0xb8860b), shine = mat(0xfff2b0, true);
+    box(root, 1.0, 0.06, 1.0, marbleD, 0, 0.22, 0);
+    for (const [x, z] of [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]]) {
+      box(root, 0.14, 0.06, 0.14, marbleD, x, 0.285, z);
+      box(root, 0.1, 1.04, 0.1, marble, x, 0.82, z);
+      box(root, 0.14, 0.06, 0.14, marbleD, x, 1.345, z);
+    }
+    box(root, 1.08, 0.1, 1.08, gold, 0, 1.415, 0);
+    box(root, 0.86, 0.1, 0.86, goldD, 0, 1.505, 0);
+    box(root, 0.6, 0.1, 0.6, gold, 0, 1.595, 0);
+    box(root, 0.3, 0.1, 0.3, goldD, 0, 1.685, 0);
+    const st = new THREE.Mesh(starGeo(0.12, 0.05), shine); st.position.y = 1.9; root.add(st);
+    const cup = new THREE.Group(); cup.position.y = 0.3; root.add(cup);
+    box(cup, 0.24, 0.06, 0.24, goldD, 0, 0.03, 0);
+    box(cup, 0.07, 0.24, 0.07, gold, 0, 0.18, 0);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.09, 0.26, 10), gold); bowl.position.y = 0.43; cup.add(bowl);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.02, 6, 14), shine); rim.rotation.x = Math.PI / 2; rim.position.y = 0.565; cup.add(rim);
+    o.anim = (t) => { cup.rotation.y = t * 0.6; st.rotation.y = t * 1.4; st.position.y = 1.9 + Math.sin(t * 1.8) * 0.04; };
   } else if (kind === 'trophy') {
     // 도감 황금 트로피: 받침 위 큰 황금 컵, 손잡이 둘, 위에서 도는 별, 둘레를 도는 동물 색 구슬
     const gold = mat(0xf2c33a), goldD = mat(0xc89418), shine = mat(0xfff2b0, true), star = mat(0xfff0a0, true);

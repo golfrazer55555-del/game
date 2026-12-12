@@ -316,6 +316,13 @@ body.touch #held { right: calc(var(--sr) + 170px); width: 90px; height: 90px; }
 .oi { width: 28px; text-align: center; font-size: 18px; color: var(--pink); }
 .row.order.challenge .oi { color: var(--yel); }
 .contest-head { background: #0003; padding: 6px 8px; margin-bottom: 8px; line-height: 1.6; }
+/* 0.25 수입 표 */
+.inc-wrap { overflow-x: auto; margin: 4px 0 6px; }
+.inc { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.inc th, .inc td { padding: 3px 7px; border-bottom: 1px solid #fff2; text-align: right; }
+.inc th:first-child, .inc td:first-child { text-align: left; }
+.inc th { color: #ffe9a8; font-weight: normal; }
+.inc tr.off td { opacity: 0.45; }
 .result { margin-top: 10px; padding: 10px; text-align: center; font-size: 15px; font-weight: bold; background: #0004; border: 2px solid var(--edge); }
 .result.p1 { border-color: var(--yel); color: #fff4c4; }
 .pbar { display: inline-block; width: 160px; max-width: 60%; height: 8px; background: #0006; vertical-align: middle; border: 1px solid #0008; }

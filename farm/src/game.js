@@ -1,6 +1,6 @@
 // 게임 본체: 렌더링, 상호작용, 저장
 import * as THREE from 'three';
-import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY, MEDAL } from './config.js';
+import { WORLD, TIME, PLAYER, PRICES, ANIMAL, TROUGH, WEATHER, BOARD, BAG, VILLAGE, ISLAND_SHOP, CONTEST_TIERS, FACILITY } from './config.js';
 import { B, BLOCKS, isReplaceable, isStore, isDoor, setIce } from './blocks.js';
 import { ITEMS, Inventory, SLOTS, HOTBAR, starterInventory, buyable, moveItems } from './items.js';
 import { World, chunkXYZ, CX, CY, CZ, cropYield, SEED_OF, CROP_NAME, CROP_COL } from './world.js';
@@ -57,6 +57,7 @@ import { dateOf, todayEpoch, calStartFor, SEASONS, EVENTS, SEASON_ITEMS, dateTex
 import { paintSeason } from './atlas.js';
 import { FISH_BY, FISHING, ANY_FISH, fishRoll, biteWait, BUFFS, addBuffs, tickBuffs } from './fishing.js';
 import { FishView } from './fishview.js';
+import { UP, upLevel, upEff } from './upgrades.js';
 
 const SET_KEY = 'cloudisle.settings.v1';
 export const DRIVE_ZOOM = [0.4, 2.2]; // 농기계 시야 배수 범위
@@ -276,6 +277,7 @@ export class Game {
       drop: (id, pos) => this.spawnDrop(id, pos),
       event: (t, d) => this.event(t, d),
       toast: (m, c) => this.toast(m, c),
+      up: (id) => upEff(this.village, id),
     });
     this.me.body = this.player.body;
     this.actor = this.me;
@@ -326,7 +328,7 @@ export class Game {
     this.weather = { rain: false, t: 260 };
     this.worldVer = WORLD_VERSION;
     this.migrated = null;
-    this.village = { give: {}, built: {}, pos: {} };
+    this.village = { give: {}, built: {}, pos: {}, up: {} };
     this.cal0 = todayEpoch(); // 0.20: 새 목장은 실제 오늘 날짜에서 시작
     this.auction = new Auction();
     this.bagLevel = 0;
@@ -371,7 +373,7 @@ export class Game {
     this.unlockReady = false; this.unlockNew = {};
     this.news03 = !s.village; // 0.2까지의 저장 파일: 새로 생긴 것을 한 번 알려 준다
     const v = s.village || {};
-    this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {} };
+    this.village = { give: v.give || {}, built: v.built || {}, pos: v.pos || {}, up: v.up || {} };
     this.stationGone = removeStation(w, this.village);
     if (this.stationGone) this.coins += this.stationGone;
     this.millGone = removeMill(w, this.village);
@@ -884,7 +886,7 @@ export class Game {
       this.time += dt;
       for (const P of this.players.values()) tickBuffs(P.buffs, dt);
       this.worldTickT += dt;
-      if (this.worldTickT >= 0.5) { this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
+      if (this.worldTickT >= 0.5) { this.world.upCrop = upEff(this.village, 'crop'); this.world.tick(this.worldTickT, this.time); this.worldTickT = 0; this.autoHarvestFx(); }
       this.animals.update(dt);
       this.dogs.update(dt, this.dogCtx());
       this.updateDrops(dt);
@@ -1395,9 +1397,7 @@ export class Game {
     this.board.done++;
     this.coins += o.reward;
     for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
-    const md = o.kind === 'event' ? MEDAL.eventOrder : MEDAL.order;
-    this.give('medal', md);
-    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('') + ` + 🏅 메달 ${md}`;
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
     this.toast(`${o.who}: 고마워요! (${orderText(o)}) 보상 ${o.reward}코인${extra}`, 'good', 4.5);
     this.sound('quest');
     this.questEvent('order');
@@ -1413,8 +1413,7 @@ export class Game {
     this.board.skyDone = (this.board.skyDone | 0) + 1;
     this.coins += o.reward;
     for (const [k, n] of Object.entries(o.extra || {})) this.give(k, n);
-    this.give('medal', MEDAL.sky);
-    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('') + ` + 🏅 메달 ${MEDAL.sky}`;
+    const extra = Object.entries(o.extra || {}).map(([k, n]) => ` + ${ITEMS[k].name} ${n}개`).join('');
     this.toast(`☁ ${o.who}: 하늘 배달 고마워요! (${skyText(o)}) 보상 ${o.reward.toLocaleString()}코인${extra}`, 'gold', 5);
     this.fx.sparkle(o.pos[0], o.pos[1], o.pos[2], 24);
     this.sound('quest');
@@ -1584,6 +1583,21 @@ export class Game {
     if (this.village.give[id] >= v.cost) this.buildVillage(id);
     return amount;
   }
+  // 0.25 목장 발전: 다음 단계를 산다 (목장 전체에 적용)
+  buyUpgrade(id) {
+    const u = UP[id];
+    if (!u) return { ok: false, msg: '없는 발전이에요.' };
+    const lv = upLevel(this.village, id), price = u.prices[lv];
+    if (!price) return { ok: false, msg: `${u.name}은 끝까지 올렸어요.` };
+    if (this.coins < price) return { ok: false, msg: `${price.toLocaleString()}코인이 있어야 해요.` };
+    this.coins -= price;
+    if (!this.village.up) this.village.up = {};
+    this.village.up[id] = lv + 1;
+    this.sound('quest');
+    this.toast(`${u.icon} ${u.name} ${lv + 1}단계! ${u.fmt(u.eff[lv + 1])}`, 'gold', 5);
+    this.ui.netRefresh();
+    return { ok: true, lv: lv + 1 };
+  }
   buildVillage(id) {
     const v = VILLAGE.find((x) => x.id === id);
     this.village.built[id] = true;
@@ -1675,6 +1689,7 @@ export class Game {
     this.auctionT -= dt;
     if (this.auctionT > 0 && !force) return;
     this.auctionT = 0.5;
+    this.auction.fee = upEff(this.village, 'fee');
     const evs = this.auction.update(this.time, this.boardDay(), this.r);
     for (const e of evs) this.auctionEvent(e);
     if (evs.length) this.ui.netRefresh();
@@ -3147,6 +3162,7 @@ export class Game {
     return n === 0;
   }
   craft(r) {
+    if (r.season && r.season !== this.season()) { this.toast('지금 계절에는 바꿀 수 없어요.'); return; }
     if (r.req === 'kitchen' && !this.nearBlock(B.KITCHEN, this.actorBody().pos, 6)) { this.toast('조리대 곁에서 요리할 수 있어요.'); this.sound('deny'); return; }
     for (const [k, n] of Object.entries(r.need)) if (this.countNeed(k) < n) return;
     for (const [k, n] of Object.entries(r.need)) this.removeNeed(k, n);

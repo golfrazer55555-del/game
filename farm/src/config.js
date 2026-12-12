@@ -43,7 +43,7 @@ export const ANIMAL = {
   MUTATION: 0.02,          // 유전자 하나가 돌연변이를 일으킬 확률
   // 동물 값의 바탕 (종류별), 희귀도(0~4)별 배수
   PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40 },
-  RARE_MUL: [1, 1.8, 15, 35, 120, 400], // 0.24: 돌연변이는 하루 생산보다 비싸게
+  RARE_MUL: [1, 1.8, 25, 50, 120, 400], // 0.24: 돌연변이는 하루 생산보다 비싸게 (0.25: 황금·무지개 더 올림)
 };
 
 // 생산물의 바탕값. 돌연변이 색(황금·무지개·별빛…)의 생산물은 배수만큼 비싸다 (mutants.js)
@@ -190,11 +190,22 @@ export const RECIPES = [
   { out: 'laurel', n: 1, need: { medal: 25 }, req: 'medal' },
   { out: 'galaxy_dust', n: 1, need: { medal: 40 }, req: 'medal' },
   { out: 'honor_monument', n: 1, need: { medal: 60 }, req: 'medal' },
+  // 0.25: 더 늘린 교환품
+  { out: 'clover4_rainbow', n: 1, need: { medal: 8 }, req: 'medal' },
+  { out: 'clover4_star', n: 1, need: { medal: 20 }, req: 'medal' },
+  { out: 'medal_cape', n: 1, need: { medal: 30 }, req: 'medal' },
+  { out: 'hall_of_fame', n: 1, need: { medal: 150 }, req: 'medal' },
+  // 0.25: 계절 한정 (그 계절에만 바꿀 수 있어요)
+  { out: 'sakura_crown', n: 1, need: { medal: 20 }, req: 'medal', season: 'spring' },
+  { out: 'flower_lei', n: 1, need: { medal: 20 }, req: 'medal', season: 'summer' },
+  { out: 'acorn_hat', n: 1, need: { medal: 20 }, req: 'medal', season: 'autumn' },
+  { out: 'earmuffs', n: 1, need: { medal: 20 }, req: 'medal', season: 'winter' },
 ];
 
 // 0.24: 명예 메달 — 돈이 많아져도 주문·대회를 할 까닭
 // contest: 품평회 [동네, 지역, 전국]의 1~3등 · fashion·event: 1~3등
-export const MEDAL = { order: 1, eventOrder: 3, sky: 2, contest: [[1, 0, 0], [3, 1, 0], [6, 3, 1]], fashion: [3, 1, 0], event: [8, 4, 2] };
+// 0.25: 메달은 대회(품평회·꾸미기·기념)에서만. contest: [동네, 지역, 전국, 세계]의 1~3등
+export const MEDAL = { contest: [[2, 1, 0], [4, 2, 1], [8, 4, 2], [15, 8, 4]], fashion: [4, 2, 1], event: [10, 5, 3] };
 
 export const WEATHER = {
   RAIN_CHANCE: 0.35,          // 맑음이 끝날 때 비가 올 확률
@@ -213,6 +224,8 @@ export const CONTEST_TIERS = [
   { name: '동네', fee: 0, top: [42, 5, 94] },
   { name: '지역', fee: 200, top: [66, 3, 96], prize: [[700, 3], [320, 1], [120, 0]] },
   { name: '전국', fee: 1000, top: [82, 2, 99], prize: [[5000, 6], [2000, 2], [700, 0]] },
+  // 0.25: 세계 품평회 (전국 1등 뒤에 열림). 상대가 아주 강하다
+  { name: '세계', fee: 5000, top: [91, 1, 99], prize: [[20000, 10], [8000, 4], [3000, 0]] },
 ];
 
 // 구름마을 발전: 코인을 기부해 건물을 짓는다

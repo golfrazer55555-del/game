@@ -24,6 +24,8 @@ export const B = {
   // 0.23: 행사마다 다른 기념 트로피 (72~79, EV_TROPHY 차례)
   // 0.24: 명예 메달로 바꾸는 기념비
   HONOR: 80,
+  // 0.25: 명예의 전당 (메달 150)
+  HALL_OF_FAME: 81,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -147,6 +149,8 @@ EV_TROPHY.forEach((ev, i) => {
 });
 def(B.HONOR, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'honor_monument', name: '명예의 기념비', decor: 'honor',
   boxes: [[1, 0, 1, 15, 6, 15, T.STONE]] });
+def(B.HALL_OF_FAME, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'hall_of_fame', name: '명예의 전당', decor: 'hall',
+  boxes: [[0, 0, 0, 16, 3, 16, T.STONE]] });
 def(B.DEX_TROPHY, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'dex_trophy', name: '도감 황금 트로피', decor: 'trophy',
   boxes: [[1, 0, 1, 15, 7, 15, T.STONE], [0, 7, 0, 16, 8, 16, T.METAL]] });
 def(B.FISH_FOUNTAIN, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 1.2, drop: 'fish_fountain', name: '황금 잉어 분수', decor: 'carp',

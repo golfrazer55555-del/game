@@ -30,6 +30,12 @@ export const WEAR = {
   snow_cape: { slot: 'back', name: '눈꽃 망토', unique: true, c: 5, desc: '겨울 눈꽃 꾸미기 대회 우승 상품. 눈송이가 반짝이는 망토.' },
   // ── 0.24: 명예 메달로 바꾸는 것 (돈으로 살 수 없어요) ──
   laurel: { slot: 'head', name: '황금 월계관', unique: true, medal: true, c: 4, desc: '명예 메달로 받는 월계관. 초록 잎 사이로 금빛 열매가 반짝여요.' },
+  medal_cape: { slot: 'back', name: '명예 망토', unique: true, medal: true, c: 6, desc: '명예 메달로 받는 짙푸른 망토. 금빛 테두리와 메달 무늬.' },
+  // 0.25 계절 한정 메달 교환 (그 계절에만 바꿀 수 있어요)
+  sakura_crown: { slot: 'head', name: '벚꽃 화관', unique: true, medal: true, c: 8, desc: '봄 한정 메달 교환품. 분홍 벚꽃을 엮은 화관.' },
+  flower_lei: { slot: 'neck', name: '꽃 목걸이', unique: true, medal: true, c: 1, desc: '여름 한정 메달 교환품. 알록달록한 하와이 꽃 목걸이.' },
+  acorn_hat: { slot: 'head', name: '도토리 모자', unique: true, medal: true, c: 11, desc: '가을 한정 메달 교환품. 반질반질한 도토리 깍정이 모자.' },
+  earmuffs: { slot: 'head', name: '털 귀마개', unique: true, medal: true, c: 9, desc: '겨울 한정 메달 교환품. 폭신한 흰 털 귀마개.' },
   medal_ribbon: { slot: 'neck', name: '명예 메달 목걸이', unique: true, medal: true, c: 2, desc: '명예 메달로 받는 목걸이. 빨강·파랑 리본에 커다란 금메달.' },
   gold_boots: { slot: 'feet', name: '황금 장화', unique: true, c: 2, desc: '목장 일꾼 꾸미기 대회 우승 상품. 번쩍이는 황금 장화.' },
 };
@@ -132,6 +138,30 @@ export function wearHead(id, species, box, dye) {
       if (i % 3 === 0) box(0.035, 0.035, 0.035, px * 1.08, y + 0.05, z + pz * 1.08, berry);
     }
     box(0.08, 0.05, 0.03, 0, y + 0.01, z + r + 0.02, GOLD);
+  } else if (id === 'sakura_crown') {
+    // 0.25 벚꽃 화관: 초록 고리 위 분홍 꽃 (가운데 노랑)
+    box(w * 1.0, 0.04, w * 1.0, 0, t + 0.02, z, 0x6a9a48);
+    const r = w * 0.5;
+    for (const [px, pz] of [[-r, -r], [0, -r], [r, -r], [r, 0], [r, r], [0, r], [-r, r], [-r, 0]]) {
+      box(0.07, 0.04, 0.07, px, t + 0.055, z + pz, 0xf6b0c8);
+      box(0.03, 0.045, 0.03, px, t + 0.058, z + pz, 0xffe070);
+    }
+  } else if (id === 'acorn_hat') {
+    // 0.25 도토리 모자: 갈색 깍정이 + 꼭지
+    const s = Math.min(w, 0.34);
+    box(s * 1.04, 0.05, s * 1.04, 0, t + 0.025, z, 0x7a5230);
+    box(s * 0.92, 0.06, s * 0.92, 0, t + 0.075, z, 0x9a6a3c);
+    for (const [px, pz] of [[-0.25, -0.25], [0.25, -0.25], [0.25, 0.25], [-0.25, 0.25], [0, 0]]) box(0.03, 0.062, 0.03, px * s, t + 0.077, z + pz * s, 0x6a4424);
+    box(s * 0.6, 0.04, s * 0.6, 0, t + 0.125, z, 0x7a5230);
+    box(0.035, 0.08, 0.035, 0, t + 0.18, z, 0x5a3a1c);
+  } else if (id === 'earmuffs') {
+    // 0.25 털 귀마개: 머리 위 띠 + 양옆 폭신한 털
+    const c = 0xf4f2ee, bandC = 0xd83a3a, s = Math.max(0.09, w * 0.3);
+    box(w * 1.06, 0.03, 0.05, 0, t + 0.02, z, bandC);
+    for (const sx of [-1, 1]) {
+      box(0.03, s * 0.8, 0.05, sx * (w * 0.53), t - s * 0.35, z, bandC);
+      box(s * 0.55, s, s, sx * (w * 0.53 + s * 0.3), t - s * 0.8, z, c);
+    }
   } else if (id === 'halo') {
     const r = Math.max(0.1, w * 0.42), y = t + 0.16, th = 0.035;
     box(r * 2, th, th, 0, y, z - r, 0xffe680); box(r * 2, th, th, 0, y, z + r, 0xffe680);
@@ -166,6 +196,14 @@ export function wearNeck(id, species, sheared, box, dye) {
     box(s, s, 0.04, 0, y - s * 0.95, z + 0.07, GOLD);
     box(s * 0.6, s * 0.6, 0.042, 0, y - s * 0.95, z + 0.075, GOLD_D);
     box(s * 0.25, s * 0.25, 0.044, 0, y - s * 0.95, z + 0.08, 0xfff0a0);
+  } else if (id === 'flower_lei') {
+    // 0.25 꽃 목걸이: 목 둘레에 빨강·노랑·분홍·흰 꽃
+    const cols = [0xf05454, 0xf6e04e, 0xf47eaa, 0xffffff, 0xfaa63c];
+    const n = 7, s = Math.max(0.05, w * 0.16);
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1) - 0.5, dy = (0.25 - k * k) * 0.25;
+      box(s, s, s, k * (w + 0.04), y - dy, z + 0.05 + (0.25 - k * k) * 0.08, cols[i % cols.length]);
+    }
   } else if (id === 'bell') {
     band(m ?? 0x8a5a34);
     const s = Math.max(0.07, w * 0.26);
@@ -180,14 +218,18 @@ export function wearBack(id, species, sheared, box, dye) {
   if (!F || !WEAR[id] || WEAR[id].slot !== 'back') return;
   const { t, w, d, z } = (sheared && F.backSheared) || F.back;
   const m = dyed(id, dye);
-  if (id === 'cape' || id === 'snow_cape') {
-    const snow = id === 'snow_cape';
-    const c = snow ? 0x9ad0ff : (m ?? RED), c2 = snow ? 0xffffff : shade(c, 0.78);
+  if (id === 'cape' || id === 'snow_cape' || id === 'medal_cape') {
+    const snow = id === 'snow_cape', med = id === 'medal_cape';
+    const c = snow ? 0x9ad0ff : med ? 0x24307a : (m ?? RED), c2 = snow ? 0xffffff : med ? GOLD : shade(c, 0.78);
     const L = d * 0.72, zc = z - d * 0.1, drop = Math.min(0.32, d * 0.3);
     box(w * 0.92, 0.03, L, 0, t + 0.015, zc, c);
     for (const s of [-1, 1]) box(0.03, drop, L, s * (w / 2 + 0.015), t - drop / 2 + 0.02, zc, c);
     box(w * 0.92 + 0.06, drop * 0.8, 0.03, 0, t - drop * 0.4 + 0.02, zc - L / 2, c);
     box(w * 0.94, 0.06, 0.06, 0, t + 0.03, zc + L / 2, c2);
+    if (med) {
+      box(Math.min(0.16, w * 0.4), 0.012, Math.min(0.16, w * 0.4), 0, t + 0.034, zc - L * 0.1, GOLD);
+      box(Math.min(0.08, w * 0.2), 0.016, Math.min(0.08, w * 0.2), 0, t + 0.036, zc - L * 0.1, 0xfff0a0);
+    }
     if (snow) {
       const pts = [[-0.3, 0.2], [0.25, -0.1], [0, 0.35], [-0.1, -0.3], [0.3, 0.3], [-0.35, -0.05]];
       for (const [px, pz] of pts) box(0.04, 0.012, 0.04, px * w, t + 0.034, zc + pz * L, 0xffffff);

@@ -34,6 +34,11 @@ export function lotValue(species, genes) {
   return v;
 }
 
+// 0.25: 경매에서 매기는 값 = 겉모습 값 + 숨은 유전자 값 (수수께끼 동물은 숨은 유전자를 모르니 빼고)
+export function auctionValue(species, genes, mystery = false) {
+  return lotValue(species, genes) + (mystery ? 0 : hiddenValue(species, genes));
+}
+
 // 희귀도 단계(0 흔함, 1 귀함, 2 희귀, 3 아주 희귀, 4 전설)에 맞는 유전자 만들기
 export function makeGenes(species, tier, r, opts = {}) {
   const sp = SPECIES[species];
@@ -73,7 +78,7 @@ function round2(v) { return Math.round(v * 100) / 100; }
 // 입찰자가 낼 수 있는 가장 큰 값
 export function bidderMax(b, species, genes, mystery, r) {
   const ph = phenotype(species, genes);
-  const v = lotValue(species, genes) + (mystery ? 0 : hiddenValue(species, genes));
+  const v = auctionValue(species, genes, mystery);
   const score = stars(genes.size) + stars(genes.yld) + stars(genes.temper);
   const best = Math.max(genes.size, genes.yld, genes.temper);
   const hidRare = mystery ? 0 : carriers(species, genes).filter((c) => c.startsWith('color:') && colorsOf(species)[c.slice(6)].rare >= 2).length;
@@ -109,7 +114,7 @@ export class Auction {
 
   makeLot(src, species, genes, now, end, r, extra = {}) {
     const mystery = !!extra.mystery;
-    const v = lotValue(species, genes);
+    const v = auctionValue(species, genes, mystery); // 0.25: 시작가에도 숨은 유전자 값
     const n = 3 + ((r() * 3) | 0);
     const names = BIDDERS.slice().sort(() => r() - 0.5).slice(0, n);
     const mul = src === 'req' ? 0.9 : 1;
@@ -213,7 +218,7 @@ export class Auction {
       while (lot.nextAct <= Math.min(now, lot.end) && guard++ < 400) this.npcAct(lot, lot.nextAct, r, events);
       if (now < lot.end) continue;
       if (lot.src === 'mine') {
-        if (lot.leader) { lot.state = 'sold'; events.push({ type: 'sold', lot, coins: Math.round(lot.price * (1 - AUCTION.FEE)) }); }
+        if (lot.leader) { lot.state = 'sold'; events.push({ type: 'sold', lot, coins: Math.round(lot.price * (1 - (this.fee ?? AUCTION.FEE))) }); }
         else { lot.state = 'unsold'; events.push({ type: 'unsold', lot }); }
       } else if (lot.leader === 'me') { lot.state = 'won'; this.sold++; events.push({ type: 'won', lot }); }
       else { lot.state = lot.leader ? 'lost' : 'unsold'; if (lot.iBid) events.push({ type: 'lost', lot }); }

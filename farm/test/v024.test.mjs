@@ -15,7 +15,7 @@ import { decorModel } from '../src/decor.js';
 import { zfights, describe } from './zfight.mjs';
 
 test('0.24 밸런스: 돌연변이 동물은 하루 생산보다 비싸고, 생산물 값은 배수대로', () => {
-  assert.deepEqual(ANIMAL.RARE_MUL, [1, 1.8, 15, 35, 120, 400]);
+  assert.deepEqual(ANIMAL.RARE_MUL, [1, 1.8, 25, 50, 120, 400]); // 0.25
   const g = { color: ['G', 'G'], pattern: ['N', 'N'], size: 0.5, yld: 0.5, temper: 0.5 };
   const day = 600 / PRODUCE.pig.time; // 보통 능력치 하루 몇 번
   assert.ok(animalValue('pig', g) > PRICES.truffle_gold * day * 0.6, '황금 돼지 값');
@@ -42,12 +42,12 @@ test('0.24 팔기만 하던 요리는 없애고, 예전 저장은 값으로 돌�
   assert.equal(PRICES.dish_stew, 55);
 });
 
-test('0.24 명예 메달: 주문·대회에서 받고, 팔 수 없고, 돈으로 못 사는 것과 바꾼다', () => {
+test('0.24 명예 메달: 대회에서 받고, 팔 수 없고, 돈으로 못 사는 것과 바꾼다', () => {
   assert.ok(ITEMS.medal && !PRICES.medal && !ALL_SHOP.some((s) => s.id === 'medal'));
   assert.equal(contestReward(1, 0, 2).items.medal, MEDAL.contest[2][0]);
   assert.equal(contestReward(1, 3, 0).items.medal, MEDAL.contest[0][0]);
   assert.ok(!contestReward(4, 0, 2).items.medal);
-  assert.equal(fashionReward('summer', 1).items.medal, 3);
+  assert.equal(fashionReward('summer', 1).items.medal, 4); // 0.25
   const b = new Board();
   b.evContest = { key: 'chuseok-2026', ev: 'chuseok', name: '추석', icon: '🌕', theme: 'size', rivals: [{ name: 'x', score: 1 }, { name: 'y', score: 1 }, { name: 'z', score: 1 }], entered: null, until: 9 };
   const r = b.enterEvent({ id: 1, name: '달', tamed: true, age: 1, species: 'cow', genes: { size: 0.99, yld: 0.99, temper: 0.99 }, ph: { crare: 0, label: '소' } });
