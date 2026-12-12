@@ -353,6 +353,7 @@ export class NetHost {
       board: () => g.board.toJSON(),
       auction: () => g.auction.toJSON(),
       village: () => g.village,
+      trader: () => g.trader.toJSON(),
       weather: () => ({ rain: !!g.weather.rain }),
       cal: () => g.cal0,
       extraIslands: () => g.extraIslands,

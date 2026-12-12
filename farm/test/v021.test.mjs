@@ -11,7 +11,7 @@ import { makeSky } from '../src/delivery.js';
 import { MACHINE_SEEDS } from '../src/machines.js';
 import { RPC, PROTO } from '../src/net/rpc.js';
 import { newBids, routeOnIsle, standFor, VILLAGER_LOOK } from '../src/isle.js';
-import { BIDDERS } from '../src/auction.js';
+import { BIDDERS, COLLECTORS } from '../src/auction.js';
 
 const rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 
@@ -120,7 +120,7 @@ test('0.21 예전 저장: 없어진 물건은 값으로 돌려준다', () => {
 });
 
 test('0.21 경매장 섬 마을 사람: 값을 부르면 그 울타리 앞으로', () => {
-  assert.deepEqual(Object.keys(VILLAGER_LOOK).sort(), BIDDERS.map((b) => b.name).sort());
+  assert.deepEqual(Object.keys(VILLAGER_LOOK).sort(), [...BIDDERS, ...COLLECTORS].map((b) => b.name).sort());
   const seen = new Map();
   const lots = [{ id: 1, bids: [['상인 덕배', 10, 0]] }, { id: 2, bids: [] }];
   assert.deepEqual(newBids(lots, seen, 100), [], '처음 본 것은 외치지 않는다');

@@ -42,12 +42,12 @@ export const ANIMAL = {
   LURE_RANGE: 9,
   MUTATION: 0.02,          // 유전자 하나가 돌연변이를 일으킬 확률
   // 동물 값의 바탕 (종류별), 희귀도(0~4)별 배수
-  PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40 },
+  PRICE: { chicken: 12, duck: 14, rabbit: 18, sheep: 28, pig: 32, cow: 40, goose: 60, goat: 70, alpaca: 90, peacock: 200 },
   RARE_MUL: [1, 1.8, 25, 50, 120, 400], // 0.24: 돌연변이는 하루 생산보다 비싸게 (0.25: 황금·무지개 더 올림)
 };
 
 // 생산물의 바탕값. 돌연변이 색(황금·무지개·별빛…)의 생산물은 배수만큼 비싸다 (mutants.js)
-export const PRODUCT_PRICE = { egg: 6, duck_egg: 7, truffle: 18, clover4: 14, milk: 12 };
+export const PRODUCT_PRICE = { egg: 6, duck_egg: 7, truffle: 18, clover4: 14, milk: 12, goose_egg: 14, goat_milk: 18, fleece: 26, peacock_feather: 45 };
 export const VARIANT_MUL = Object.fromEntries(MUTANTS.map((m) => [m.v, m.mul]));
 export const PRICES = {
   wool_w: 12, wool_k: 12, wool_b: 12, wool_p: 22,
@@ -112,7 +112,15 @@ export const SHOP_DECOR = [
 ];
 
 // 동물 옷·장식 (상점 → 꾸미기, 0.13)
-export const SHOP_WEAR = Object.keys(WEAR).filter((id) => !WEAR[id].unique && !WEAR[id].season).map((id) => ({ id, n: 1, price: WEAR[id].price }));
+export const SHOP_WEAR = Object.keys(WEAR).filter((id) => !WEAR[id].unique && !WEAR[id].season && !WEAR[id].shop).map((id) => ({ id, n: 1, price: WEAR[id].price }));
+
+// 0.26 마을 가게: 지어야 살 수 있다 (need: 마을 건물)
+export const SHOP_FLORIST = [
+  { id: 'tulip_bed', n: 1, price: 30000, need: 'florist' },
+  { id: 'sunflower', n: 1, price: 50000, need: 'florist' },
+  { id: 'flower_cart', n: 1, price: 80000, need: 'florist' },
+];
+export const SHOP_TAILOR = Object.keys(WEAR).filter((id) => WEAR[id].shop === 'tailor').map((id) => ({ id, n: 1, price: WEAR[id].price, need: 'tailor' }));
 
 // 건축·장식 (상점 → 건축)
 export const SHOP_BUILD = [
@@ -231,7 +239,50 @@ export const CONTEST_TIERS = [
 // 구름마을 발전: 코인을 기부해 건물을 짓는다
 export const VILLAGE = [
   { id: 'auction', name: '경매장', cost: 1200, desc: '마을 사람들과 동물을 사고팔아요. 원하는 동물을 의뢰할 수도 있어요.' },
+  // 0.26: 큰 기부로 짓는 마을 가게 (목장을 꾸미고 동물을 뽐내는 곳. 일을 빨리 해 주는 것은 없다)
+  { id: 'florist', name: '꽃집', cost: 1000000, icon: '💐', desc: '꽃 장식(튤립 화단·꽃수레·해바라기)을 팔아요.' },
+  { id: 'cafe', name: '카페', cost: 1500000, icon: '☕', desc: '마을 사람들이 모여 귀한 동물 소문을 나눠요. 숨은 유전자를 가진 야생 동물·경매 동물 이야기를 들을 수 있어요.' },
+  { id: 'tailor', name: '옷 가게', cost: 2000000, icon: '🧵', desc: '새 동물 옷을 팔고, 계절마다 신상이 들어와요.' },
+  { id: 'expo', name: '동물 전시장', cost: 3000000, icon: '🏛', desc: '내 동물을 전시하는 섬. 구경 온 마을 사람들이 감탄하고, 전시 점수로 등급과 칭호·장식을 받아요.' },
+  { id: 'lighthouse', name: '등대', cost: 5000000, icon: '🗼', desc: '밤바다를 비추는 등대. 해외 무역상이 길을 잘 찾아 귀한 색 동물을 한 마리 더 데려와요.' },
+  { id: 'plaza', name: '축제 광장', cost: 10000000, icon: '🎪', desc: '마을 사람들이 모여 춤추는 광장. 기념일과 주말 밤에는 불꽃놀이가 열려요.' },
 ];
+export const VILLAGE_BY = Object.fromEntries(VILLAGE.map((v) => [v.id, v]));
+
+// 0.26 동물 특수 효과: 한 마리에 하나 (값을 다시 내면 바꿀 수 있다). 꾸미기 대회 점수가 조금 오른다
+export const ANIMAL_FX = {
+  petals: { name: '꽃잎 발자국', icon: '🌸', price: 500000, fashion: 3, desc: '걸을 때마다 꽃잎이 흩날려요.' },
+  hearts: { name: '하트 방울', icon: '💗', price: 1000000, fashion: 4, desc: '머리 위로 하트가 몽글몽글 피어올라요.' },
+  fireflies: { name: '반딧불이', icon: '✨', price: 2000000, fashion: 6, desc: '반딧불이가 둘레를 맴돌아요. 밤에 더 예뻐요.' },
+  cloud: { name: '작은 구름', icon: '☁️', price: 5000000, fashion: 8, desc: '머리 위에 작은 구름이 따라다녀요. 가끔 무지개도 떠요.' },
+};
+
+// 0.26 명가 혈통: 이름을 지어 등록하면 그 동물의 새끼·손주에게 혈통 이름이 이어진다 ('구름목장 은하수 돼지')
+export const BLOODLINE = { PRICE: 10000000, MIN: 2, MAX: 8, AUCTION_MUL: 1.3 };
+
+// 0.26 동물 전시장
+export const EXPO = {
+  PENS: 4, MAX: 12,                       // 처음 울타리 4칸, 12칸까지 늘린다
+  PEN_PRICES: [500000, 700000, 1000000, 1300000, 1600000, 2000000, 2500000, 3000000],
+  DECO: {
+    sign: { name: '이름 팻말', icon: '🪧', price: 200000, pts: 4, desc: '동물 이름과 혈통을 적은 팻말.' },
+    flowers: { name: '꽃 장식', icon: '🌷', price: 400000, pts: 6, desc: '울타리 둘레에 꽃 화분.' },
+    fence: { name: '하얀 울타리', icon: '🤍', price: 300000, pts: 5, desc: '울타리를 하얗게 칠해요.' },
+    lamp: { name: '전시 조명', icon: '💡', price: 600000, pts: 8, desc: '밤에도 동물을 환하게 비춰요.' },
+  },
+  // 전시 점수로 오르는 등급: 칭호와 보상 (한 번만)
+  RANKS: [
+    { pts: 0, title: '작은 전시장' },
+    { pts: 120, title: '동네 구경거리', reward: { expo_rosette: 1 } },
+    { pts: 300, title: '마을 명소', reward: { expo_statue: 1 } },
+    { pts: 600, title: '지역 명소', reward: { star_dust: 3 } },
+    { pts: 1000, title: '전국 명소', reward: { expo_arch: 1 } },
+    { pts: 1600, title: '세계적인 동물원', reward: { galaxy_dust: 2 } },
+  ],
+};
+
+// 0.26 최고급 수집가 경매 (특별 경매 날에 함께 열린다): 다른 데서는 못 구하는 동물
+export const COLLECTOR = { LOTS: 2, VALUE: [[4000000, 15000000], [8000000, 30000000]] };
 
 // 경매장
 export const AUCTION = {

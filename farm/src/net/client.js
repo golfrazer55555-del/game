@@ -7,6 +7,7 @@ import { Quests } from '../quests.js';
 import { Board } from '../board.js';
 import { THEMES as FASHION_THEMES } from '../fashion.js';
 import { Auction } from '../auction.js';
+import { Trader } from '../trader.js';
 import { setExtraIslands } from '../terrain.js';
 import { setExtraWild } from '../animals.js';
 import { chunkXYZ, chunkId, chunkOk } from '../world.js';
@@ -171,6 +172,7 @@ export class NetClient {
     }
     if (s.auction) g.auction = Auction.from(s.auction);
     if (s.village) g.village = s.village;
+    if (s.trader) g.trader = Trader.from(s.trader);
     if (s.weather) g.weather.rain = !!s.weather.rain;
     if (Number.isInteger(s.cal)) g.cal0 = s.cal;
     if (s.extraIslands) {

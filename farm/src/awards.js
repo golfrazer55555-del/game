@@ -5,7 +5,7 @@ import { THEME_IDS, THEMES as FASHION_THEMES } from './fashion.js';
 
 // 돈으로 살 수 없는 보상 장식 (떨어뜨려 섬 밖으로 빠져도 되돌아온다)
 import { EV_TROPHY } from './blocks.js';
-export const AWARD_DECOR = ['hall_of_fame', 'honor_monument', 'dex_trophy', 'fish_fountain', 'star_stage', 'event_trophy', ...EV_TROPHY.map((e) => 'trophy_' + e)];
+export const AWARD_DECOR = ['expo_statue', 'expo_arch', 'hall_of_fame', 'honor_monument', 'dex_trophy', 'fish_fountain', 'star_stage', 'event_trophy', ...EV_TROPHY.map((e) => 'trophy_' + e)];
 
 // key: stats.awards에 적는 이름 · prog(g) → [모은 수, 모두] · reward: { coins, items }
 export const AWARDS = [
@@ -16,8 +16,8 @@ export const AWARDS = [
     reward: { coins: 500, items: { clover4: 1 } },
   })),
   {
-    key: 'dex_all', name: '품종 도감 완성',
-    prog: (s) => { let n = 0, t = 0; for (const sp in SPECIES) { const all = allPhenotypes(sp), got = (s.dex && s.dex[sp]) || []; t += all.length; n += all.filter((p) => got.includes(p.key)).length; } return [n, t]; },
+    key: 'dex_all', name: '품종 도감 완성 (기본 동물 6종)',
+    prog: (s) => { let n = 0, t = 0; for (const sp in SPECIES) { if (SPECIES[sp].exotic) continue; const all = allPhenotypes(sp), got = (s.dex && s.dex[sp]) || []; t += all.length; n += all.filter((p) => got.includes(p.key)).length; } return [n, t]; },
     reward: { coins: 3000, items: { dex_trophy: 1 } },
   },
   {

@@ -26,6 +26,9 @@ export const B = {
   HONOR: 80,
   // 0.25: 명예의 전당 (메달 150)
   HALL_OF_FAME: 81,
+  // 0.26: 마을 가게(꽃집·카페·옷 가게·등대·축제 광장), 동물 전시장 문·안내대, 꽃 장식, 전시장 보상 장식
+  FLORIST: 82, CAFE: 83, TAILOR: 84, EXPO: 85, LIGHTHOUSE: 86, PLAZA: 87, EXPO_DESK: 88,
+  TULIP_BED: 89, FLOWER_CART: 90, SUNFLOWER: 91, EXPO_STATUE: 92, EXPO_ARCH: 93,
 };
 
 // 아틀라스 타일 번호 (atlas.js와 짝)
@@ -175,6 +178,19 @@ def(B.KITCHEN, { tiles: [T.KITCHEN_TOP, T.KITCHEN_SIDE, T.PLANKS], hard: 0.9, dr
 // ───── 0.3: 마을 건물 (기부로 짓는다. 캘 수 없다) ─────
 // 0.22: 경매장은 걸어서 지나가는 문 (지나가면 경매장 섬으로)
 def(B.AUCTION, { shape: 'model', solid: false, opaque: false, hard: 1.5, drop: 'auction_hall', name: '경매장 문', decor: 'aucgate', boxes: [] });
+// 0.26: 마을 가게 (탭하면 가게 창). 전시장은 걸어서 지나가는 문
+def(B.FLORIST, { shape: 'model', solid: true, opaque: false, hard: 1.5, drop: 'florist_shop', name: '꽃집', decor: 'florist', boxes: [[0, 0, 0, 16, 10, 16, T.PLANKS]] });
+def(B.CAFE, { shape: 'model', solid: true, opaque: false, hard: 1.5, drop: 'cafe_shop', name: '카페', decor: 'cafe', boxes: [[0, 0, 0, 16, 10, 16, T.PLANKS]] });
+def(B.TAILOR, { shape: 'model', solid: true, opaque: false, hard: 1.5, drop: 'tailor_shop', name: '옷 가게', decor: 'tailor', boxes: [[0, 0, 0, 16, 10, 16, T.PLANKS]] });
+def(B.EXPO, { shape: 'model', solid: false, opaque: false, hard: 1.5, drop: 'expo_hall', name: '동물 전시장 문', decor: 'expogate', boxes: [] });
+def(B.LIGHTHOUSE, { shape: 'model', solid: true, opaque: false, hard: 1.5, drop: 'lighthouse', name: '등대', decor: 'lighthouse', boxes: [[0, 0, 0, 16, 5, 16, T.STONE]] });
+def(B.PLAZA, { shape: 'model', solid: false, opaque: false, hard: 1.5, drop: 'plaza', name: '축제 광장', decor: 'plaza', boxes: [] });
+def(B.EXPO_DESK, { shape: 'model', solid: true, opaque: false, hard: 9999, name: '전시장 안내대', decor: 'curator', boxes: [[1, 0, 1, 15, 12, 15, T.PLANKS]] });
+def(B.TULIP_BED, { shape: 'model', solid: true, opaque: false, height: 6 / 16, hard: 0.5, drop: 'tulip_bed', name: '튤립 화단', decor: 'tulips', boxes: [] });
+def(B.FLOWER_CART, { shape: 'model', solid: true, opaque: false, hard: 0.8, drop: 'flower_cart', name: '꽃수레', decor: 'flowercart', boxes: [] });
+def(B.SUNFLOWER, { shape: 'model', solid: false, opaque: false, hard: 0.3, drop: 'sunflower', name: '해바라기', decor: 'sunflower', boxes: [] });
+def(B.EXPO_STATUE, { shape: 'model', solid: true, opaque: false, hard: 1.2, drop: 'expo_statue', name: '전시장 별 조각상', decor: 'expostatue', boxes: [] });
+def(B.EXPO_ARCH, { shape: 'model', solid: false, opaque: false, hard: 1.2, drop: 'expo_arch', name: '전시장 황금 아치', decor: 'exparch', boxes: [] });
 def(B.STATION, { tiles: [T.STATION_TOP, T.STATION_SIDE, T.STONE], hard: 9999, name: '구름 정류장' });
 def(B.MILL, { tiles: [T.MILL_TOP, T.MILL_SIDE, T.PLANKS], hard: 1.5, drop: 'mill_house', name: '방앗간' });
 def(B.CHEST, Object.assign(BLOCKS[B.CHEST], { store: true }));

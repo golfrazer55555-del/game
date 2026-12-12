@@ -3,8 +3,8 @@
 // - 입찰한 돈은 맡겨 두고, 다른 사람이 더 부르면 돌려받는다
 // - 의뢰: 원하는 겉모습(과 능력치)의 동물을 며칠 뒤 경매에 올려 준다
 // - 출품: 내 동물을 최저가를 정해 올린다. 팔리면 수수료를 뗀다
-import { SPECIES, TRAITS, phenotype, stars, randomName, animalValue, hiddenValue, carriers, productOf } from './genetics.js';
-import { AUCTION, TIME, PRICES } from './config.js';
+import { SPECIES, NATIVE, TRAITS, phenotype, stars, randomName, animalValue, hiddenValue, carriers, productOf } from './genetics.js';
+import { AUCTION, TIME, PRICES, COLLECTOR, BLOODLINE } from './config.js';
 import { clamp, gauss, weighted, pick } from './util.js';
 
 // 입찰자: like에 따라 동물을 보는 눈이 다르다
@@ -16,6 +16,12 @@ export const BIDDERS = [
   { name: '품평회꾼 하준', like: 'best' },
   { name: '상인 덕배', like: 'cheap' },
   { name: '부자 금동', like: 'rich' },
+];
+// 0.26 최고급 수집가 경매에만 오는 부자 수집가들 (수백만~수천만 코인을 부른다)
+export const COLLECTORS = [
+  { name: '대부호 로렌초', like: 'collector' },
+  { name: '백작 부인 이사벨', like: 'collector' },
+  { name: '왕실 수집가 하람', like: 'collector' },
 ];
 const TIER_W = { 0: 55, 1: 30, 2: 11, 3: 3.5, 4: 0.5 };
 const SPECIAL_W = { 2: 70, 3: 24, 4: 6 };
@@ -61,7 +67,7 @@ export function makeGenes(species, tier, r, opts = {}) {
   // 겉모습이 color가 되도록 짝 유전자를 고른다 (우성이면 열성을 숨길 수 있다)
   const hideP = opts.mystery ? 0.3 : 0.12;
   const pair = (al, ex) => {
-    const lower = Object.keys(al).filter((k) => al[k].dom <= al[ex].dom && k !== ex);
+    const lower = Object.keys(al).filter((k) => al[k].dom <= al[ex].dom && k !== ex && (!al[k].special || opts.special));
     if (!lower.length || r() > 0.55) return [ex, ex];
     const rare = lower.filter((k) => al[k].rare > 0);
     const other = rare.length && r() < hideP ? weighted(r, Object.fromEntries(rare.map((k) => [k, al[k].mutant ? (al[k].mut || 0.1) : 4]))) : pick(r, lower);
@@ -117,7 +123,8 @@ export class Auction {
     const v = auctionValue(species, genes, mystery); // 0.25: 시작가에도 숨은 유전자 값
     const n = 3 + ((r() * 3) | 0);
     const names = BIDDERS.slice().sort(() => r() - 0.5).slice(0, n);
-    const mul = src === 'req' ? 0.9 : 1;
+    // 0.26: 명가 혈통 동물은 수집가들이 더 쳐준다
+    const mul = (src === 'req' ? 0.9 : 1) * (extra.animal && extra.animal.line ? BLOODLINE.AUCTION_MUL : 1);
     const bidders = names.map((b) => ({ name: b.name, max: Math.round(bidderMax(b, species, genes, mystery, r) * mul) }));
     const start = extra.start ?? Math.max(5, Math.round(v * (src === 'req' ? 0.55 : 0.45)));
     const lot = {
@@ -136,13 +143,14 @@ export class Auction {
     const morning = (day + 0.25) * TIME.DAY;
     const endAt = () => Math.max(now + 0.15 * TIME.DAY, morning + TIME.DAY * (AUCTION.END[0] + r() * (AUCTION.END[1] - AUCTION.END[0])));
     const special = day % AUCTION.SPECIAL_DAYS === AUCTION.SPECIAL_DAYS - 1;
-    const species = Object.keys(SPECIES);
+    const species = NATIVE; // 0.26: 해외 동물은 무역상에게서만
     for (let i = 0; i < AUCTION.LOTS; i++) {
       const tier = +weighted(r, special ? SPECIAL_W : TIER_W);
       const mystery = r() < AUCTION.MYSTERY;
       const sp = pick(r, species);
       this.makeLot('npc', sp, makeGenes(sp, tier, r, { mystery }), now, endAt(), r, { mystery, special });
     }
+    if (special) for (let i = 0; i < COLLECTOR.LOTS; i++) this.makeCollectorLot(i, now, endAt(), r);
     for (const q of this.requests) {
       if (q.done || q.day > day) continue;
       q.done = true;
@@ -153,11 +161,39 @@ export class Auction {
     this.lots.sort((a, b) => a.end - b.end);
   }
 
+  // 0.26 최고급 수집가 경매: 0 하트무늬가 보이는 동물 · 1 겉은 수수해도 전설급 돌연변이 색과 하트무늬를 숨긴 동물
+  makeCollectorLot(kind, now, end, r) {
+    const sp = pick(r, Object.keys(SPECIES));
+    const col = colorsOf(sp);
+    const normal = Object.keys(col).filter((k) => !col[k].mutant);
+    let g;
+    if (kind === 0) {
+      g = makeGenes(sp, +weighted(r, { 0: 5, 1: 3, 2: 2 }), r, { pattern: 'H', special: true });
+      g.pattern = ['H', 'H'];
+    } else {
+      g = makeGenes(sp, 1, r, { color: pick(r, normal), pattern: 'N' });
+      const legend = Object.keys(col).filter((k) => col[k].mutant && col[k].rare >= 4);
+      g.color = [g.color[0], pick(r, legend.length ? legend : ['G'])];
+      g.pattern = [g.pattern[0], 'H'];
+    }
+    for (const t in TRAITS) g[t] = round2(clamp(g[t] + 0.15, 0.3, 0.98));
+    const [lo, hi] = COLLECTOR.VALUE[kind];
+    const v = Math.round(lo + (hi - lo) * (0.3 + r() * 0.4));
+    const bidders = COLLECTORS.map((b) => ({ name: b.name, max: Math.round(v * (0.7 + r() * 0.55)) }));
+    const start = Math.round((v * 0.3) / 10000) * 10000;
+    const lot = {
+      id: this.nextId++, src: 'npc', species: sp, genes: g, name: randomName(r), mystery: false, start, price: start, leader: null, mine: 0,
+      end, bidders, bids: [], nextAct: now + 20 + r() * 60, state: 'open', iBid: false, special: true, collector: kind + 1,
+    };
+    this.lots.push(lot);
+    return lot;
+  }
+
   // 의뢰 맡기기 (의뢰비는 부르는 쪽에서 낸다)
   request(spec, day) {
     if (this.requests.length >= AUCTION.MAX_REQ) return { ok: false, msg: `의뢰는 한 번에 ${AUCTION.MAX_REQ}개까지 맡길 수 있어요.` };
     const c = SPECIES[spec.species] && colorsOf(spec.species)[spec.color];
-    if (!c || c.rare >= 2 || !SPECIES[spec.species].loci.pattern[spec.pattern]) return { ok: false, msg: '그런 동물은 구해 줄 수 없어요.' };
+    if (!c || c.rare >= 2 || SPECIES[spec.species].exotic || !SPECIES[spec.species].loci.pattern[spec.pattern] || SPECIES[spec.species].loci.pattern[spec.pattern].special) return { ok: false, msg: '그런 동물은 구해 줄 수 없어요.' };
     const q = requestQuote(spec);
     const req = { id: this.nextId++, species: spec.species, color: spec.color, pattern: spec.pattern, trait: spec.trait || null, stars: spec.stars || 0, fee: q.fee, day: day + q.days, done: false };
     this.requests.push(req);

@@ -104,7 +104,12 @@ export const VILLAGER_LOOK = {
   '품평회꾼 하준': { shirt: 0x2a8a6a, pants: 0x2a2a36, hair: 0x1a1414, skin: 0xe8c098, cap: 0x2a8a6a },
   '상인 덕배': { shirt: 0xe0a030, pants: 0x5a3a20, hair: 0x2a2018, skin: 0xe0b088, hat: 0x8a6034 },
   '부자 금동': { shirt: 0xd8b030, pants: 0x2a2a36, hair: 0x2a2018, skin: 0xf0c8a0, hat: 0x1a1a22, tall: true },
+  // 0.26 최고급 수집가 경매에만 오는 수집가
+  '대부호 로렌초': { shirt: 0x1a1a2a, pants: 0x1a1a2a, hair: 0x8a8a8a, skin: 0xe8c098, hat: 0x1a1a22, tall: true, glasses: true },
+  '백작 부인 이사벨': { shirt: 0x8a1a3a, pants: 0x5a1028, hair: 0xd8b860, skin: 0xf4d8c0, long: true, hat: 0xf0e0f0 },
+  '왕실 수집가 하람': { shirt: 0x2a3a8a, pants: 0xe8e0c8, hair: 0x1a1414, skin: 0xe0b088, cap: 0xd8b030 },
 };
+export { makeVillager };
 function makeVillager(look) {
   const root = new THREE.Group(), mats = [];
   const mat = (hex) => { const m = new THREE.MeshLambertMaterial({ color: hex }); mats.push(m); return m; };
@@ -207,7 +212,7 @@ export class IsleView {
       const key = `${l.name}|${l.price}|${l.leader || ''}`;
       if (key !== it.key) {
         if (it.tag) { this.scene.remove(it.tag); it.tag.material.map.dispose(); it.tag.material.dispose(); }
-        it.tag = label([`${l.special ? '★ ' : ''}${l.name}${l.mystery ? ' (수수께끼)' : ''}`, `${l.price.toLocaleString()}코인${l.leader === 'me' ? ' · 우리 1등' : l.leader ? '' : ' · 시작가'}`]);
+        it.tag = label([`${l.collector ? '👑 ' : l.special ? '★ ' : ''}${l.name}${l.mystery ? ' (수수께끼)' : ''}`, `${l.price.toLocaleString()}코인${l.leader === 'me' ? ' · 우리 1등' : l.leader ? '' : ' · 시작가'}`]);
         this.scene.add(it.tag);
         it.key = key;
       }

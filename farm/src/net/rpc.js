@@ -1,10 +1,10 @@
 // 같이하기: 참가자 폰이 방장 폰에 부탁하는 일 (가방·코인·경매처럼 세계를 바꾸는 것)
 // 방장과 참가자가 같은 표를 쓴다. 동물·주문·경매는 번호로, 상점 물건·만들기는 목록 칸으로 보낸다.
-import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, RECIPES, PRICES } from '../config.js';
+import { SHOP, SHOP_BUILD, SHOP_FACILITY, SHOP_MACHINE, SHOP_PET, SHOP_DECOR, SHOP_WEAR, SHOP_FLORIST, SHOP_TAILOR, RECIPES, PRICES } from '../config.js';
 import { ITEMS } from '../items.js';
 import { ALL_SEASON_ITEMS } from '../season.js';
 
-export const PROTO = 20;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기 · 13: 하늘 배달, 도감 보상 장식 · 14: 세계 512×512 · 15: 상점·게시판 모양, 경매장 섬, 달력·계절 · 16: 계절 작물·물고기, 기념일 대회, 사료·케이크 없앰 · 17: 경매장 문, 얼음낚시, 기념 트로피 · 18: 행사별 트로피, 모두 기다리기, 하늘 배달 섬 · 19: 명예 메달, 별가루, 요리 정리 · 20: 세계 품평회, 목장 발전, 메달은 대회로만)
+export const PROTO = 21;          // 주고받는 말의 판. 다르면 들어올 수 없다 (2: 가방 따로, 채팅 · 3: 웅크리기, 새 돌연변이·농기계 · 4: 타는 농기계, 감정 표현, 개, 낚시·요리, 장식 · 5: 장식 방향, 농기계 할 일·씨앗, 손에 든 물건 · 6: 팔 휘두르기, 새 작물, 기념사진 · 7: 물건 주기, 새 감정 표현 · 8: 정류장 없앰, 클로버 교환 · 9: 클로버 교환은 네잎클로버만 · 10: 돌연변이 색 정리, 동물 옷 · 11: 옷 색·등·발, 꾸미기 대회, 마을 건물 옮기기 · 12: 씨앗 팔기 · 13: 하늘 배달, 도감 보상 장식 · 14: 세계 512×512 · 15: 상점·게시판 모양, 경매장 섬, 달력·계절 · 16: 계절 작물·물고기, 기념일 대회, 사료·케이크 없앰 · 17: 경매장 문, 얼음낚시, 기념 트로피 · 18: 행사별 트로피, 모두 기다리기, 하늘 배달 섬 · 19: 명예 메달, 별가루, 요리 정리 · 20: 세계 품평회, 목장 발전, 메달은 대회로만 · 21: 목장 발전 없앰, 무역상·새 동물, 전시장, 새 가게, 특수 효과, 혈통, 수집가 경매)
 export const MAX_PLAYERS = 6;    // 방장 포함
 
 // 채팅 글: 줄바꿈·제어 문자·방향 바꾸는 보이지 않는 문자를 빼고 80자까지
@@ -14,7 +14,7 @@ export function cleanChat(s) {
   return Array.from(t).slice(0, CHAT_MAX).join('').trim(); // 이모지가 반으로 잘리지 않게
 }
 
-export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE, ...SHOP_PET, ...SHOP_DECOR, ...SHOP_WEAR, ...ALL_SEASON_ITEMS];
+export const ALL_SHOP = [...SHOP, ...SHOP_BUILD, ...SHOP_FACILITY, ...SHOP_MACHINE, ...SHOP_PET, ...SHOP_DECOR, ...SHOP_WEAR, ...ALL_SEASON_ITEMS, ...SHOP_FLORIST, ...SHOP_TAILOR];
 
 // 이름 → 인자 꼴
 export const RPC = {
@@ -27,6 +27,7 @@ export const RPC = {
   toggleFollowAnimal: ['animal'], stayAll: [], visitIsland: ['str'], getUp: [],
   driveWork: ['pos', 'int', 'str'], dogCmd: ['int', 'str'], catchFish: ['pos', 'int'], eat: ['int'],
   turnDecor: ['pos'], giftItem: ['str', 'int', 'int'], giftCoins: ['str', 'int'], undress: ['animal', 'str'], dyeWear: ['animal', 'str', 'int'], enterFashion: ['animal'], deliverSky: ['sky'],
+  buyExotic: ['int'], expoPut: ['int', 'animal'], expoTake: ['int'], expoBuyPen: [], expoBuyDeco: ['int', 'str'], setAnimalFx: ['animal', 'str'], registerLine: ['animal', 'str'],
 };
 
 // 참가자: 보낼 꼴로

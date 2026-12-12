@@ -79,6 +79,19 @@ export const ITEMS = {
   shipbox:    { name: '상점', kind: 'block', block: B.SHIPBOX, stack: 1, desc: '상점 주인 하나가 물건을 사고팔아요. 원하는 곳에 놓아 옮겨요.' },
   board:      { name: '게시판', kind: 'block', block: B.BOARD, stack: 1, desc: '주문·품평회·꾸미기 대회·마을이 있는 게시판. 원하는 곳에 놓아 옮겨요.' },
   auction_hall: { name: '경매장', kind: 'block', block: B.AUCTION, stack: 1, desc: '동물을 사고파는 경매장. 원하는 곳에 놓아 옮겨요.' },
+  // 0.26 마을 가게 (기부로 짓는다. 캐서 옮길 수 있다)
+  florist_shop: { name: '꽃집', kind: 'block', block: B.FLORIST, stack: 1, desc: '꽃 장식을 파는 꽃집. 원하는 곳에 놓아 옮겨요.' },
+  cafe_shop:  { name: '카페', kind: 'block', block: B.CAFE, stack: 1, desc: '마을 사람들이 귀한 동물 소문을 나누는 카페. 원하는 곳에 놓아 옮겨요.' },
+  tailor_shop: { name: '옷 가게', kind: 'block', block: B.TAILOR, stack: 1, desc: '동물 옷 신상을 파는 옷 가게. 원하는 곳에 놓아 옮겨요.' },
+  expo_hall:  { name: '동물 전시장 문', kind: 'block', block: B.EXPO, stack: 1, desc: '걸어서 지나가면 동물 전시장 섬으로 가요. 원하는 곳에 놓아 옮겨요.' },
+  lighthouse: { name: '등대', kind: 'block', block: B.LIGHTHOUSE, stack: 1, desc: '밤바다를 비추는 등대. 원하는 곳에 놓아 옮겨요.' },
+  plaza:      { name: '축제 광장', kind: 'block', block: B.PLAZA, stack: 1, desc: '마을 사람들이 모이는 광장. 기념일·주말 밤에는 불꽃놀이가 열려요. 원하는 곳에 놓아 옮겨요.' },
+  // 0.26 꽃집 장식 · 전시장 보상
+  tulip_bed:  { name: '튤립 화단', kind: 'block', block: B.TULIP_BED, stack: 16, desc: '꽃집에서 파는 알록달록 튤립 화단.' },
+  sunflower:  { name: '해바라기', kind: 'block', block: B.SUNFLOWER, stack: 16, desc: '꽃집에서 파는 키 큰 해바라기. 바람에 살랑여요.' },
+  flower_cart:{ name: '꽃수레', kind: 'block', block: B.FLOWER_CART, stack: 1, desc: '꽃집에서 파는, 꽃을 가득 실은 수레.' },
+  expo_statue:{ name: '전시장 별 조각상', kind: 'block', block: B.EXPO_STATUE, stack: 1, unique: true, desc: '동물 전시장이 「마을 명소」가 되면 받는 별 조각상. 돈으로 살 수 없어요.' },
+  expo_arch:  { name: '전시장 황금 아치', kind: 'block', block: B.EXPO_ARCH, stack: 1, unique: true, desc: '동물 전시장이 「전국 명소」가 되면 받는 황금 아치. 지나갈 수 있어요. 돈으로 살 수 없어요.' },
   mill_house: { name: '방앗간', kind: 'block', block: B.MILL, stack: 1, desc: '0.20에서 없어진 방앗간이에요.' },
 
   seed_wheat: { name: '밀 씨앗', kind: 'seed', crop: 'wheat', food: true, desc: '밭에 심으면 밀이 자라요. 닭은 이걸로 길들이고, 오리도 좋아해요.' },
@@ -123,6 +136,10 @@ const PRODUCTS = {
   truffle: ['송로버섯', '돼지가 땅에서 찾아내는 귀한 버섯이에요.'],
   clover4: ['네잎클로버', '토끼가 찾아 와요. 아무 동물에게나 먹일 수 있고, 먹고 태어난 새끼는 돌연변이가 아주 잘 생겨요.'],
   milk: ['우유', '소의 젖을 짜서 얻어요.'],
+  fleece: ['알파카 털', '알파카의 털을 깎아 얻어요. 아주 부드러워요.'],
+  goat_milk: ['산양유', '염소의 젖을 짜서 얻어요.'],
+  goose_egg: ['거위알', '거위가 낳는 커다란 알이에요.'],
+  peacock_feather: ['공작 깃털', '공작이 떨어뜨리는 눈알 무늬 깃털이에요.'],
 };
 for (const [k, [name, desc]] of Object.entries(PRODUCTS)) {
   ITEMS[k] = { name, kind: 'product', sell: true, desc };

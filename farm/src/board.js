@@ -40,7 +40,7 @@ export function makeOrder(info, r, id) {
   const spec = SPECIES[sp];
   if (kind === 'product') {
     const colors = (info.colors || {})[sp] || [];
-    const rareCols = colors.filter((c) => spec.loci.color[c].rare >= 2 || (sp === 'sheep' && spec.loci.color[c].rare >= 1));
+    const rareCols = colors.filter((c) => spec.loci.color[c].rare >= 2 || ((sp === 'sheep' || sp === 'alpaca') && spec.loci.color[c].rare >= 1));
     let color = pick(r, colors.filter((c) => spec.loci.color[c].rare < 2)) || colors[0];
     if (rareCols.length && r() < 0.3) color = pick(r, rareCols);
     const item = productOf(sp, color);
@@ -48,7 +48,7 @@ export function makeOrder(info, r, id) {
     o.type = 'item'; o.item = item;
     o.n = clamp(Math.round((40 + r() * 80) / price), 1, 30);
     o.reward = Math.round(price * o.n * 1.7 + 10);
-    o.who = { wool: '털실 가게', milk: '치즈 공방', egg: '빵집 할머니', duck_egg: '요리사 민지', truffle: '요리사 민지', clover4: '행운 수집가' }[PRODUCE[sp].item];
+    o.who = { wool: '털실 가게', milk: '치즈 공방', egg: '빵집 할머니', duck_egg: '요리사 민지', truffle: '요리사 민지', clover4: '행운 수집가', fleece: '털실 가게', goat_milk: '치즈 공방', goose_egg: '빵집 할머니', peacock_feather: '모자 장인' }[PRODUCE[sp].item];
     return o;
   }
   return o;
@@ -102,7 +102,7 @@ export function fits(o, a) {
 export function contestScore(theme, a) {
   if (theme === 'beauty') {
     const st = stars(a.genes.size) + stars(a.genes.yld) + stars(a.genes.temper);
-    return Math.min(100, Math.round(25 + a.ph.crare * 12 + ({ S: 5, T: 10 }[a.ph.pattern] || 0) + st * 2.2));
+    return Math.min(100, Math.round(25 + a.ph.crare * 12 + ({ S: 5, T: 10, H: 18 }[a.ph.pattern] || 0) + st * 2.2));
   }
   return Math.round(a.genes[theme] * 100);
 }

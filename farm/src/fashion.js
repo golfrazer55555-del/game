@@ -2,6 +2,7 @@
 // 1등 상품은 돈으로 살 수 없는 그 주제만의 장식 (wear.js의 unique).
 import { WEAR, wearColor, PALETTE } from './wear.js';
 import { clamp, pick } from './util.js';
+import { ANIMAL_FX } from './config.js';
 
 export const FASHION = {
   EVERY: 5,        // 며칠마다 열리나
@@ -27,7 +28,7 @@ const RIVALS = ['솔빛 목장', '바람언덕', '꼬마 농부', '해님 목장
 // 점수 (100점 만점)와 무엇이 점수가 됐는지
 export function fashionScore(themeId, a) {
   const T = THEMES[themeId];
-  const out = { score: 0, item: 0, color: 0, full: 0, look: 0, off: 0 };
+  const out = { score: 0, item: 0, color: 0, full: 0, look: 0, off: 0, fx: 0 };
   if (!T || !a) return out;
   const wear = a.wear || {}, dye = a.dye || {};
   let fit = 0, colors = 0, off = 0, n = 0;
@@ -43,7 +44,8 @@ export function fashionScore(themeId, a) {
   out.full = n * 3;
   out.off = off * 5;
   out.look = (T.animal.includes(a.ph && a.ph.color) ? 6 : 0) + Math.round(((a.affection || 0) / 100) * 4);
-  out.score = clamp(Math.round(out.item + out.color + out.full + out.look - out.off), 0, 100);
+  out.fx = (ANIMAL_FX[a.fx] && ANIMAL_FX[a.fx].fashion) || 0; // 0.26 특수 효과는 조금
+  out.score = clamp(Math.round(out.item + out.color + out.full + out.look + out.fx - out.off), 0, 100);
   return out;
 }
 

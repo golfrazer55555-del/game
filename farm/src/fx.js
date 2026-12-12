@@ -18,7 +18,9 @@ export class FX {
     const heart = spriteTex((g) => { HEART.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'X') { g.fillStyle = y < 2 && x < 4 ? '#ff9ab4' : '#e8436a'; g.fillRect(x + 3, y + 4, 1, 1); } })); });
     const spark = spriteTex((g) => { g.fillStyle = '#fff6b0'; g.fillRect(7, 2, 2, 12); g.fillRect(2, 7, 12, 2); g.fillStyle = '#ffd84a'; g.fillRect(6, 6, 4, 4); });
     const drop = spriteTex((g) => { g.fillStyle = '#7ec4ff'; g.fillRect(6, 4, 4, 8); g.fillRect(5, 7, 6, 4); g.fillStyle = '#d6efff'; g.fillRect(6, 6, 1, 2); });
+    const petal = spriteTex((g) => { g.fillStyle = '#f8b4cc'; g.fillRect(5, 5, 6, 5); g.fillRect(6, 4, 4, 7); g.fillStyle = '#ffe0ea'; g.fillRect(6, 5, 2, 2); });
     this.mats = {
+      petal: new THREE.SpriteMaterial({ map: petal, depthWrite: false }),
       heart: new THREE.SpriteMaterial({ map: heart, depthWrite: false }),
       spark: new THREE.SpriteMaterial({ map: spark, depthWrite: false }),
       drop: new THREE.SpriteMaterial({ map: drop, depthWrite: false }),
@@ -42,7 +44,7 @@ export class FX {
     s.position.set(x + (Math.random() - 0.5) * spread, y, z + (Math.random() - 0.5) * spread);
     s.scale.setScalar(size);
     this.scene.add(s);
-    this.sprites.push({ s, vy, life, max: life, size, vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, g: kind === 'drop' ? -9 : 0 });
+    this.sprites.push({ s, vy, life, max: life, size, vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, g: kind === 'drop' ? -9 : kind === 'petal' ? -0.3 : 0 });
   }
 
   hearts(a, n) {

@@ -124,6 +124,10 @@ export class Audio {
       case 'cow': this.tone(140, 0.9, 'triangle', 0.07 * near, -25, 0, 3); break;
       case 'pig': this.tone(180, 0.16, 'triangle', 0.05 * near, 60, 0, 25); this.tone(200, 0.12, 'triangle', 0.04 * near, 40, 0.2, 25); break;
       case 'rabbit': this.tone(1600, 0.05, 'sine', 0.02 * near, 300); break;
+      case 'alpaca': this.tone(620, 0.35, 'sine', 0.03 * near, 120, 0, 6); break;
+      case 'goat': this.tone(420, 0.45, 'triangle', 0.04 * near, -20, 0, 14); break;
+      case 'goose': this.tone(520, 0.14, 'sawtooth', 0.014 * near, -60); this.tone(560, 0.14, 'sawtooth', 0.014 * near, -60, 0.18); break;
+      case 'peacock': this.tone(1100, 0.22, 'triangle', 0.03 * near, 500); this.tone(1300, 0.3, 'triangle', 0.025 * near, 400, 0.26); break;
       case 'deny': this.tone(260, 0.14, 'sine', 0.07, -50); break;
       case 'click': this.tone(880, 0.04, 'sine', 0.04); break;
       case 'chat': this.bell(880, 0, 0.04, 0.25); this.bell(1175, 0.07, 0.035, 0.3); break;

@@ -5,7 +5,7 @@ import { SPECIES, TREATS, CLOVER4, UNIVERSAL, PRODUCE, productOf, breed, phenoty
 import { ITEMS } from './items.js';
 import { moveBody, findPath, standable, collides, hasSupport } from './physics.js';
 import { ISLANDS, randomSpot } from './terrain.js';
-import { buildAnimal, disposeAnimal, setFar, auraTick } from './models.js';
+import { buildAnimal, disposeAnimal, setFar, auraTick, fxAnimate } from './models.js';
 import { j } from './util.js';
 import { B } from './blocks.js';
 
@@ -18,6 +18,10 @@ export const BODY = {
   pig: { hw: 0.4, h: 0.98, cells: 2, speed: 1.5, eye: 0.8 },
   rabbit: { hw: 0.19, h: 0.62, cells: 1, speed: 2.1, eye: 0.45 },
   duck: { hw: 0.2, h: 0.78, cells: 1, speed: 1.6, eye: 0.65 },
+  alpaca: { hw: 0.36, h: 1.7, cells: 2, speed: 1.5, eye: 1.5 },
+  goat: { hw: 0.3, h: 1.2, cells: 1, speed: 1.8, eye: 1.0 },
+  goose: { hw: 0.24, h: 1.0, cells: 1, speed: 1.5, eye: 0.85 },
+  peacock: { hw: 0.26, h: 1.15, cells: 1, speed: 1.5, eye: 0.9 },
 };
 
 // 섬별 야생 동물 유전자 풀. 귀한 색(라벤더·분홍 등)과 띠무늬는 숨은 유전자로 가끔 섞여 있다
@@ -42,7 +46,7 @@ export function setExtraWild(list) {
 }
 
 // 방장이 참가자에게 보내는 동물 정보 (위치 말고)
-const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye', 'lucky'];
+const NET_FIELDS = ['name', 'tamed', 'affection', 'hunger', 'age', 'cooldown', 'prod', 'wool', 'ready', 'follow', 'home', 'named', 'trophy', 'trophyTier', 'parents', 'love', 'eatT', 'followWho', 'wear', 'dye', 'lucky', 'fx', 'line'];
 
 export class Animals {
   constructor(scene, ctx) {
@@ -153,12 +157,13 @@ export class Animals {
   }
 
   shear(a) {
-    if (a.species !== 'sheep') return null;
-    if (!a.tamed) return { ok: false, msg: '길들인 양만 털을 깎을 수 있어요.' };
-    if (a.age < 1) return { ok: false, msg: '새끼 양은 아직 털을 깎을 수 없어요.' };
+    if (PRODUCE[a.species].how !== 'shear') return null;
+    const nm = SPECIES[a.species].name;
+    if (!a.tamed) return { ok: false, msg: `길들인 ${nm}만 털을 깎을 수 있어요.` };
+    if (a.age < 1) return { ok: false, msg: `새끼 ${nm}는 아직 털을 깎을 수 없어요.` };
     if (!a.wool) return { ok: false, msg: `털이 다시 자라는 중이에요 (${Math.round(this.prodPct(a) * 100)}%)` };
     a.wool = false; a.prod = 0;
-    const item = productOf('sheep', a.ph.color);
+    const item = productOf(a.species, a.ph.color);
     const n = 1 + Math.round(a.genes.yld * 2);
     this.ctx.give(item, n);
     this.rebuild(a);
@@ -167,12 +172,12 @@ export class Animals {
   }
 
   milk(a) {
-    if (a.species !== 'cow') return null;
-    if (!a.tamed) return { ok: false, msg: '길들인 소만 젖을 짤 수 있어요.' };
-    if (a.age < 1) return { ok: false, msg: '송아지는 젖을 짤 수 없어요.' };
+    if (PRODUCE[a.species].how !== 'milk') return null;
+    if (!a.tamed) return { ok: false, msg: `길들인 ${SPECIES[a.species].name}만 젖을 짤 수 있어요.` };
+    if (a.age < 1) return { ok: false, msg: '새끼는 젖을 짤 수 없어요.' };
     if (!a.ready) return { ok: false, msg: `아직 젖이 차지 않았어요 (${Math.round(this.prodPct(a) * 100)}%). 배부르게 해 주면 더 빨라요.` };
     a.ready = false; a.prod = 0;
-    const item = productOf('cow', a.ph.color);
+    const item = productOf(a.species, a.ph.color);
     const n = 1 + Math.round(a.genes.yld * 1.5);
     this.ctx.give(item, n);
     this.ctx.event('milk', a);
@@ -543,7 +548,9 @@ export class Animals {
     const genes = breed(a.species, a.genes, b.genes, ctx.r, opts);
     const mutated = genes.mutated; delete genes.mutated;
     const pos = [(a.pos[0] + b.pos[0]) / 2, Math.max(a.pos[1], b.pos[1]) + 0.2, (a.pos[2] + b.pos[2]) / 2];
-    const baby = this.create({ species: a.species, genes, tamed: true, affection: 80, hunger: 100, age: 0, name: randomName(ctx.r), home: 'home', pos, parents: [a.name, b.name] });
+    // 0.26 명가 혈통: 부모 가운데 혈통이 있으면 새끼에게 이어진다 (둘 다 있으면 먼저 짝을 찾은 쪽)
+    const line = a.line || b.line || undefined;
+    const baby = this.create({ species: a.species, genes, tamed: true, affection: 80, hunger: 100, age: 0, name: randomName(ctx.r), home: 'home', pos, parents: [a.name, b.name], line });
     ctx.fx.hearts(baby, 10);
     ctx.event('birth', { baby, mutated, parents: [a, b] });
   }
@@ -572,11 +579,27 @@ export class Animals {
     if (a.species === 'rabbit') m.inner.position.y = (a.speedNow || 0) > 0.2 ? Math.abs(Math.sin(a.walk * 0.8)) * 0.22 : 0;
     // 돌연변이: 빛 테두리가 천천히 숨쉰다 (0.20: 반짝이 가루는 없앰 — 너무 어지러웠다)
     if (m.glow) auraTick(m.glow, this.ctx.now(), a.id * 0.7);
+    if (a.fx) this.fxTick(a, m, dt);
     m.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i >> 1) % 2 ? 1 : -1) * sw; });
     const idle = this.ctx.now() * 1.3 + a.id;
     m.head.position.y = m.headBase.y + Math.sin(idle) * 0.015;
     // 풀 뜯기
     m.head.rotation.x = a.eatT > 0 ? 0.7 : (!a.speedNow || a.speedNow < 0.1) && Math.sin(idle * 0.37) > 0.75 && a.species !== 'chicken' && a.species !== 'duck' ? 0.7 : 0;
+  }
+
+  // 0.26 특수 효과: 꽃잎 발자국·하트 방울은 파티클, 반딧불이·구름은 모델에 붙어 움직인다
+  fxTick(a, m, dt) {
+    const t = this.ctx.now();
+    if (m.fxObj) fxAnimate(m.fxObj, t, a.id);
+    a.fxT = (a.fxT || 0) - dt;
+    if (a.fxT > 0) return;
+    const fx = this.ctx.fxLocal ? this.ctx.fxLocal() : this.ctx.fx;
+    if (!fx || !fx.sprite) return;
+    if (a.fx === 'petals') {
+      if ((a.speedNow || 0) > 0.2) { fx.sprite('petal', a.pos[0], a.pos[1] + 0.08, a.pos[2], 0.15, 1.6, 0.2, 0.5); a.fxT = 0.22; } else a.fxT = 0.3;
+    } else if (a.fx === 'hearts') {
+      fx.sprite('heart', a.pos[0], a.pos[1] + a.body.h + 0.15, a.pos[2], 0.5, 1.6, 0.24, 0.3); a.fxT = 1.1 + Math.random() * 0.6;
+    } else a.fxT = 5;
   }
 
   // ───── 저장 ─────
@@ -587,7 +610,7 @@ export class Animals {
       age: +a.age.toFixed(3), cooldown: Math.round(a.cooldown), prod: Math.round(a.prod), wool: a.wool, ready: a.ready, follow: a.follow,
       home: a.home, named: !!a.named, pos: a.pos.map((v) => +v.toFixed(2)), yaw: +a.yaw.toFixed(2), parents: a.parents,
       trophy: a.trophy || undefined, trophyTier: a.trophyTier || undefined, followWho: a.followWho || undefined, wear: a.wear || undefined, dye: a.dye || undefined,
-      lucky: a.lucky | 0,
+      lucky: a.lucky | 0, fx: a.fx || undefined, line: a.line || undefined,
     };
   }
 
@@ -603,7 +626,7 @@ export class Animals {
         a.netPos = a.pos.slice(); a.netYaw = a.yaw;
         continue;
       }
-      const wool = a.wool, age = a.age, wear = JSON.stringify([a.wear || null, a.dye || null]);
+      const wool = a.wool, age = a.age, wear = JSON.stringify([a.wear || null, a.dye || null, a.fx || null]);
       for (const k of NET_FIELDS) if (k in o) a[k] = o[k];
       if (!('wear' in o)) a.wear = undefined;
       if (!('dye' in o)) a.dye = undefined;
@@ -612,7 +635,7 @@ export class Animals {
       if (!('trophy' in o)) a.trophy = undefined;
       if (!('trophyTier' in o)) a.trophyTier = undefined;
       if (!('followWho' in o)) a.followWho = undefined;
-      if (a.wool !== wool || JSON.stringify([a.wear || null, a.dye || null]) !== wear) this.rebuild(a);
+      if (a.wool !== wool || JSON.stringify([a.wear || null, a.dye || null, a.fx || null]) !== wear) this.rebuild(a);
       if (a.age !== age) this.applyDims(a);
     }
   }

@@ -199,6 +199,105 @@ export function buildAnimal(a) {
       leg.position.set(x, 0.19, 0);
       legs.push(leg);
     }
+  } else if (a.species === 'alpaca') {
+    // 0.26 알파카: 긴 목, 털이 자라면 몸이 복슬복슬해진다
+    const c = ph.hex, f = a.wool ? 0.08 : 0, skin = shade(c, 0.92);
+    const bl = [];
+    coat(bl, 0.56 + f, 0.52 + f, 0.92 + f, 0, 1.0, 0, ph, seed);
+    bl.push(boxGeo(0.24 + f * 0.6, 0.62, 0.24 + f * 0.6, 0, 1.5, 0.36, mutantCols(ph) ? mutantCols(ph)[0] : c)); // 목
+    bl.push(boxGeo(0.12, 0.16, 0.1, 0, 1.2, -0.5 - f / 2, shade(c, 0.9))); // 꼬리
+    body = part(bl);
+    const hl = [];
+    hl.push(boxGeo(0.28, 0.28, 0.3, 0, 0, 0, c));
+    hl.push(boxGeo(0.2, 0.16, 0.18, 0, -0.05, 0.2, light(c) ? shade(c, 0.88) : shade(c, 1.25)));
+    hl.push(boxGeo(0.08, 0.04, 0.02, 0, -0.02, 0.3, 0x2a2020));
+    hl.push(boxGeo(0.29, 0.05, 0.04, 0, 0.05, 0.14, 0x111111));
+    for (const x of [-0.1, 0.1]) hl.push(boxGeo(0.07, 0.18, 0.06, x, 0.22, -0.04, shade(c, 0.9)));
+    if (a.wool) hl.push(boxGeo(0.22, 0.08, 0.2, 0, 0.18, -0.01, shade(c, 1.06))); // 앞머리 털
+    head = part(hl);
+    head.position.set(0, 1.92, 0.42);
+    for (const [x, z] of [[-0.18, 0.3], [0.18, 0.3], [-0.18, -0.3], [0.18, -0.3]]) {
+      const ll = [boxGeo(0.14, 0.74, 0.14, 0, -0.37, 0, skin), boxGeo(0.15, 0.06, 0.17, 0, -0.73, 0.01, 0x3a2e28)];
+      if (a.wool) ll.push(boxGeo(0.19, 0.22, 0.19, 0, -0.13, 0, c));
+      const leg = part(ll);
+      leg.position.set(x, 0.76, z);
+      legs.push(leg);
+    }
+  } else if (a.species === 'goat') {
+    // 0.26 염소: 뿔과 턱수염
+    const c = ph.hex;
+    const bl = [];
+    coat(bl, 0.46, 0.42, 0.8, 0, 0.78, 0, ph, seed);
+    bl.push(boxGeo(0.2, 0.3, 0.2, 0, 0.98, 0.36, mutantCols(ph) ? mutantCols(ph)[0] : c)); // 목
+    bl.push(boxGeo(0.08, 0.14, 0.06, 0, 1.03, -0.42, shade(c, 0.85))); // 꼬리
+    body = part(bl);
+    const hl = [];
+    hl.push(boxGeo(0.26, 0.28, 0.3, 0, 0, 0, c));
+    hl.push(boxGeo(0.2, 0.16, 0.14, 0, -0.08, 0.2, shade(c, 0.9)));
+    hl.push(boxGeo(0.27, 0.05, 0.04, 0, 0.05, 0.14, 0x111111));
+    for (const x of [-0.08, 0.08]) {
+      hl.push(boxGeo(0.06, 0.2, 0.06, x, 0.22, -0.08, 0xb8a888));
+      hl.push(boxGeo(0.05, 0.05, 0.12, x, 0.3, -0.16, 0xa89878));
+    }
+    for (const x of [-0.18, 0.18]) hl.push(boxGeo(0.12, 0.05, 0.08, x, 0.04, -0.02, shade(c, 0.88)));
+    hl.push(boxGeo(0.08, 0.14, 0.06, 0, -0.22, 0.17, shade(c, 0.8))); // 턱수염
+    head = part(hl);
+    head.position.set(0, 1.12, 0.46);
+    for (const [x, z] of [[-0.15, 0.28], [0.15, 0.28], [-0.15, -0.28], [0.15, -0.28]]) {
+      const leg = part([boxGeo(0.11, 0.57, 0.11, 0, -0.285, 0, shade(c, 0.94)), boxGeo(0.12, 0.06, 0.12, 0, -0.56, 0, 0x3a302a)]);
+      leg.position.set(x, 0.59, z);
+      legs.push(leg);
+    }
+  } else if (a.species === 'goose') {
+    // 0.26 거위: 오리보다 크고 목이 길다
+    const c = ph.hex;
+    const bl = [];
+    coat(bl, 0.42, 0.36, 0.62, 0, 0.46, 0, ph, seed, undefined, 'bars');
+    bl.push(boxGeo(0.24, 0.1, 0.14, 0, 0.6, -0.36, shade(c, 0.85))); // 꼬리
+    for (const x of [-0.23, 0.23]) bl.push(boxGeo(0.04, 0.22, 0.38, x, 0.5, -0.04, shade(c, 0.9)));
+    body = part(bl);
+    const nc = mutantCols(ph) ? mutantCols(ph)[0] : c;
+    const hl = [];
+    hl.push(boxGeo(0.12, 0.38, 0.12, 0, -0.22, -0.02, nc)); // 목
+    hl.push(boxGeo(0.18, 0.18, 0.22, 0, 0.04, 0, nc));
+    hl.push(boxGeo(0.12, 0.07, 0.14, 0, 0, 0.17, 0xf08a20));
+    hl.push(boxGeo(0.19, 0.04, 0.04, 0, 0.07, 0.06, 0x111111));
+    head = part(hl);
+    head.position.set(0, 0.96, 0.3);
+    for (const x of [-0.1, 0.1]) {
+      const leg = part([boxGeo(0.05, 0.28, 0.05, 0, -0.14, 0, 0xf08a20), boxGeo(0.14, 0.02, 0.16, 0, -0.27, 0.03, 0xf08a20)]);
+      leg.position.set(x, 0.28, 0);
+      legs.push(leg);
+    }
+  } else if (a.species === 'peacock') {
+    // 0.26 공작: 등 뒤로 펼친 꽁지깃 (눈알 무늬)
+    const c = ph.hex;
+    const bl = [];
+    coat(bl, 0.34, 0.32, 0.5, 0, 0.62, 0, ph, seed, undefined, 'bars');
+    const mc = mutantCols(ph);
+    const fan = ph.color === 'U' || ph.color === 'N' ? 0x2f8a5a : mc ? mc[0] : shade(c, 0.95);
+    const ring = ph.color === 'W' ? 0xe8e4d8 : 0xd8b040, mid = ph.color === 'W' ? 0xf8f8f4 : mc ? mc[mc.length - 1] : ph.color === 'V' ? 0xc8a0f0 : 0x2a62b8;
+    const fanBoxes = [[0.9, 0.5, 0.95], [0.66, 0.2, 1.3], [0.36, 0.14, 1.47]];
+    fanBoxes.forEach(([w, h, y], i) => bl.push(boxGeo(w, h, 0.04, 0, y, -0.3, mc && i === 0 ? mc[1 % mc.length] : fan)));
+    for (const [x, y] of [[-0.32, 0.85], [0, 0.82], [0.32, 0.85], [-0.18, 1.08], [0.18, 1.08], [-0.24, 1.3], [0.24, 1.3], [0, 1.32]]) {
+      bl.push(boxGeo(0.12, 0.12, 0.008, x, y, -0.276, ring));
+      bl.push(boxGeo(0.07, 0.07, 0.01, x, y, -0.266, mid));
+    }
+    body = part(bl);
+    const nc = mc ? mc[0] : c;
+    const hl = [];
+    hl.push(boxGeo(0.1, 0.3, 0.1, 0, -0.18, -0.02, nc)); // 목
+    hl.push(boxGeo(0.14, 0.14, 0.18, 0, 0.02, 0, nc));
+    hl.push(boxGeo(0.06, 0.04, 0.08, 0, 0, 0.12, 0xd0c090));
+    hl.push(boxGeo(0.15, 0.03, 0.03, 0, 0.04, 0.06, 0x111111));
+    for (const x of [-0.03, 0, 0.03]) { hl.push(boxGeo(0.015, 0.12, 0.015, x, 0.15, -0.02, nc)); hl.push(boxGeo(0.035, 0.035, 0.035, x, 0.22, -0.02, ring)); }
+    head = part(hl);
+    head.position.set(0, 1.0, 0.2);
+    for (const x of [-0.08, 0.08]) {
+      const leg = part([boxGeo(0.05, 0.46, 0.05, 0, -0.23, 0, 0x9a8a7a), boxGeo(0.12, 0.02, 0.14, 0, -0.45, 0.03, 0x9a8a7a)]);
+      leg.position.set(x, 0.46, 0);
+      legs.push(leg);
+    }
   } else {
     const c = ph.hex;
     const bl = [];
@@ -231,7 +330,7 @@ export function buildAnimal(a) {
       for (const x of list) x.dispose();
       mesh.geometry = g;
     };
-    const hl = [], nl = [], dye = a.dye || {}, sheared = a.species === 'sheep' && !a.wool;
+    const hl = [], nl = [], dye = a.dye || {}, sheared = (a.species === 'sheep' || a.species === 'alpaca') && !a.wool;
     const into = (list) => (w, h, d, x, y, z, c) => list.push(boxGeo(w, h, d, x, y, z, c));
     if (a.wear.head) wearHead(a.wear.head, a.species, into(hl), dye.head);
     if (a.wear.neck) wearNeck(a.wear.neck, a.species, sheared, into(nl), dye.neck);
@@ -259,7 +358,54 @@ export function buildAnimal(a) {
   inner.add(far);
   // 0.20: 돌연변이는 공 모양 빛 대신 몸 테두리를 따라 반투명한 빛 테두리 (몸·머리·다리마다 붙어 같이 움직인다)
   const glow = ph.mutant ? addAura([body, head, ...legs], ph) : null;
-  return { root, inner, head, body, legs, far, glow, isFar: false, headBase: head.position.clone() };
+  // 0.26 특수 효과 (모델에 붙는 것: 반딧불이·작은 구름)
+  let fxObj = null;
+  if (a.fx === 'fireflies' || a.fx === 'cloud') {
+    body.geometry.computeBoundingBox();
+    const top = body.geometry.boundingBox.max.y, hy = head.position.y + 0.3;
+    fxObj = buildFx(a.fx, Math.max(top, hy));
+    inner.add(fxObj.g);
+  }
+  return { root, inner, head, body, legs, far, glow, fxObj, isFar: false, headBase: head.position.clone() };
+}
+
+const fxMats = {};
+const fxMat = (k, make) => (fxMats[k] ||= make());
+function buildFx(kind, top) {
+  const g = new THREE.Group();
+  const bits = [];
+  if (kind === 'fireflies') {
+    const m = fxMat('fly', () => new THREE.MeshBasicMaterial({ color: 0xfff27a, fog: true }));
+    const geo = fxMat('flyGeo', () => new THREE.BoxGeometry(0.06, 0.06, 0.06));
+    for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(geo, m); b.userData.sharedGeo = true; g.add(b); bits.push(b); }
+    g.position.y = top * 0.55;
+  } else {
+    const m = fxMat('cloud', () => new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9aa4b4 }));
+    for (const [w, h, d, x, y, z] of [[0.42, 0.14, 0.26, 0, 0, 0], [0.22, 0.12, 0.2, -0.12, 0.09, 0.01], [0.2, 0.14, 0.2, 0.1, 0.1, -0.01], [0.16, 0.1, 0.16, 0.24, 0.02, 0]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b);
+    }
+    const bow = [0xff6a6a, 0xffc04a, 0x7ad870, 0x6ab0ff].map((c) => fxMat('bow' + c, () => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.75, fog: true })));
+    const rb = new THREE.Group();
+    bow.forEach((mm, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5 - i * 0.08, 0.025, 0.02), mm); b.position.set(0, 0.2 + i * -0.03 + 0.1, -0.02); rb.add(b); });
+    rb.visible = false;
+    g.add(rb); bits.push(rb);
+    g.position.y = top + 0.45;
+  }
+  g.traverse((o) => { if (o.material && !o.userData.shared) o.userData.shared = true; });
+  return { g, kind, bits, y0: g.position.y };
+}
+// 반딧불이는 둘레를 맴돌고, 구름은 둥실 (가끔 무지개)
+export function fxAnimate(o, t, seed = 0) {
+  if (o.kind === 'fireflies') {
+    o.bits.forEach((b, i) => {
+      const a = t * (0.7 + i * 0.13) + i * 1.7 + seed;
+      b.position.set(Math.cos(a) * (0.45 + (i % 3) * 0.12), Math.sin(t * 1.3 + i) * 0.25 + (i % 2) * 0.2, Math.sin(a) * (0.45 + (i % 2) * 0.15));
+      b.visible = Math.sin(t * 3 + i * 2.1) > -0.6;
+    });
+  } else {
+    o.g.position.y = o.y0 + Math.sin(t * 1.4 + seed) * 0.05;
+    o.bits[0].visible = Math.sin(t * 0.21 + seed) > 0.55;
+  }
 }
 
 // 빛 테두리: 부분마다 같은 모양을 조금 크게(사방으로 t칸) 뒤집어 그린다 — 안쪽은 몸에 가려 테두리만 보인다
@@ -297,7 +443,7 @@ export function auraTick(g, t, phase = 0) {
 }
 
 export function disposeAnimal(m) {
-  m.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.userData.bare) o.userData.bare.dispose(); if (o.material && o.material !== animalMat) o.material.dispose(); });
+  m.root.traverse((o) => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (o.userData.bare) o.userData.bare.dispose(); if (o.material && o.material !== animalMat && !o.userData.shared) o.material.dispose(); });
 }
 
 // 가까움/멀리 모델 바꾸기

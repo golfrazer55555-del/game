@@ -103,6 +103,8 @@ test('동물 옷: 아이템·상점·값·그림', () => {
     assert.equal(ITEMS[id].kind, 'wear', id);
     if (WEAR[id].unique) {
       assert.ok(!SHOP_WEAR.some((e) => e.id === id) && !PRICES[id], `${id} 상점·팔기 없음`);
+    } else if (WEAR[id].shop === 'tailor') { // 0.26 옷 가게에서만
+      assert.ok(!SHOP_WEAR.some((e) => e.id === id) && ALL_SHOP.some((e) => e.id === id && e.need === 'tailor'), id);
     } else if (WEAR[id].season) { // 0.20 계절 한정: 그 계절 상점에만
       assert.ok(!SHOP_WEAR.some((e) => e.id === id) && ALL_SHOP.some((e) => e.id === id), id);
     } else {

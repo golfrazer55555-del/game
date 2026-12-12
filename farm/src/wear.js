@@ -38,6 +38,16 @@ export const WEAR = {
   earmuffs: { slot: 'head', name: '털 귀마개', unique: true, medal: true, c: 9, desc: '겨울 한정 메달 교환품. 폭신한 흰 털 귀마개.' },
   medal_ribbon: { slot: 'neck', name: '명예 메달 목걸이', unique: true, medal: true, c: 2, desc: '명예 메달로 받는 목걸이. 빨강·파랑 리본에 커다란 금메달.' },
   gold_boots: { slot: 'feet', name: '황금 장화', unique: true, c: 2, desc: '목장 일꾼 꾸미기 대회 우승 상품. 번쩍이는 황금 장화.' },
+  // 0.26 옷 가게 (마을에 옷 가게를 지으면 그곳에서만 판다. 계절 신상은 그 계절에만)
+  beret: { slot: 'head', name: '베레모', price: 60000, c: 0, dye: true, shop: 'tailor', desc: '옷 가게 신상. 비스듬히 얹은 화가의 베레모.' },
+  pearl_necklace: { slot: 'neck', name: '진주 목걸이', price: 90000, c: 9, shop: 'tailor', desc: '옷 가게 신상. 하얀 진주를 꿴 목걸이.' },
+  knit_vest: { slot: 'back', name: '니트 조끼', price: 120000, c: 3, dye: true, shop: 'tailor', desc: '옷 가게 신상. 줄무늬가 들어간 포근한 니트 조끼.' },
+  tulip_hat: { slot: 'head', name: '튤립 모자', price: 150000, c: 0, dye: true, shop: 'tailor', season: 'spring', desc: '옷 가게 봄 신상. 튤립 꽃봉오리 모양 모자.' },
+  sunglasses: { slot: 'head', name: '선글라스', price: 150000, c: 10, shop: 'tailor', season: 'summer', desc: '옷 가게 여름 신상. 머리 위에 척 올린 선글라스.' },
+  leaf_scarf: { slot: 'neck', name: '단풍 목도리', price: 150000, c: 1, dye: true, shop: 'tailor', season: 'autumn', desc: '옷 가게 가을 신상. 단풍잎이 달랑이는 목도리.' },
+  pompom_beanie: { slot: 'head', name: '방울 털모자', price: 150000, c: 6, dye: true, shop: 'tailor', season: 'winter', desc: '옷 가게 겨울 신상. 꼭대기에 털방울이 달린 털모자.' },
+  // 0.26 동물 전시장 등급 보상
+  expo_rosette: { slot: 'neck', name: '전시장 로제트', unique: true, c: 4, desc: '동물 전시장이 「동네 구경거리」가 되면 받는 금빛 로제트 배지.' },
 };
 export const WEAR_SLOTS = { head: '머리', neck: '목', back: '등', feet: '발' };
 export const isWear = (id) => !!WEAR[id];
@@ -68,6 +78,11 @@ const FIT = {
   rabbit: { head: { t: 0.12, w: 0.24, z: 0.04 }, neck: { y: 0.27, z: 0.24, w: 0.22 }, back: { t: 0.42, w: 0.32, d: 0.46, z: -0.02 } },
   duck: { head: { t: 0.14, w: 0.2, z: -0.02 }, neck: { y: 0.5, z: 0.18, w: 0.16 }, back: { t: 0.47, w: 0.34, d: 0.5, z: 0 } },
   cow: { head: { t: 0.23, w: 0.42, z: -0.04 }, neck: { y: 0.98, z: 0.68, w: 0.5 }, back: { t: 1.34, w: 0.82, d: 1.3, z: 0 } },
+  alpaca: { head: { t: 0.18, w: 0.28, z: -0.02 }, neck: { y: 1.34, z: 0.53, w: 0.3 }, sheared: { y: 1.34, z: 0.5, w: 0.26 },
+    back: { t: 1.3, w: 0.64, d: 1.0, z: 0 }, backSheared: { t: 1.26, w: 0.56, d: 0.92, z: 0 } },
+  goat: { head: { t: 0.14, w: 0.26, z: -0.02 }, neck: { y: 0.98, z: 0.47, w: 0.22 }, back: { t: 0.99, w: 0.46, d: 0.8, z: 0 } },
+  goose: { head: { t: 0.13, w: 0.18, z: -0.02 }, neck: { y: 0.72, z: 0.34, w: 0.14 }, back: { t: 0.64, w: 0.42, d: 0.62, z: 0 } },
+  peacock: { head: { t: 0.09, w: 0.14, z: -0.02 }, neck: { y: 0.86, z: 0.25, w: 0.12 }, back: { t: 0.78, w: 0.34, d: 0.5, z: 0 } },
 };
 
 const STRAW = 0xe8c86a, STRAW_D = 0xc8a048, RED = 0xd83a3a, GOLD = 0xf2c230, GOLD_D = 0xc89a18, WHITE = 0xf6f6f2;
@@ -167,6 +182,28 @@ export function wearHead(id, species, box, dye) {
     box(r * 2, th, th, 0, y, z - r, 0xffe680); box(r * 2, th, th, 0, y, z + r, 0xffe680);
     box(th, th, r * 2, -r, y, z, 0xffe680); box(th, th, r * 2, r, y, z, 0xffe680);
     for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(th * 1.2, th * 1.2, th * 1.2, px * r, y, z + pz * r, 0xfff6c8);
+  } else if (id === 'beret') {
+    const c = m ?? RED;
+    box(w * 0.86, 0.035, w * 0.86, 0, t + 0.0175, z, shade(c, 0.7));
+    box(w * 1.08, 0.05, w * 1.0, w * 0.08, t + 0.06, z, c);
+    box(0.03, 0.04, 0.03, w * 0.08, t + 0.105, z, shade(c, 0.6));
+  } else if (id === 'tulip_hat') {
+    const c = m ?? RED, g = 0x4a9a3a;
+    box(w * 0.78, 0.12, w * 0.78, 0, t + 0.06, z, c);
+    for (const [px, pz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) box(px ? 0.04 : w * 0.34, 0.1, pz ? 0.04 : w * 0.34, px * w * 0.41, t + 0.15, z + pz * w * 0.41, c);
+    box(0.03, 0.1, 0.03, 0, t + 0.17, z, g);
+    box(0.08, 0.02, 0.04, 0.05, t + 0.19, z, g);
+  } else if (id === 'sunglasses') {
+    const lens = 0x1a1a24, rim = 0x34343c, s = Math.max(0.07, w * 0.32);
+    for (const sx of [-1, 1]) box(s, 0.025, s * 0.8, sx * s * 0.62, t + 0.013, z + w * 0.12, lens);
+    box(s * 0.4, 0.02, 0.02, 0, t + 0.012, z + w * 0.12, rim);
+    for (const sx of [-1, 1]) box(0.02, 0.02, w * 0.5, sx * (s * 1.12 + 0.01), t + 0.012, z - w * 0.1, rim);
+  } else if (id === 'pompom_beanie') {
+    const c = m ?? 0x3a6ae0;
+    box(w * 0.96, 0.14, w * 0.96, 0, t + 0.07, z, c);
+    box(w * 1.02, 0.05, w * 1.02, 0, t + 0.015, z, shade(c, 1.25));
+    for (let i = 0; i < 3; i++) box(w * 0.97, 0.012, w * 0.97, 0, t + 0.07 + i * 0.03, z, shade(c, 0.8));
+    box(0.09, 0.09, 0.09, 0, t + 0.18, z, WHITE);
   }
 }
 
@@ -209,6 +246,22 @@ export function wearNeck(id, species, sheared, box, dye) {
     const s = Math.max(0.07, w * 0.26);
     box(s, s, s, 0, y - s * 0.6, z + 0.05 + s * 0.3, GOLD);
     box(s * 0.4, s * 0.2, s * 0.4, 0, y - s * 1.15, z + 0.05 + s * 0.3, GOLD_D);
+  } else if (id === 'pearl_necklace') {
+    const n = 7;
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) - 0.5; box(0.045, 0.045, 0.045, u * (w + 0.02), y - 0.02 - (0.25 - u * u) * 0.12, z + 0.06, i % 2 ? 0xf6f2ea : 0xfffcf6); }
+    box(0.06, 0.07, 0.04, 0, y - 0.1, z + 0.065, 0xf8f0ff);
+  } else if (id === 'leaf_scarf') {
+    const c = m ?? 0xf08a30;
+    band(c);
+    box(0.08, 0.16, 0.06, w * 0.22, y - 0.1, z + 0.03, c);
+    box(0.09, 0.08, 0.03, w * 0.22 - 0.03, y - 0.2, z + 0.07, 0xd8402c);
+    box(0.08, 0.07, 0.03, w * 0.22 + 0.04, y - 0.18, z + 0.075, 0xf2c240);
+  } else if (id === 'expo_rosette') {
+    box(w + 0.04, 0.04, 0.1, 0, y, z, 0x2a6a4a);
+    const s = Math.max(0.1, w * 0.4);
+    box(s * 0.3, s * 0.7, 0.02, -s * 0.18, y - s * 0.75, z + 0.07, 0x2a6a4a); box(s * 0.3, s * 0.7, 0.02, s * 0.18, y - s * 0.75, z + 0.07, 0x2a6a4a);
+    box(s, s, 0.03, 0, y - s * 0.3, z + 0.085, GOLD);
+    box(s * 0.5, s * 0.5, 0.03, 0, y - s * 0.3, z + 0.1, RED);
   }
 }
 
@@ -271,6 +324,11 @@ export function wearBack(id, species, sheared, box, dye) {
       box(0.17, 0.2, 0.17, px, top + 0.1, z - d * 0.15 + pz, cols[i]);
       box(0.05, 0.05, 0.02, px - 0.04, top + 0.15, z - d * 0.15 + pz + 0.086, 0xffffff);
     });
+  } else if (id === 'knit_vest') {
+    const c = m ?? 0xf2c230, L = d * 0.62, drop = Math.min(0.22, d * 0.25);
+    box(w * 0.98, 0.03, L, 0, t + 0.015, z + d * 0.05, c);
+    for (const sx of [-1, 1]) box(0.03, drop, L, sx * (w / 2 + 0.015), t - drop / 2 + 0.02, z + d * 0.05, c);
+    for (let i = 0; i < 3; i++) box(w * 0.9, 0.006, 0.04, 0, t + 0.033, z + d * 0.05 - L * 0.3 + i * L * 0.3, shade(c, 0.72));
   }
 }
 

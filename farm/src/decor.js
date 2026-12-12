@@ -539,6 +539,164 @@ export function decorModel(kind, rot) {
     gift(0.22, 0.16, 0x3a6ae0, 0xf2f2f2, 0.42, -0.3);
     o.anim = (t) => { star.rotation.y = t * 1.2; lights.forEach((b, i) => { b.visible = Math.sin(t * 2.5 + i * 1.3) > -0.4; }); };
     void bark;
+  } else if (kind === 'florist' || kind === 'cafe' || kind === 'tailor') {
+    // 0.26 마을 가게: 줄무늬 차양 노점 + 가게마다 다른 물건과 주인
+    const C = {
+      florist: { a: 0xf08ab0, b: 0xfff4f8, sign: 0xfff0f6, mark: 0xe85a8a, npc: { shirt: 0xf0a0c0, pants: 0x6a8a4a, apron: 0xfaf0e0, hair: 0x3a2214, hat: 0xf6d6e4 } },
+      cafe: { a: 0x8a5a3a, b: 0xf6e8d0, sign: 0xf6ead6, mark: 0x6a3a20, npc: { shirt: 0x3a3a3a, pants: 0x2a2a30, apron: 0x7a4a2a, hair: 0x2a1a14, hat: 0x2a2a2a } },
+      tailor: { a: 0x2a3a7a, b: 0xf4f0e8, sign: 0xe8ecf8, mark: 0xd8b030, npc: { shirt: 0x7a4ab0, pants: 0x2a2a36, apron: 0xe8e0d0, hair: 0x6a6a6a, hat: 0x2a3a7a } },
+    }[kind];
+    const wood = mat(0x8a6034), top = mat(0xd8b078), A = mat(C.a), Bm = mat(C.b), sign = mat(C.sign), mark = mat(C.mark);
+    box(root, 1.08, 0.06, 0.72, top, 0, 0.655, 0);
+    box(root, 1.0, 0.6, 0.64, wood, 0, 0.32, 0);
+    for (const sx of [-1, 1]) { box(root, 0.08, 1.35, 0.08, wood, sx * 0.48, 1.36, -0.32); box(root, 0.08, 2.03, 0.08, wood, sx * 0.48, 1.015, 1.0); }
+    for (let i = 0; i < 6; i++) {
+      const x = -0.54 + 0.09 + i * 0.18, m = i % 2 ? Bm : A;
+      box(root, 0.18, 0.06, 1.5, m, x, 2.06, 0.25);
+      box(root, 0.18, 0.08, 0.04, m, x, 1.99, -0.48);
+    }
+    box(root, 0.7, 0.2, 0.04, sign, 0, 2.22, -0.5);
+    if (kind === 'florist') {
+      box(root, 0.08, 0.1, 0.02, mark, -0.06, 2.22, -0.53); box(root, 0.08, 0.1, 0.02, mark, 0.06, 2.22, -0.53); box(root, 0.04, 0.06, 0.02, mat(0x5a9a48), 0, 2.15, -0.53);
+      const cols = [0xe84a5a, 0xf6d040, 0xf6f0f8, 0xb07ae0, 0xf08a30, 0xf08ab0];
+      [[-0.34, -0.12], [-0.14, -0.14], [0.06, -0.1], [0.26, -0.14], [-0.24, 0.12], [0.16, 0.12]].forEach(([x, z], i) => {
+        box(root, 0.14, 0.12, 0.14, mat(0x6a8ab0), x, 0.74, z);
+        box(root, 0.04, 0.12, 0.04, mat(0x4a8a3a), x, 0.86, z);
+        box(root, 0.12, 0.08, 0.12, mat(cols[i]), x, 0.96, z);
+      });
+    } else if (kind === 'cafe') {
+      box(root, 0.1, 0.08, 0.02, mark, 0, 2.23, -0.53); box(root, 0.03, 0.05, 0.02, mark, 0.07, 2.23, -0.53);
+      const cup = mat(0xf6f6f2), coffee = mat(0x5a3420), cake = mat(0xf6e0b0), cream = mat(0xfff8f0), berry = mat(0xd8283a);
+      for (const x of [-0.3, -0.12]) { box(root, 0.09, 0.08, 0.09, cup, x, 0.73, -0.12); box(root, 0.07, 0.01, 0.07, coffee, x, 0.775, -0.12); }
+      box(root, 0.18, 0.1, 0.18, cake, 0.24, 0.735, -0.08); box(root, 0.19, 0.03, 0.19, cream, 0.24, 0.8, -0.08); box(root, 0.04, 0.04, 0.04, berry, 0.24, 0.835, -0.08);
+      box(root, 0.3, 0.3, 0.2, mat(0x9a9aa4), 0.3, 0.84, 0.2); box(root, 0.06, 0.08, 0.06, mat(0x2a2a30), 0.3, 0.725, 0.07);
+    } else {
+      box(root, 0.16, 0.03, 0.02, mark, 0, 2.24, -0.53); box(root, 0.03, 0.12, 0.02, mark, 0, 2.19, -0.53);
+      [[0xd83a3a, -0.32], [0x3a7ad8, -0.18], [0xf2c230, -0.04], [0x5aa84a, 0.1]].forEach(([c, x]) => { box(root, 0.12, 0.12, 0.4, mat(c), x, 0.75, -0.04); });
+      const dummy = mat(0xe8dcc8);
+      box(root, 0.05, 0.4, 0.05, wood, 0.32, 0.88, 0.0); box(root, 0.22, 0.28, 0.16, dummy, 0.32, 1.22, 0.0); box(root, 0.24, 0.12, 0.18, mat(0xb04a8a), 0.32, 1.15, 0.0);
+    }
+    const n = npc(root, mat, box, C.npc, 0.62);
+    o.anim = (t, dt, near) => npcAnim(n, root, t, near);
+  } else if (kind === 'lighthouse') {
+    // 0.26 등대: 빨강·하양 줄무늬 탑, 밤에 불빛이 빙글빙글
+    const red = mat(0xd83a3a), white = mat(0xf6f4ee), stone = mat(0x8a8a92), dark = mat(0x3a3a44), lamp = mat(0xfff0a0, true);
+    box(root, 1.0, 0.3, 1.0, stone, 0, 0.15, 0);
+    for (let i = 0; i < 8; i++) { const w = 0.8 - i * 0.04; box(root, w, 0.5, w, i % 2 ? white : red, 0, 0.55 + i * 0.5, 0); }
+    box(root, 0.7, 0.08, 0.7, dark, 0, 4.34, 0);
+    for (const [x, z] of [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]]) box(root, 0.05, 0.42, 0.05, dark, x, 4.59, z);
+    box(root, 0.3, 0.3, 0.3, lamp, 0, 4.56, 0);
+    box(root, 0.72, 0.08, 0.72, red, 0, 4.84, 0); box(root, 0.4, 0.16, 0.4, red, 0, 4.96, 0);
+    box(root, 0.24, 0.36, 0.04, mat(0x6a4a30), 0, 0.68, -0.41);
+    const beamM = mat(0xfff4b0, true, { transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
+    const beam = new THREE.Group(); beam.position.y = 4.56; root.add(beam);
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.9, 5, 10, 1, true), beamM); c.rotation.z = (s * Math.PI) / 2; c.position.x = s * 2.6; beam.add(c); }
+    o.anim = (t) => { beam.rotation.y = t * 0.9; beamM.opacity = DECOR_STATE.night ? 0.16 : 0; lamp.color.setHex(DECOR_STATE.night ? 0xfff0a0 : 0xd8d0a0); };
+  } else if (kind === 'plaza') {
+    // 0.26 축제 광장: 둥근 무대, 깃발 줄, 등불. 기념일·주말 밤에는 불꽃놀이
+    const stone = mat(0xd8ccb4), stone2 = mat(0xbcae94), wood = mat(0x8a6034), gold = mat(0xf2c230, true);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.2, 16), stone); disc.position.y = 0.1; root.add(disc);
+    const disc2 = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.06, 16), stone2); disc2.position.y = 0.23; root.add(disc2);
+    box(root, 0.12, 3.2, 0.12, wood, 0, 1.8, 0);
+    box(root, 0.3, 0.3, 0.3, gold, 0, 3.5, 0);
+    const flagCols = [0xe84a5a, 0xf6d040, 0x4ab0e8, 0x6ad06a, 0xb07ae0];
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const px = Math.cos(a) * 1.3, pz = Math.sin(a) * 1.3;
+      box(root, 0.08, 1.8, 0.08, wood, px, 1.1, pz);
+      box(root, 0.16, 0.16, 0.16, mat(0xffd070, true), px, 2.08, pz);
+      for (let i = 1; i < 6; i++) { const u = i / 6; box(root, 0.1, 0.12, 0.02, mat(flagCols[(i + k) % 5]), px * (1 - u), 3.2 - (3.2 - 1.95) * u - Math.sin(u * Math.PI) * 0.25, pz * (1 - u)); }
+    }
+    const sparks = [];
+    const fwCols = [0xff6a6a, 0xffd04a, 0x7ae0ff, 0xb08aff, 0x8aff9a].map((c) => mat(c, true, { transparent: true, opacity: 1, depthWrite: false }));
+    const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+    for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(geo, fwCols[i % fwCols.length]); m.visible = false; m.position.set(0, -20 - i, 0); root.add(m); sparks.push({ m, v: [0, 0, 0], life: 0 }); }
+    let next = 0;
+    o.anim = (t, dt) => {
+      if (DECOR_STATE.festive && DECOR_STATE.night && t > next) {
+        next = t + 1.6 + Math.random() * 1.4;
+        const cx = (Math.random() - 0.5) * 6, cy = 9 + Math.random() * 5, cz = (Math.random() - 0.5) * 6, c = (Math.random() * 5) | 0;
+        let k = 0;
+        for (const p of sparks) { if (p.life > 0 || k >= 14) continue; k++; const a = Math.random() * 6.28, b = Math.random() * 3.14; p.m.material = fwCols[c]; p.m.position.set(cx, cy, cz); p.v = [Math.cos(a) * Math.sin(b) * 4, Math.cos(b) * 4, Math.sin(a) * Math.sin(b) * 4]; p.life = 1.4; p.m.visible = true; }
+      }
+      for (const p of sparks) {
+        if (p.life <= 0) continue;
+        p.life -= dt; p.v[1] -= 3 * dt;
+        p.m.position.x += p.v[0] * dt; p.m.position.y += p.v[1] * dt; p.m.position.z += p.v[2] * dt;
+        p.m.scale.setScalar(Math.max(0.05, p.life / 1.4));
+        if (p.life <= 0) p.m.visible = false;
+      }
+    };
+  } else if (kind === 'expogate') {
+    // 0.26 동물 전시장 문: 하얀 기둥과 초록 덩굴. 걸어서 지나가면 전시장 섬으로
+    const white = mat(0xf4f0e6), vine = mat(0x4a9a4a), gold = mat(0xf0c040, true), rose = mat(0xe85a7a);
+    const glowM = mat(0xa8f0b8, true, { transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+    for (const sx of [-1, 1]) {
+      box(root, 0.24, 2.3, 0.24, white, sx * 0.62, 1.15, 0);
+      box(root, 0.34, 0.14, 0.34, white, sx * 0.62, 0.07, 0);
+      for (let i = 0; i < 5; i++) box(root, 0.27, 0.08, 0.27, vine, sx * 0.62, 0.35 + i * 0.45, 0);
+      box(root, 0.1, 0.1, 0.1, rose, sx * 0.62 + sx * 0.13, 1.1, -0.1);
+    }
+    box(root, 1.7, 0.22, 0.32, white, 0, 2.41, 0);
+    box(root, 1.0, 0.3, 0.05, gold, 0, 2.7, -0.05);
+    box(root, 0.7, 0.18, 0.02, mat(0x2a5a3a), 0, 2.7, -0.085);
+    box(root, 0.1, 0.1, 0.02, gold, 0, 2.7, -0.1);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.1), glowM);
+    disc.position.set(0, 1.12, 0); root.add(disc);
+    o.anim = (t) => { glowM.opacity = 0.38 + Math.sin(t * 2.0) * 0.12; };
+  } else if (kind === 'curator') {
+    // 0.26 전시장 안내대 + 큐레이터 소라
+    const wood2 = mat(0xe8dcc0), green = mat(0x2a6a4a), gold = mat(0xf2c230);
+    box(root, 0.96, 0.05, 0.96, wood2, 0, 0.775, 0);
+    box(root, 0.7, 0.4, 0.02, green, 0, 0.45, -0.445);
+    box(root, 0.74, 0.04, 0.025, gold, 0, 0.67, -0.4475);
+    box(root, 0.3, 0.02, 0.22, mat(0xf6f6f2), -0.18, 0.81, -0.1);
+    const n = npc(root, mat, box, { shirt: 0x2a6a4a, pants: 0x2a2a36, apron: 0xf2f2f2, hair: 0x3a2214, hat: 0x2a6a4a }, 0.75);
+    o.anim = (t, dt, near) => npcAnim(n, root, t, near);
+  } else if (kind === 'tulips') {
+    // 0.26 꽃집: 튤립 화단
+    const soil = mat(0x6a4a30), frame = mat(0xb08a5a), stem = mat(0x4a9a3a), cols = [0xe84a5a, 0xf6d040, 0xf08ab0, 0xf6f6f2, 0xb07ae0];
+    box(root, 1.0, 0.24, 1.0, frame, 0, 0.12, 0);
+    box(root, 0.88, 0.04, 0.88, soil, 0, 0.26, 0);
+    let k = 0;
+    for (let x = -0.3; x <= 0.31; x += 0.2) for (let z = -0.3; z <= 0.31; z += 0.2) {
+      box(root, 0.03, 0.28, 0.03, stem, x, 0.42, z);
+      box(root, 0.1, 0.12, 0.1, mat(cols[k++ % cols.length]), x, 0.62, z);
+    }
+  } else if (kind === 'flowercart') {
+    // 0.26 꽃집: 꽃수레
+    const wood = mat(0xa0703a), wood2 = mat(0x7a5230), wheel = mat(0x4a3a2a), cols = [0xe84a5a, 0xf6d040, 0xf08ab0, 0xb07ae0, 0xf6f6f2, 0xf08a30];
+    box(root, 0.9, 0.3, 0.6, wood, 0, 0.55, 0);
+    box(root, 0.92, 0.04, 0.62, wood2, 0, 0.72, 0);
+    for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12), wheel); w.rotation.z = Math.PI / 2; w.position.set(sx * 0.49, 0.26, 0.05); root.add(w); }
+    box(root, 0.05, 0.05, 0.6, wood2, 0.3, 0.5, -0.6);
+    box(root, 0.05, 0.05, 0.6, wood2, -0.3, 0.5, -0.6);
+    for (let i = 0; i < 12; i++) box(root, 0.14, 0.14, 0.14, mat(cols[i % cols.length]), -0.33 + (i % 4) * 0.22, 0.82 + ((i * 7) % 3) * 0.04, -0.18 + Math.floor(i / 4) * 0.18);
+  } else if (kind === 'sunflower') {
+    // 0.26 꽃집: 키 큰 해바라기
+    const stem = mat(0x4a9a3a), leaf = mat(0x5aac48), petal = mat(0xf6c830), center = mat(0x6a4020);
+    box(root, 0.08, 1.6, 0.08, stem, 0, 0.8, 0);
+    box(root, 0.3, 0.04, 0.14, leaf, 0.19, 0.7, 0); box(root, 0.3, 0.04, 0.14, leaf, -0.19, 1.0, 0);
+    const head = new THREE.Group(); head.position.set(0, 1.7, -0.06); root.add(head);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; box(head, 0.16, 0.16, 0.03, petal, Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0.005 * (i % 2)); }
+    box(head, 0.28, 0.28, 0.06, center, 0, 0, -0.02);
+    o.anim = (t) => { head.rotation.z = Math.sin(t * 0.7) * 0.08; };
+  } else if (kind === 'expostatue') {
+    // 0.26 전시장 보상: 받침대 위 금빛 별
+    const stone = mat(0xe8e4dc), gold = mat(0xf2c230, true), green = mat(0x2a6a4a);
+    box(root, 0.8, 0.2, 0.8, stone, 0, 0.1, 0);
+    box(root, 0.6, 0.7, 0.6, stone, 0, 0.55, 0);
+    box(root, 0.64, 0.1, 0.64, green, 0, 0.95, 0);
+    box(root, 0.4, 0.12, 0.02, gold, 0, 0.55, -0.31);
+    const st = new THREE.Mesh(starGeo(0.32, 0.12), gold); st.position.y = 1.45; root.add(st);
+    o.anim = (t) => { st.rotation.y = t * 0.8; };
+  } else if (kind === 'exparch') {
+    // 0.26 전시장 보상: 황금 아치 (지나갈 수 있다)
+    const gold = mat(0xf2c230, true), gold2 = mat(0xd8a020), green = mat(0x2a6a4a), rose = mat(0xe85a7a);
+    for (const sx of [-1, 1]) { box(root, 0.16, 2.2, 0.16, gold2, sx * 0.62, 1.1, 0); for (let i = 0; i < 4; i++) box(root, 0.08, 0.08, 0.08, rose, sx * 0.62 + sx * 0.13, 0.4 + i * 0.5, -0.1); }
+    for (let i = 0; i <= 8; i++) { const a = Math.PI * (i / 8); box(root, 0.18, 0.18, 0.2 + (i % 2) * 0.02, i % 2 ? gold : green, -Math.cos(a) * 0.62, 2.2 + Math.sin(a) * 0.42, 0); }
+    const st = new THREE.Mesh(starGeo(0.2, 0.08), gold); st.position.set(0, 2.9, 0); root.add(st);
+    o.anim = (t) => { st.rotation.y = t; };
   } else return null;
   root.rotation.y = ((rot | 0) & 3) * (Math.PI / 2); // 놓을 때 고른 쪽으로 (90도씩)
   return o;
@@ -588,6 +746,9 @@ function dispose(o) {
   for (const [m] of o.mats) m.dispose();
 }
 
+// 0.26: 밤인가, 축제인가 (등대 불빛·광장 불꽃놀이)
+export const DECOR_STATE = { night: false, festive: false };
+
 export class DecorView {
   constructor(scene) {
     this.scene = scene;
@@ -620,6 +781,7 @@ export class DecorView {
   count() { let n = 0; for (const m of this.chunks.values()) n += m.size; return n; }
   update(dt, daylight) {
     this.t += dt;
+    DECOR_STATE.night = daylight < 0.4;
     const dl = Math.max(0.3, daylight);
     for (const m of this.chunks.values()) for (const o of m.values()) {
       if (o.anim) o.anim(this.t, dt, this.near);
